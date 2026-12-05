@@ -79,25 +79,26 @@ void CraftSpearCapability::apply(IAgent& agent, IWorld& world, std::span<const f
         }
     }
 
+    const bool can_use_base_inventory = base->inBase(concrete->position());
     const bool have_stick_source = (carried != nullptr && carried->type == ObjectType::Stick)
                                 || (find_loose_base_material(ObjectType::Stick) != nullptr)
-                                || (logistics->stockpiledCount(ObjectType::Stick) > 0);
+                                || (can_use_base_inventory && logistics->stockpiledCount(ObjectType::Stick) > 0);
     const bool have_stone_source = !require_stone_
                                 || (find_loose_base_material(ObjectType::Stone) != nullptr)
-                                || (logistics->stockpiledCount(ObjectType::Stone) > 0);
+                                || (can_use_base_inventory && logistics->stockpiledCount(ObjectType::Stone) > 0);
     if (!have_stick_source || !have_stone_source) {
         return;
     }
 
     if (require_stone_) {
-        bool consumed_stone = logistics->consumeStockpiledObject(ObjectType::Stone);
-        if (!consumed_stone) {
-            if (auto* object = find_loose_base_material(ObjectType::Stone); object != nullptr) {
-                object->carried = true;
-                object->velocity = kZeroVec2;
-                object->pos = Vec2{-1024.0f, -1024.0f};
-                consumed_stone = true;
-            }
+        bool consumed_stone = false;
+        if (auto* object = find_loose_base_material(ObjectType::Stone); object != nullptr) {
+            object->carried = true;
+            object->velocity = kZeroVec2;
+            object->pos = Vec2{-1024.0f, -1024.0f};
+            consumed_stone = true;
+        } else if (can_use_base_inventory) {
+            consumed_stone = logistics->consumeStockpiledObject(ObjectType::Stone);
         }
         if (!consumed_stone) {
             return;
