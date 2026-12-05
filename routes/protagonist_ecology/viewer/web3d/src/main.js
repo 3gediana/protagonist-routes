@@ -471,6 +471,34 @@ const SPECIES_GLB = {
   6: { url: './assets/animals/donkey.glb', targetH: 7.0,  yaw: 0 },   // Scavenger -> Donkey
   7: { url: './assets/animals/cow.glb',    targetH: 7.5,  yaw: 0 },   // Omnivore -> Cow
 };
+const _textureSamples = new WeakMap();
+function textureSampler(texture) {
+  if (!texture || !texture.image) return null;
+  const cached = _textureSamples.get(texture);
+  if (cached) return cached;
+  const img = texture.image;
+  const w = img.width | 0, h = img.height | 0;
+  if (!w || !h) return null;
+  const canvas = document.createElement('canvas');
+  canvas.width = w; canvas.height = h;
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
+  if (!ctx) return null;
+  try {
+    ctx.drawImage(img, 0, 0);
+    const out = { w, h, data: ctx.getImageData(0, 0, w, h).data };
+    _textureSamples.set(texture, out);
+    return out;
+  } catch (e) { console.warn('texture sampling failed', e); }
+  return null;
+}
+function sampleTexture(smp, u, v, mc) {
+  const x = Math.min(smp.w - 1, Math.max(0, Math.floor((u - Math.floor(u)) * smp.w)));
+  const y = Math.min(smp.h - 1, Math.max(0, Math.floor((v - Math.floor(v)) * smp.h)));
+  const p = (y * smp.w + x) * 4;
+  // glTF base-color textures are sRGB; vertex colors are fed to the shader linearly.
+  const sr = smp.data[p] / 255, sg = smp.data[p + 1] / 255, sb = smp.data[p + 2] / 255;
+  return [Math.pow(sr, 2.2) * mc.r, Math.pow(sg, 2.2) * mc.g, Math.pow(sb, 2.2) * mc.b];
+}
 function bakeGLBGeometry(gltf, { targetH = 6, yaw = 0 }) {
   const geos = [];
   gltf.scene.updateMatrixWorld(true);
@@ -484,9 +512,12 @@ function bakeGLBGeometry(gltf, { targetH = 6, yaw = 0 }) {
     ng.setAttribute('normal', g.attributes.normal.clone());
     const mat = Array.isArray(o.material) ? o.material[0] : o.material;
     const mc = mat && mat.color ? mat.color : new THREE.Color(1, 1, 1);
+    const smp = mat && mat.map ? textureSampler(mat.map) : null;
+    const uv = smp ? g.attributes.uv : null;
     const colors = new Float32Array(ng.attributes.position.count * 3);
     for (let i = 0; i < ng.attributes.position.count; i++) {
-      colors[i * 3] = mc.r; colors[i * 3 + 1] = mc.g; colors[i * 3 + 2] = mc.b;
+      const rgb = uv ? sampleTexture(smp, uv.getX(i), uv.getY(i), mc) : [mc.r, mc.g, mc.b];
+      colors[i * 3] = rgb[0]; colors[i * 3 + 1] = rgb[1]; colors[i * 3 + 2] = rgb[2];
     }
     ng.setAttribute('color', new THREE.BufferAttribute(colors, 3));
     geos.push(ng);
