@@ -11,6 +11,13 @@ runs_dir = "data/runs/protagonist_ctm_lite_30gen"
 [world]
 size = [200.0, 200.0]
 
+[world.population]
+# Keep the smoke ecosystem bounded: otherwise background reproduction reaches
+# hundreds of agents within a few generations and wall-clock cost measures world
+# crowding rather than protagonist learning.
+max_living_agents = 120
+max_spawns_per_tick = 1
+
 [world.resources]
 count = 84
 amount = 18.0
