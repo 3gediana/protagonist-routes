@@ -95,7 +95,7 @@ def main():
     repo = sys.argv[1] if len(sys.argv) > 1 else os.getcwd()
     logs_dir = os.path.join(repo, "logs")
     rows = []
-    pattern = re.compile(r"exp_gru_(dense_control|recurrent)(_long)?_s(\d+)$")
+    pattern = re.compile(r"exp_gru_(?:(construct)_)?(dense_control|recurrent)(_long)?_s(\d+)$")
     for run_dir in sorted(glob.glob(os.path.join(repo, "data/runs/exp_gru_*/*"))):
         run_name = os.path.basename(os.path.dirname(run_dir))
         match = pattern.match(run_name)
@@ -104,9 +104,9 @@ def main():
         row = summarize(run_dir, run_name, logs_dir)
         if row is None:
             continue
-        row["architecture"] = "dense" if match.group(1) == "dense_control" else "gru"
-        row["phase"] = "long" if match.group(2) else "short"
-        row["seed"] = int(match.group(3))
+        row["architecture"] = "dense" if match.group(2) == "dense_control" else "gru"
+        row["phase"] = "construct" if match.group(1) else ("long" if match.group(3) else "short")
+        row["seed"] = int(match.group(4))
         rows.append(row)
 
     print("run arch seed gens best_max avg_final surv_rate surv_last5 deposits stone sites craft coop_last5 wall_s")
