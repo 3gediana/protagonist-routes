@@ -88,7 +88,6 @@ def summarize(run_dir, run_name, logs_dir):
         "coop_last5": sum(f(r, "cooperative_co_presence_seconds") for r in last5) / len(last5),
         "signal_last5": sum(f(r, "signal_co_attendance") for r in last5) / len(last5),
         "wall_seconds": wall_seconds,
-        "end_to_end_agent_ticks_per_s": (49 * 3000 * len(fit) / wall_seconds) if wall_seconds else None,
     }
 
 
@@ -110,15 +109,14 @@ def main():
         row["seed"] = int(match.group(3))
         rows.append(row)
 
-    print("run arch seed gens best_max avg_final surv_rate surv_last5 deposits stone sites craft coop_last5 wall_s e2e_agent_ticks_s")
+    print("run arch seed gens best_max avg_final surv_rate surv_last5 deposits stone sites craft coop_last5 wall_s")
     for r in sorted(rows, key=lambda x: (x["seed"], x["phase"], x["architecture"])):
         print(
             f"{r['run']} {r['architecture']} {r['seed']} {r['generations']} "
             f"{r['best_max']:.1f} {r['avg_final']:.1f} {r['survival_rate']:.3f} "
             f"{r['survival_last5']:.2f} {r['deposits']:.0f} {r['stone_deposits']:.0f} "
             f"{r['worksites']:.0f} {r['craft_successes']:.0f} {r['coop_last5']:.1f} "
-            f"{r['wall_seconds'] if r['wall_seconds'] is not None else -1:.1f} "
-            f"{r['end_to_end_agent_ticks_per_s'] if r['end_to_end_agent_ticks_per_s'] is not None else -1:.0f}"
+            f"{r['wall_seconds'] if r['wall_seconds'] is not None else -1:.1f}"
         )
 
     pairs = []
