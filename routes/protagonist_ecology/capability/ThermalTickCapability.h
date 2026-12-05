@@ -68,8 +68,11 @@ public:
         float max_core_temperature = 50.0f;
     };
 
-    explicit ThermalTickCapability(Coefficients coeffs = {})
+    explicit ThermalTickCapability(Coefficients coeffs)
         : coeffs_(coeffs) {}
+
+    ThermalTickCapability()
+        : ThermalTickCapability(Coefficients{}) {}
 
     std::size_t consumedOutputs() const override { return 0; }
     void apply(IAgent& agent, IWorld& world, std::span<const float> outputs, float dt) override;

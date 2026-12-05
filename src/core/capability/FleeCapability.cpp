@@ -11,6 +11,9 @@
 
 namespace neuro {
 
+FleeCapability::FleeCapability(float flee_radius, float flee_speed_boost, float flee_cost)
+    : FleeCapability(flee_radius, flee_speed_boost, flee_cost, TwoStageFleeParams{}) {}
+
 FleeCapability::FleeCapability(float flee_radius, float flee_speed_boost, float flee_cost,
                                TwoStageFleeParams params)
     : flee_radius_(flee_radius),

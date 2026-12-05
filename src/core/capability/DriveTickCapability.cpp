@@ -11,6 +11,10 @@
 namespace neuro {
 
 DriveTickCapability::DriveTickCapability(float sense_radius,
+                                         float metabolism)
+    : DriveTickCapability(sense_radius, metabolism, Coefficients{}) {}
+
+DriveTickCapability::DriveTickCapability(float sense_radius,
                                          float metabolism,
                                          Coefficients coeffs)
     : sense_radius_(sense_radius), metabolism_(metabolism), coeffs_(coeffs) {}

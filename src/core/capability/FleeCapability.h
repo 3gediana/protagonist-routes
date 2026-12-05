@@ -17,8 +17,9 @@ public:
         float damage_memory_seconds = 6.0f;  // protagonist-like hunters are threats only within this window after last damage
     };
 
+    FleeCapability(float flee_radius, float flee_speed_boost, float flee_cost);
     FleeCapability(float flee_radius, float flee_speed_boost, float flee_cost,
-                   TwoStageFleeParams params = {});
+                   TwoStageFleeParams params);
 
     std::size_t consumedOutputs() const override;
     void apply(IAgent& agent, IWorld& world, std::span<const float> outputs, float dt) override;

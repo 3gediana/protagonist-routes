@@ -136,7 +136,7 @@ std::string makeConfig(const std::filesystem::path& runs_dir,
     toml << "memory_cells = 8\n";
     toml << "memory_slots = 8\n";
     toml << "read_heads = 2\n";
-    toml << "action_dim = 13\n";
+    toml << "action_dim = 14\n";
 
     toml << "\n[population.background]\n";
     toml << "hidden_dim = 16\n";
