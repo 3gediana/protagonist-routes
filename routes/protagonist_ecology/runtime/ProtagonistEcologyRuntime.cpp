@@ -4180,7 +4180,10 @@ int ProtagonistEcologyRuntime::runTraining() {
     std::filesystem::path resume_triple_world_dir;
     const auto checkpoint_path = config_.getOr<std::string>("runtime.resume_checkpoint_path", "");
     if (checkpoint_path.empty()) {
-        population = createInitialPopulation(route);
+        const auto protagonist_genome_path = config_.getOr<std::string>("runtime.protagonist_genome_path", "");
+        population = protagonist_genome_path.empty()
+            ? createInitialPopulation(route)
+            : createPopulationFromGenomeFile(route, protagonist_genome_path);
         // P0: seed the fresh population's self-adaptive sigma from config. On a
         // checkpoint resume we intentionally keep each genome's already-evolved
         // sigma (loaded from disk) rather than resetting it.
