@@ -302,6 +302,11 @@ struct PopulationConfig {
     float juvenile_initial_cooldown_sec{200.0f};
     float elder_extra_mortality_per_sec{0.0005f};
     std::size_t max_living_agents{600};
+    // 0 disables the cap. Positive values cap each background species
+    // evolution pool at ceil(configured_count * multiplier), preventing
+    // in-world reproductive success from expanding next-generation spawns
+    // without bound.
+    float species_pool_cap_multiplier{0.0f};
     std::uint32_t seed{0};
     // L4 perf throttle: max spawns per reproduction tick (default 1).
     std::size_t max_spawns_per_tick{1};
