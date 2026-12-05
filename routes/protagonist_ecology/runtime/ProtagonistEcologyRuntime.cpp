@@ -378,6 +378,12 @@ struct BehaviorAccumulator {
     std::array<std::size_t, 9> protagonist_deaths_by_cause{};
     std::size_t predation_deaths_inside_shelter{0};
     std::size_t protagonist_births{0};
+    std::size_t offspring_total{0};
+    std::size_t offspring_survived{0};
+    std::size_t offspring_deaths{0};
+    std::size_t offspring_predation_deaths{0};
+    double protagonist_living_seconds{0.0};
+    std::size_t protagonist_population_peak_sum{0};
     double dnc_usage_mean_sum{0.0};
     double dnc_write_peak_sum{0.0};
     double dnc_read_peak_sum{0.0};
@@ -1068,6 +1074,12 @@ void mergeBehaviorAccumulator(BehaviorAccumulator& dst, const BehaviorAccumulato
     }
     dst.predation_deaths_inside_shelter += src.predation_deaths_inside_shelter;
     dst.protagonist_births += src.protagonist_births;
+    dst.offspring_total += src.offspring_total;
+    dst.offspring_survived += src.offspring_survived;
+    dst.offspring_deaths += src.offspring_deaths;
+    dst.offspring_predation_deaths += src.offspring_predation_deaths;
+    dst.protagonist_living_seconds += src.protagonist_living_seconds;
+    dst.protagonist_population_peak_sum += src.protagonist_population_peak_sum;
     dst.dnc_usage_mean_sum += src.dnc_usage_mean_sum;
     dst.dnc_write_peak_sum += src.dnc_write_peak_sum;
     dst.dnc_read_peak_sum += src.dnc_read_peak_sum;
@@ -2057,6 +2069,7 @@ void evaluatePopulation(World2D& world,
             tick_deposits.push_back(event.payloadAs<events::WorksiteMaterialDeposited>());
         });
 
+    std::size_t episode_protagonist_population_peak = 0;
     std::size_t protagonist_flee_events = 0;
     std::unordered_set<AgentId> protagonists_fled_this_tick;
     auto subscribe_fled = world.eventBus().subscribe(
@@ -2140,6 +2153,16 @@ void evaluatePopulation(World2D& world,
                 }
             }
         }
+
+        std::size_t living_protagonists_now = 0;
+        for (const auto* agent : agent_layer->agents()) {
+            const auto* concrete = dynamic_cast<const Agent*>(agent);
+            if (concrete != nullptr && concrete->alive() && concrete->archetypeTag() == 0) {
+                ++living_protagonists_now;
+            }
+        }
+        behavior.protagonist_living_seconds += static_cast<double>(living_protagonists_now) * dt_seconds;
+        episode_protagonist_population_peak = std::max(episode_protagonist_population_peak, living_protagonists_now);
 
         std::vector<Agent*> alive_protagonists;
         alive_protagonists.reserve(population.size());
@@ -3409,6 +3432,8 @@ void evaluatePopulation(World2D& world,
         }
     }
 
+    behavior.protagonist_population_peak_sum += episode_protagonist_population_peak;
+
     // A2.signal credit ledger: episode-end settle for any entries whose
     // window hadn't closed by the time the main loop exited (e.g. agents
     // all died before window expiry, or episode ended within 15s of last
@@ -3579,11 +3604,26 @@ void evaluatePopulation(World2D& world,
     behavior.hunt_successes += ProtagonistHuntCapability::hunt_successes.load();
     for (const auto* agent : agent_layer->agents()) {
         if (agent == nullptr) continue;
-        if (!protagonist_ids.contains(agent->genomeId())) continue;
+        const auto* concrete = dynamic_cast<const Agent*>(agent);
+        const bool initial_protagonist = protagonist_ids.contains(agent->genomeId());
+        if (!initial_protagonist) {
+            if (concrete != nullptr && concrete->archetypeTag() == 0) {
+                ++behavior.offspring_total;
+                if (concrete->alive()) {
+                    ++behavior.offspring_survived;
+                } else {
+                    ++behavior.offspring_deaths;
+                    if (concrete->deathCause() == Agent::DeathCause::Predation) {
+                        ++behavior.offspring_predation_deaths;
+                    }
+                }
+            }
+            continue;
+        }
         ++behavior.total_protagonists;
         if (agent->alive()) {
             ++behavior.survived_protagonists;
-        } else if (const auto* concrete = dynamic_cast<const Agent*>(agent)) {
+        } else if (concrete != nullptr) {
             const auto cause_index = static_cast<std::size_t>(concrete->deathCause());
             if (cause_index < behavior.protagonist_deaths_by_cause.size()) {
                 ++behavior.protagonist_deaths_by_cause[cause_index];
@@ -4417,7 +4457,7 @@ int ProtagonistEcologyRuntime::runTraining() {
         LOG_ERROR("ProtagonistEcologyRuntime: failed to open protagonist behaviors output file");
         return 1;
     }
-    behavior_csv << "generation,episodes,total_protagonists,survived_protagonists,deaths_unknown,deaths_starvation,deaths_dehydration,deaths_predation,deaths_combat,deaths_old_age,deaths_disease,deaths_thermal,deaths_drowning,predation_deaths_inside_shelter,protagonist_births,deposits_total,deposits_stick,deposits_stone,"
+    behavior_csv << "generation,episodes,total_protagonists,survived_protagonists,deaths_unknown,deaths_starvation,deaths_dehydration,deaths_predation,deaths_combat,deaths_old_age,deaths_disease,deaths_thermal,deaths_drowning,predation_deaths_inside_shelter,protagonist_births,offspring_total,offspring_survived,offspring_deaths,offspring_predation_deaths,protagonist_living_seconds,protagonist_population_peak_sum,deposits_total,deposits_stick,deposits_stone,"
                  << "completed_worksites,worksite_completion_events,worksite_completion_time_avg,predator_proximity_seconds,flee_activation_seconds,threat_flee_seconds,threat_shelter_available_seconds,threat_shelter_closing_seconds,threat_shelter_receding_seconds,shelter_occupancy_seconds,shelter_threat_occupancy_seconds,active_fires,chop_attempts,chop_successes,"
                  << "craft_attempts,craft_successes,throw_attempts,throw_hits,hunt_attempts,hunt_successes,"
                  << "drank_water_events,signal_emits,signal_response_events,signal_co_attendance,cooperative_co_presence_seconds,"
@@ -5103,6 +5143,12 @@ int ProtagonistEcologyRuntime::runTraining() {
             }
             behavior.predation_deaths_inside_shelter += r.behavior.predation_deaths_inside_shelter;
             behavior.protagonist_births += r.behavior.protagonist_births;
+            behavior.offspring_total += r.behavior.offspring_total;
+            behavior.offspring_survived += r.behavior.offspring_survived;
+            behavior.offspring_deaths += r.behavior.offspring_deaths;
+            behavior.offspring_predation_deaths += r.behavior.offspring_predation_deaths;
+            behavior.protagonist_living_seconds += r.behavior.protagonist_living_seconds;
+            behavior.protagonist_population_peak_sum += r.behavior.protagonist_population_peak_sum;
             behavior.total_protagonists += r.behavior.total_protagonists;
             behavior.dnc_usage_mean_sum += r.behavior.dnc_usage_mean_sum;
             behavior.dnc_write_peak_sum += r.behavior.dnc_write_peak_sum;
@@ -5621,6 +5667,12 @@ int ProtagonistEcologyRuntime::runTraining() {
                      << behavior.protagonist_deaths_by_cause[8] << ','
                      << behavior.predation_deaths_inside_shelter << ','
                      << behavior.protagonist_births << ','
+                     << behavior.offspring_total << ','
+                     << behavior.offspring_survived << ','
+                     << behavior.offspring_deaths << ','
+                     << behavior.offspring_predation_deaths << ','
+                     << behavior.protagonist_living_seconds << ','
+                     << behavior.protagonist_population_peak_sum << ','
                      << behavior.deposits_total << ','
                      << behavior.deposits_stick << ','
                      << behavior.deposits_stone << ','
