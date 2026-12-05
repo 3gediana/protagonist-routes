@@ -20,6 +20,15 @@ float integrationAlpha(float dt, float tau) {
     return std::clamp(safe_dt / safe_tau, 0.0f, 1.0f);
 }
 
+std::size_t ctmSyncDim(std::size_t hidden_dim) {
+    return hidden_dim / 2;
+}
+
+bool isNativeRecurrentArchitecture(ProtagonistBrainArchitecture architecture) {
+    return architecture == ProtagonistBrainArchitecture::BottleneckCfc
+        || architecture == ProtagonistBrainArchitecture::CtmLite;
+}
+
 void fillRandom(std::vector<float>& data, std::mt19937& rng, float scale = 0.35f) {
     std::normal_distribution<float> dist(0.0f, scale);
     for (float& value : data) {
@@ -257,7 +266,7 @@ ProtagonistBrain::ProtagonistBrain(std::size_t input_dim,
 ProtagonistBrain::ProtagonistBrain(const ProtagonistGenome& genome, bool enable_gpu_dense)
     : external_input_dim_(genome.inputDim()),
       total_input_dim_(genome.inputDim()
-          + (genome.architecture() == ProtagonistBrainArchitecture::BottleneckCfc ? 0 : genome.memoryCells() * genome.readHeads())),
+          + (isNativeRecurrentArchitecture(genome.architecture()) ? 0 : genome.memoryCells() * genome.readHeads())),
       hidden_dim_(genome.hiddenDim()),
       memory_cells_(genome.memoryCells()),
       memory_slots_(genome.memorySlots()),
@@ -280,20 +289,36 @@ ProtagonistBrain::ProtagonistBrain(const ProtagonistGenome& genome, bool enable_
       cfc_hidden_state_(genome.hiddenDim(), 0.0f),
       cfc_backbone_state_(genome.cfcBackboneDim(), 0.0f),
       cfc_gate_state_(4 * genome.hiddenDim(), 0.0f),
+      ctm_lite_enabled_(genome.architecture() == ProtagonistBrainArchitecture::CtmLite),
+      ctm_internal_ticks_(genome.ctmInternalTicks()),
+      ctm_trace_length_(genome.ctmTraceLength()),
+      ctm_sync_dim_(ctmSyncDim(genome.hiddenDim())),
+      ctm_input_weights_(genome.ctmInputWeights()),
+      ctm_input_bias_(genome.ctmInputBias()),
+      ctm_recurrent_weights_(genome.ctmRecurrentWeights()),
+      ctm_recurrent_bias_(genome.ctmRecurrentBias()),
+      ctm_action_weights_(genome.ctmActionWeights()),
+      ctm_action_bias_(genome.ctmActionBias()),
+      ctm_hidden_state_(genome.hiddenDim(), 0.0f),
+      ctm_input_activation_(genome.hiddenDim(), 0.0f),
+      ctm_next_hidden_state_(genome.hiddenDim(), 0.0f),
+      ctm_trace_(genome.hiddenDim() * genome.ctmTraceLength(), 0.0f),
+      ctm_sync_state_(ctmSyncDim(genome.hiddenDim()), 0.0f),
+      ctm_action_state_(genome.hiddenDim() + ctmSyncDim(genome.hiddenDim()), 0.0f),
       observation_encoder_(external_input_dim_),
       memory_query_encoder_(memory_cells_ * read_heads_),
       body_state_memory_(external_input_dim_),
       working_memory_(hidden_dim_),
       behavior_fusion_trunk_(total_input_dim_, hidden_dim_),
       motor_core_(hidden_dim_),
-      action_heads_(hidden_dim_, action_dim_),
+      action_heads_(hidden_dim_ + (ctm_lite_enabled_ ? ctm_sync_dim_ : 0), action_dim_),
       interface_head_(hidden_dim_, interface_bias_.size()),
       dnc_memory_(genome.memorySlots(), genome.memoryCells(), genome.readHeads()),
       spatial_memory_(32, 32, 200.0f, 200.0f),
       episodic_memory_(32),
       social_memory_(32),
       goal_memory_() {
-    if (enable_gpu_dense && !recurrent_cfc_enabled_) {
+    if (enable_gpu_dense && !recurrent_cfc_enabled_ && !ctm_lite_enabled_) {
         dense_gpu_ = std::make_unique<ProtagonistDenseGpu>(total_input_dim_,
                                                            hidden_dim_,
                                                            action_dim_,
@@ -321,7 +346,9 @@ void ProtagonistBrain::computeGeneticFingerprint() {
     constexpr std::size_t kMaxSamples = 4096;
     genetic_fingerprint_.assign(kGeneticFingerprintDim, 0.0f);
 
-    const std::vector<float>& w = recurrent_cfc_enabled_ ? cfc_backbone_weights_ : in_hidden_weights_;
+    const std::vector<float>& w = recurrent_cfc_enabled_
+        ? cfc_backbone_weights_
+        : (ctm_lite_enabled_ ? ctm_input_weights_ : in_hidden_weights_);
     if (w.empty()) {
         return;
     }
@@ -430,6 +457,53 @@ std::span<const float> ProtagonistBrain::forward(std::span<const float> inputs, 
         return action_heads_.forward(cfc_hidden_state_, cfc_action_weights_, cfc_action_bias_, dt);
     }
 
+    if (ctm_lite_enabled_) {
+        std::vector<float> full_input(external_input_dim_, 0.0f);
+        std::copy(encoded_observation.begin(), encoded_observation.end(), full_input.begin());
+        addWrapped(std::span<float>(full_input), body_state_memory_.summary(), 0.25f);
+        addWrapped(std::span<float>(full_input), working_memory_.summary(), 0.20f);
+
+        for (std::size_t h = 0; h < hidden_dim_; ++h) {
+            float sum = ctm_input_bias_[h];
+            for (std::size_t i = 0; i < external_input_dim_; ++i) {
+                sum += full_input[i] * ctm_input_weights_[i * hidden_dim_ + h];
+            }
+            ctm_input_activation_[h] = sum;
+        }
+
+        const float micro_dt = std::max(dt / static_cast<float>(ctm_internal_ticks_), 1.0e-4f);
+        const float alpha = integrationAlpha(micro_dt, 0.08f);
+        for (std::size_t tick = 0; tick < ctm_internal_ticks_; ++tick) {
+            for (std::size_t h = 0; h < hidden_dim_; ++h) {
+                float sum = ctm_input_activation_[h] + ctm_recurrent_bias_[h];
+                for (std::size_t source = 0; source < hidden_dim_; ++source) {
+                    sum += ctm_hidden_state_[source] * ctm_recurrent_weights_[source * hidden_dim_ + h];
+                }
+                ctm_next_hidden_state_[h] = std::tanh(sum);
+            }
+            for (std::size_t h = 0; h < hidden_dim_; ++h) {
+                ctm_hidden_state_[h] += alpha * (ctm_next_hidden_state_[h] - ctm_hidden_state_[h]);
+                ctm_trace_[ctm_trace_pos_ * hidden_dim_ + h] = ctm_hidden_state_[h];
+            }
+            ctm_trace_pos_ = (ctm_trace_pos_ + 1) % ctm_trace_length_;
+        }
+
+        for (std::size_t pair = 0; pair < ctm_sync_dim_; ++pair) {
+            const std::size_t first = pair;
+            const std::size_t second = pair + ctm_sync_dim_;
+            float sync = 0.0f;
+            for (std::size_t slot = 0; slot < ctm_trace_length_; ++slot) {
+                sync += ctm_trace_[slot * hidden_dim_ + first] * ctm_trace_[slot * hidden_dim_ + second];
+            }
+            ctm_sync_state_[pair] = sync / static_cast<float>(ctm_trace_length_);
+        }
+
+        std::copy(ctm_hidden_state_.begin(), ctm_hidden_state_.end(), ctm_action_state_.begin());
+        std::copy(ctm_sync_state_.begin(), ctm_sync_state_.end(), ctm_action_state_.begin() + static_cast<std::ptrdiff_t>(hidden_dim_));
+        working_memory_.observe(ctm_hidden_state_, dt);
+        return action_heads_.forward(ctm_action_state_, ctm_action_weights_, ctm_action_bias_, dt);
+    }
+
     const auto encoded_queries = memory_query_encoder_.encode(dnc_memory_.readVectors());
 
     std::vector<float> full_input(total_input_dim_, 0.0f);
@@ -478,8 +552,8 @@ std::span<const float> ProtagonistBrain::forward(std::span<const float> inputs, 
 // here because they must happen exactly once per decision tick, regardless
 // of whether the dense matmul is batched.
 void ProtagonistBrain::prepareInputs(std::span<const float> external_inputs, float dt) {
-    if (recurrent_cfc_enabled_) {
-        throw std::logic_error("Bottleneck-CfC brains do not support the dense batching interface");
+    if (recurrent_cfc_enabled_ || ctm_lite_enabled_) {
+        throw std::logic_error("Native recurrent brains do not support the dense batching interface");
     }
     TrainingProfiler::Scope profile_scope(TrainingProfiler::Phase::kBrainForward);
     if (external_inputs.size() != external_input_dim_) {
@@ -524,8 +598,8 @@ void ProtagonistBrain::prepareInputs(std::span<const float> external_inputs, flo
 // action / interface mutable spans. After the runner returns, finalizeOutputs()
 // is called.
 BatchedDenseSlot ProtagonistBrain::denseSlot() {
-    if (recurrent_cfc_enabled_) {
-        throw std::logic_error("Bottleneck-CfC brains do not expose a dense batching slot");
+    if (recurrent_cfc_enabled_ || ctm_lite_enabled_) {
+        throw std::logic_error("Native recurrent brains do not expose a dense batching slot");
     }
     BatchedDenseSlot slot;
     slot.total_input_dim = total_input_dim_;
@@ -556,8 +630,8 @@ BatchedDenseSlot ProtagonistBrain::denseSlot() {
 // Run the same epilogue as the GPU branch in forward(): working memory observe,
 // DNC step, return action span.
 std::span<const float> ProtagonistBrain::finalizeOutputs(float dt) {
-    if (recurrent_cfc_enabled_) {
-        throw std::logic_error("Bottleneck-CfC brains do not support the dense batching interface");
+    if (recurrent_cfc_enabled_ || ctm_lite_enabled_) {
+        throw std::logic_error("Native recurrent brains do not support the dense batching interface");
     }
     TrainingProfiler::Scope profile_scope(TrainingProfiler::Phase::kBrainForward);
     working_memory_.observe(motor_core_.state(), dt);
@@ -577,6 +651,13 @@ void ProtagonistBrain::reset() {
     std::fill(cfc_hidden_state_.begin(), cfc_hidden_state_.end(), 0.0f);
     std::fill(cfc_backbone_state_.begin(), cfc_backbone_state_.end(), 0.0f);
     std::fill(cfc_gate_state_.begin(), cfc_gate_state_.end(), 0.0f);
+    std::fill(ctm_hidden_state_.begin(), ctm_hidden_state_.end(), 0.0f);
+    std::fill(ctm_input_activation_.begin(), ctm_input_activation_.end(), 0.0f);
+    std::fill(ctm_next_hidden_state_.begin(), ctm_next_hidden_state_.end(), 0.0f);
+    std::fill(ctm_trace_.begin(), ctm_trace_.end(), 0.0f);
+    std::fill(ctm_sync_state_.begin(), ctm_sync_state_.end(), 0.0f);
+    std::fill(ctm_action_state_.begin(), ctm_action_state_.end(), 0.0f);
+    ctm_trace_pos_ = 0;
     if (dense_gpu_ != nullptr) {
         dense_gpu_->reset();
     }
@@ -595,6 +676,14 @@ std::size_t ProtagonistBrain::parameterCount() const {
              + cfc_gate_bias_.size()
              + cfc_action_weights_.size()
              + cfc_action_bias_.size();
+    }
+    if (ctm_lite_enabled_) {
+        return ctm_input_weights_.size()
+             + ctm_input_bias_.size()
+             + ctm_recurrent_weights_.size()
+             + ctm_recurrent_bias_.size()
+             + ctm_action_weights_.size()
+             + ctm_action_bias_.size();
     }
     return in_hidden_weights_.size()
          + hidden_bias_.size()

@@ -1396,12 +1396,18 @@ std::optional<LoadedTrainingCheckpoint> tryLoadTrainingCheckpoint(const Protagon
 }
 
 ProtagonistBrainArchitecture configuredBrainArchitecture(const ProtagonistEcologyConfig& config) {
+    if (config.compute.protagonist_ctm_lite_enabled) {
+        return ProtagonistBrainArchitecture::CtmLite;
+    }
     return config.compute.protagonist_recurrent_cfc_enabled
         ? ProtagonistBrainArchitecture::BottleneckCfc
         : ProtagonistBrainArchitecture::DenseDnc;
 }
 
 std::size_t configuredHiddenDim(const ProtagonistEcologyConfig& config) {
+    if (config.compute.protagonist_ctm_lite_enabled) {
+        return config.compute.protagonist_ctm_lite_hidden_dim;
+    }
     return config.compute.protagonist_recurrent_cfc_enabled
         ? config.compute.protagonist_recurrent_cfc_hidden_dim
         : config.protagonist.hidden_dim;
@@ -1423,7 +1429,9 @@ std::vector<std::unique_ptr<IGenome>> createInitialPopulation(const ProtagonistE
             route.protagonist.action_dim,
             rng,
             configuredBrainArchitecture(route),
-            route.compute.protagonist_recurrent_cfc_backbone_dim));
+            route.compute.protagonist_recurrent_cfc_backbone_dim,
+            route.compute.protagonist_ctm_lite_internal_ticks,
+            route.compute.protagonist_ctm_lite_trace_length));
     }
     return population;
 }
@@ -1469,6 +1477,9 @@ std::vector<std::unique_ptr<IGenome>> loadProtagonistCheckpointPopulation(const 
             || genome->architecture() != configuredBrainArchitecture(route)
             || (genome->architecture() == ProtagonistBrainArchitecture::BottleneckCfc
                 && genome->cfcBackboneDim() != route.compute.protagonist_recurrent_cfc_backbone_dim)
+            || (genome->architecture() == ProtagonistBrainArchitecture::CtmLite
+                && (genome->ctmInternalTicks() != route.compute.protagonist_ctm_lite_internal_ticks
+                    || genome->ctmTraceLength() != route.compute.protagonist_ctm_lite_trace_length))
             || genome->hiddenDim() != configuredHiddenDim(route)
             || genome->memoryCells() != route.protagonist.memory_cells
             || genome->memorySlots() != route.protagonist.memory_slots
@@ -1507,6 +1518,9 @@ std::vector<std::unique_ptr<IGenome>> createPopulationFromGenomeFile(const Prota
         || loaded->architecture() != configuredBrainArchitecture(route)
         || (loaded->architecture() == ProtagonistBrainArchitecture::BottleneckCfc
             && loaded->cfcBackboneDim() != route.compute.protagonist_recurrent_cfc_backbone_dim)
+        || (loaded->architecture() == ProtagonistBrainArchitecture::CtmLite
+            && (loaded->ctmInternalTicks() != route.compute.protagonist_ctm_lite_internal_ticks
+                || loaded->ctmTraceLength() != route.compute.protagonist_ctm_lite_trace_length))
         || loaded->hiddenDim() != configuredHiddenDim(route)
         || loaded->memoryCells() != route.protagonist.memory_cells
         || loaded->memorySlots() != route.protagonist.memory_slots

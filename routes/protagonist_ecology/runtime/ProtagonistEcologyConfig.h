@@ -366,6 +366,13 @@ struct ComputeConfig {
     bool protagonist_recurrent_cfc_enabled{false};
     std::size_t protagonist_recurrent_cfc_hidden_dim{128};
     std::size_t protagonist_recurrent_cfc_backbone_dim{64};
+    // Opt-in CTM-lite prototype: a small recurrent latent state performs
+    // several internal micro-ticks per world tick, keeps a short activation
+    // trace, and uses fixed-pair synchronization features for the action head.
+    bool protagonist_ctm_lite_enabled{false};
+    std::size_t protagonist_ctm_lite_hidden_dim{96};
+    std::size_t protagonist_ctm_lite_internal_ticks{3};
+    std::size_t protagonist_ctm_lite_trace_length{4};
     std::size_t agent_decision_threads{0};
 };
 

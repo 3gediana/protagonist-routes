@@ -276,6 +276,24 @@ std::unique_ptr<IBrain> makeProtagonistBrain(const IGenome& genome,
         return std::make_unique<ProtagonistBrain>(*protagonist_genome, config.compute.protagonist_dense_gpu_enabled);
     }
 
+    if (config.compute.protagonist_ctm_lite_enabled) {
+        std::mt19937 rng(config.random_seed + static_cast<std::uint32_t>(id.value * 31));
+        auto generated = ProtagonistGenome::random(
+            GenomeId{id.value},
+            protagonistSensoryDim(config),
+            config.compute.protagonist_ctm_lite_hidden_dim,
+            config.protagonist.memory_cells,
+            config.protagonist.memory_slots,
+            config.protagonist.read_heads,
+            config.protagonist.action_dim,
+            rng,
+            ProtagonistBrainArchitecture::CtmLite,
+            0,
+            config.compute.protagonist_ctm_lite_internal_ticks,
+            config.compute.protagonist_ctm_lite_trace_length);
+        return std::make_unique<ProtagonistBrain>(*generated, false);
+    }
+
     if (config.compute.protagonist_recurrent_cfc_enabled) {
         std::mt19937 rng(config.random_seed + static_cast<std::uint32_t>(id.value * 31));
         auto generated = ProtagonistGenome::random(
@@ -365,6 +383,22 @@ std::unique_ptr<Agent> makeProtagonistAgent(AgentId id,
     std::unique_ptr<IBrain> brain;
     if (genome != nullptr) {
         brain = makeProtagonistBrain(*genome, config, id);
+    } else if (config.compute.protagonist_ctm_lite_enabled) {
+        std::mt19937 brain_rng(config.random_seed + static_cast<std::uint32_t>(id.value * 31));
+        auto generated = ProtagonistGenome::random(
+            GenomeId{id.value},
+            sensory_dim,
+            config.compute.protagonist_ctm_lite_hidden_dim,
+            config.protagonist.memory_cells,
+            config.protagonist.memory_slots,
+            config.protagonist.read_heads,
+            config.protagonist.action_dim,
+            brain_rng,
+            ProtagonistBrainArchitecture::CtmLite,
+            0,
+            config.compute.protagonist_ctm_lite_internal_ticks,
+            config.compute.protagonist_ctm_lite_trace_length);
+        brain = std::make_unique<ProtagonistBrain>(*generated, false);
     } else if (config.compute.protagonist_recurrent_cfc_enabled) {
         std::mt19937 brain_rng(config.random_seed + static_cast<std::uint32_t>(id.value * 31));
         auto generated = ProtagonistGenome::random(
