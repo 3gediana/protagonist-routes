@@ -117,7 +117,8 @@ struct VitalConfig {
 
 class VitalSystem {
 public:
-    explicit VitalSystem(const VitalConfig& cfg = VitalConfig{}) : cfg_(cfg) {}
+    explicit VitalSystem(const VitalConfig& cfg) : cfg_(cfg) {}
+    VitalSystem() : VitalSystem(VitalConfig{}) {}
 
     // Step one frame of vital evolution. `agent_speed` is m/s, used to drive
     // stamina spend. The world + daylight let us figure out biome (desert

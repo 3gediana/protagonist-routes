@@ -36,7 +36,8 @@ public:
         int   max_fires        = 8;       // hard cap on simultaneous campfires
     };
 
-    explicit FireSystem(const Config& cfg = Config{}) : cfg_(cfg) {}
+    explicit FireSystem(const Config& cfg) : cfg_(cfg) {}
+    FireSystem() : FireSystem(Config{}) {}
 
     // Agent pressed tend_fire at (x,y) and has >=1 Wood available. If a
     // campfire is within merge_radius -> refuel it (up to fuel_max); else

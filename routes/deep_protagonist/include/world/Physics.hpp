@@ -32,7 +32,8 @@ public:
         float max_step_dt = 0.02f;       // sub-step cap (s) for stability
     };
 
-    explicit Physics(const Config& cfg = Config{}) : cfg_(cfg) {}
+    explicit Physics(const Config& cfg) : cfg_(cfg) {}
+    Physics() : Physics(Config{}) {}
 
     // Advance the capsule by `dt` seconds against the world.
     void step(const World& world, CapsuleState& s, float dt) const;
