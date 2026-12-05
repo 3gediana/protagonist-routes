@@ -3395,6 +3395,15 @@ void evaluatePopulation(World2D& world,
             trace_recorder->recordTick(world);
         }
 
+        if (!any_alive && route.population.protagonist_reproduction_enabled) {
+            for (const auto* agent : agent_layer->agents()) {
+                const auto* concrete = dynamic_cast<const Agent*>(agent);
+                if (concrete != nullptr && concrete->alive() && concrete->archetypeTag() == 0) {
+                    any_alive = true;
+                    break;
+                }
+            }
+        }
         if (!any_alive) {
             break;
         }
