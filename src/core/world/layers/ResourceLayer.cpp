@@ -18,6 +18,17 @@ ResourceLayer::ResourceLayer(std::size_t resource_count,
                              std::uint32_t seed,
                              bool dynamic,
                              float regen_rate,
+                             bool terrain_adjustment_enabled)
+    : ResourceLayer(resource_count, resource_amount, respawn_seconds, seed,
+                    dynamic, regen_rate, terrain_adjustment_enabled,
+                    PlantSpawnWeights{}) {}
+
+ResourceLayer::ResourceLayer(std::size_t resource_count,
+                             float resource_amount,
+                             SimTimeSeconds respawn_seconds,
+                             std::uint32_t seed,
+                             bool dynamic,
+                             float regen_rate,
                              bool terrain_adjustment_enabled,
                              PlantSpawnWeights plant_weights)
     : resource_count_(resource_count),

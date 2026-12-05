@@ -70,8 +70,15 @@ public:
                   std::uint32_t seed,
                   bool dynamic = false,
                   float regen_rate = 0.0f,
-                  bool terrain_adjustment_enabled = true,
-                  PlantSpawnWeights plant_weights = {});
+                  bool terrain_adjustment_enabled = true);
+    ResourceLayer(std::size_t resource_count,
+                  float resource_amount,
+                  SimTimeSeconds respawn_seconds,
+                  std::uint32_t seed,
+                  bool dynamic,
+                  float regen_rate,
+                  bool terrain_adjustment_enabled,
+                  PlantSpawnWeights plant_weights);
 
     const char* layerName() const override;
     void onAttach(IWorld& world) override;
