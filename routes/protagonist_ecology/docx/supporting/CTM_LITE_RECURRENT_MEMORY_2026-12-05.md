@@ -192,6 +192,15 @@ GPU random-feature memory scan（约 944 条 trial 记录）显示：
 
 解释：h256 提高了 best fitness、chop，并减少 throw spam，但没有提高 last5 avg；dense64 仍在 raw fitness/best 上更强。另一个 seed97 的 h256 run 看起来更好（last5 avg `3204.93`、deposits `15`、chop `66`、hunt `79`），说明方差很大，不能单凭单 seed 下结论。craft/worksite 仍全为 0。
 
+## Worksite scaffold 诊断
+
+后续实验把 progression 强制简化：`worksite_unlock_deposit_threshold=1`、`worksite_unlock_stone_threshold=0`、`stone_unlock_deposit_threshold=1`、`required_stones=0`，并把 deposit fitness bonus 从 `3` 提高到 `20`。结论：
+
+- 只降低 unlock threshold（seed100）不够：deposits 仍接近 0，worksite 0。
+- 加强 deposit shaping（seed101）让 last5 deposits 从 0 升到 4，但仍无 worksite。
+- seed102 的 h256 CTM 在 generation 11 出现首个 `worksite_completion_events=1`；这证明机制可跑通，但不能证明自主建设已经涌现。
+- 同 seed102 dense64 对照 last5 avg fitness 更高（`4267.2` vs `1709.5`），但 deposits 为 0、worksite 为 0；CTM 组 deposits 为 9、worksite 为 1。这是首个“CTM 可能有行为生态位”的线索，但目前只是单 seed、强 scaffold、且 fitness 更低，不能当成结论。
+
 ## 诚实结论
 
 本轮 CTM-lite 是成功的工程原型和失败的强性能声明：它证明了低成本 recurrent memory 可以接入 PE 并训练，但没有证明它在当前生态任务中比 dense 更能产生像样群体行为。当前最像瓶颈的不是脑容量，而是任务/奖励/世界执行层没有给记忆型行为足够的可学习回报。
