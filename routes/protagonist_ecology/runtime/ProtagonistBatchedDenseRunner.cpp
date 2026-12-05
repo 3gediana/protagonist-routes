@@ -49,6 +49,7 @@ void ProtagonistBatchedDenseRunner::runCfc(float dt, const std::vector<Agent*>& 
     last_cfc_batch_used_gpu_ = false;
 
     std::vector<ProtagonistBrain*> brains;
+    std::vector<ProtagonistBrain*> fallback_brains;
     brains.reserve(agents.size());
     BatchedCfcSlot probe{};
     bool have_probe = false;
@@ -68,11 +69,11 @@ void ProtagonistBatchedDenseRunner::runCfc(float dt, const std::vector<Agent*>& 
             || slot.hidden_dim != probe.hidden_dim
             || slot.backbone_dim != probe.backbone_dim
             || slot.action_dim != probe.action_dim) {
+            fallback_brains.push_back(brain);
             continue;
         }
         brains.push_back(brain);
     }
-    if (brains.empty()) return;
 
     const std::size_t batch = brains.size();
     const std::size_t in_dim = probe.input_dim;
@@ -186,6 +187,16 @@ void ProtagonistBatchedDenseRunner::runCfc(float dt, const std::vector<Agent*>& 
 
     last_cfc_batch_size_ = batch;
     last_cfc_batch_used_gpu_ = gpu_ok;
+
+    for (auto* brain : fallback_brains) {
+        const auto slot = brain->cfcSlot();
+        const float action_alpha = slot.action_alpha;
+        BatchedCfcGpu::forwardCpu(1, slot.input_dim, slot.hidden_dim, slot.backbone_dim, slot.action_dim,
+                                  dt, slot.input, slot.backbone_weights, slot.backbone_bias,
+                                  slot.gate_weights, slot.gate_bias, slot.action_weights, slot.action_bias,
+                                  std::span<const float>(&action_alpha, 1), slot.hidden_io, slot.action_io);
+        ++last_cfc_batch_size_;
+    }
 }
 
 void ProtagonistBatchedDenseRunner::operator()(IWorld& world,
