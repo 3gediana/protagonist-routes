@@ -975,10 +975,10 @@ function updateFrame(fi, alpha) {
     inst.shadows.setMatrixAt(shN++, _m);
   }
   for (let s = 0; s < inst.species.length; s++) {
-    for (let k = spN[s]; k < inst.species[s].count; k++) hideInstance(inst.species[s], k);
+    inst.species[s].count = spN[s];
     inst.species[s].instanceMatrix.needsUpdate = true;
   }
-  for (let k = shN; k < inst.shadows.count; k++) hideInstance(inst.shadows, k);
+  inst.shadows.count = shN;
   inst.shadows.instanceMatrix.needsUpdate = true;
 
   // ---- trees (real GLB nodes; height scales with integrity, only alive shown)
@@ -1010,7 +1010,7 @@ function updateFrame(fi, alpha) {
     inst.objects[ti].setMatrixAt(objN[ti]++, _m);
   }
   for (let t = 0; t < inst.objects.length; t++) {
-    for (let k = objN[t]; k < inst.objects[t].count; k++) hideInstance(inst.objects[t], k);
+    inst.objects[t].count = objN[t];
     inst.objects[t].instanceMatrix.needsUpdate = true;
   }
 
@@ -1059,8 +1059,6 @@ function updateFrame(fi, alpha) {
   setText('tickV', f.tick ?? '—');
   pushEvents(f);
 }
-
-function hideInstance(mesh, i) { _m.compose(_p.set(0, -9999, 0), _q.identity(), _s.set(0.0001, 0.0001, 0.0001)); mesh.setMatrixAt(i, _m); }
 
 // ----------------------------------------------------------------------------- day/night
 function updateDayNight(tod, light, weather) {
