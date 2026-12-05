@@ -5815,18 +5815,19 @@ int ProtagonistEcologyRuntime::runTraining() {
                     continue;
                 }
                 auto raw_i = rawGenomePointers(species_contexts[i].population);
-                auto next_species_population =
-                    species_contexts[i].evolution->reproduce(species_evaluated[i], raw_i, nullptr);
+                std::size_t species_target_size = 0;
                 if (route.population.species_pool_cap_multiplier > 0.0f) {
-                    const std::size_t species_cap = std::max<std::size_t>(
+                    const double scaled_count =
+                        static_cast<double>(species_contexts[i].configured_count)
+                        * static_cast<double>(route.population.species_pool_cap_multiplier);
+                    species_target_size = std::max<std::size_t>(
                         1,
-                        static_cast<std::size_t>(std::ceil(
-                            static_cast<double>(species_contexts[i].configured_count)
-                            * static_cast<double>(route.population.species_pool_cap_multiplier))));
-                    if (next_species_population.size() > species_cap) {
-                        next_species_population.resize(species_cap);
-                    }
+                        static_cast<std::size_t>(std::ceil(scaled_count - 1.0e-6)));
                 }
+                auto next_species_population = species_target_size > 0
+                    ? species_contexts[i].evolution->reproduceWithPopulationSize(
+                          species_evaluated[i], raw_i, species_target_size, nullptr)
+                    : species_contexts[i].evolution->reproduce(species_evaluated[i], raw_i, nullptr);
                 next_species_populations.push_back(std::move(next_species_population));
             }
         }

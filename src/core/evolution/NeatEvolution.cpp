@@ -87,7 +87,15 @@ std::vector<std::unique_ptr<IGenome>> NeatEvolution::reproduce(
     const std::vector<EvaluatedIndividual>& evaluated,
     const std::vector<IGenome*>& current_genomes,
     const std::vector<std::pair<GenomeId, GenomeId>>* mating_pairs) {
-    if (evaluated.empty() || current_genomes.empty()) {
+    return reproduceWithPopulationSize(evaluated, current_genomes, evaluated.size(), mating_pairs);
+}
+
+std::vector<std::unique_ptr<IGenome>> NeatEvolution::reproduceWithPopulationSize(
+    const std::vector<EvaluatedIndividual>& evaluated,
+    const std::vector<IGenome*>& current_genomes,
+    std::size_t population_size,
+    const std::vector<std::pair<GenomeId, GenomeId>>* mating_pairs) {
+    if (evaluated.empty() || current_genomes.empty() || population_size == 0) {
         return {};
     }
 
@@ -116,13 +124,13 @@ std::vector<std::unique_ptr<IGenome>> NeatEvolution::reproduce(
         }
     }
 
-    const auto spawn_counts = allocateSpawnCounts(species_states, evaluated.size());
+    const auto spawn_counts = allocateSpawnCounts(species_states, population_size);
     for (std::size_t i = 0; i < species_states.size(); ++i) {
         species_states[i].spawn_count = spawn_counts[i];
     }
 
     std::vector<std::unique_ptr<IGenome>> next_generation;
-    next_generation.reserve(evaluated.size());
+    next_generation.reserve(population_size);
 
     auto select_parent = [&](const std::vector<EvaluatedIndividual>& members) -> const EvaluatedIndividual& {
         if (members.empty()) {
@@ -218,11 +226,11 @@ std::vector<std::unique_ptr<IGenome>> NeatEvolution::reproduce(
         }
     }
 
-    if (next_generation.size() > evaluated.size()) {
-        next_generation.resize(evaluated.size());
+    if (next_generation.size() > population_size) {
+        next_generation.resize(population_size);
     }
 
-    while (next_generation.size() < evaluated.size()) {
+    while (next_generation.size() < population_size) {
         const auto best_it = std::max_element(evaluated.begin(), evaluated.end(), [](const auto& lhs, const auto& rhs) {
             return betterIndividual(rhs, lhs);
         });
