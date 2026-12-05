@@ -5033,12 +5033,14 @@ int ProtagonistEcologyRuntime::runTraining() {
                         auto* agent_layer_for_births = world->getLayer<AgentLayer>();
                         // Build a quick map: agent_id → fitness.
                         std::unordered_map<std::uint64_t, double> fitness_by_aid;
+                        std::unordered_map<std::uint64_t, double> age_by_aid;
                         if (agent_layer_for_births != nullptr) {
                             for (const auto* a : agent_layer_for_births->agents()) {
                                 if (a == nullptr) continue;
                                 const auto* concrete = dynamic_cast<const Agent*>(a);
                                 if (concrete == nullptr) continue;
                                 fitness_by_aid.emplace(concrete->id().value, concrete->fitness());
+                                age_by_aid.emplace(concrete->id().value, concrete->ageSeconds());
                             }
                         }
                         for (auto& bc : births) {
@@ -5049,7 +5051,16 @@ int ProtagonistEcologyRuntime::runTraining() {
                                     const auto fit_it = fitness_by_aid.find(bc.agent_id.value);
                                     EpisodeResult::EpisodeBorn eb;
                                     eb.genome = std::move(bc.genome_clone);
-                                    eb.fitness = fit_it == fitness_by_aid.end() ? 0.0 : fit_it->second;
+                                    const double raw_fitness = fit_it == fitness_by_aid.end() ? 0.0 : fit_it->second;
+                                    const auto age_it = age_by_aid.find(bc.agent_id.value);
+                                    // Children born late have less time to accumulate episodic reward.
+                                    // Compare candidates by reward rate, rescaled to a full episode;
+                                    // the floor avoids exploding noise from a newborn's first seconds.
+                                    const double lifetime = age_it == age_by_aid.end()
+                                        ? episode_params.episode_duration_seconds
+                                        : std::max(10.0, age_it->second);
+                                    const double full_episode = std::max(1.0, episode_params.episode_duration_seconds);
+                                    eb.fitness = raw_fitness * (full_episode / lifetime);
                                     result.protagonist_born.push_back(std::move(eb));
                                 }
                                 continue;
