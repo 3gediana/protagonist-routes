@@ -189,6 +189,7 @@ struct TrainingParams {
     // never fires).
     float shelter_camp_reward{0.0f};
     float shelter_camp_predator_radius{12.0f};
+    float shelter_approach_reward{0.0f};
     float social_proximity_reward{0.01f};
     float social_proximity_radius{6.0f};
     // Anti-camping cap for social-proximity dwell (seconds paid per agent
@@ -598,6 +599,7 @@ TrainingParams loadTrainingParams(const config::Config& config) {
     params.storage_deposit_reward = config.getOr<float>("reward.storage_deposit_reward", params.storage_deposit_reward);
     params.shelter_camp_reward = config.getOr<float>("reward.shelter_camp_reward", params.shelter_camp_reward);
     params.shelter_camp_predator_radius = config.getOr<float>("reward.shelter_camp_predator_radius", params.shelter_camp_predator_radius);
+    params.shelter_approach_reward = config.getOr<float>("reward.shelter_approach_reward", params.shelter_approach_reward);
     // L2.2 v2: drive-delta reward toggles.
     params.drive_weight = config.getOr<double>("reward.drive_weight", params.drive_weight);
     params.outcome_weight = config.getOr<double>("reward.outcome_weight", params.outcome_weight);
@@ -1869,6 +1871,7 @@ void evaluatePopulation(World2D& world,
     // Anti-camping dwell accounting (seconds of *paid* proximity dwell per
     // agent this episode). Once an agent hits the cap, further dwell pays 0.
     std::unordered_map<AgentId, float> worksite_dwell_paid_seconds;
+    std::unordered_map<AgentId, float> shelter_approach_baseline;
     std::unordered_map<AgentId, float> social_dwell_paid_seconds;
     // D-136 audit (approach-tree PBRS): last tick's distance to the nearest
     // available tree per protagonist. Used to pay a dense "got closer"
@@ -2934,19 +2937,33 @@ void evaluatePopulation(World2D& world,
                 if (worksite_layer != nullptr) {
                     bool any_completed_shelter = false;
                     bool inside_completed_shelter = false;
+                    float nearest_completed_shelter_dist = std::numeric_limits<float>::infinity();
                     for (const auto& site : worksite_layer->sites()) {
                         if (!site.completed) {
                             continue;
                         }
                         any_completed_shelter = true;
-                        if (Vec2::distanceSquared(concrete->position(), site.position)
-                            <= site.radius * site.radius) {
+                        const float site_dist_sq = Vec2::distanceSquared(concrete->position(), site.position);
+                        nearest_completed_shelter_dist = std::min(nearest_completed_shelter_dist, std::sqrt(site_dist_sq));
+                        if (site_dist_sq <= site.radius * site.radius) {
                             inside_completed_shelter = true;
-                            break;
                         }
                     }
                     if (predator_nearby && any_completed_shelter) {
                         behavior.threat_shelter_available_seconds += dt_seconds;
+                        if (params.shelter_approach_reward > 0.0f) {
+                            const auto baseline_it = shelter_approach_baseline.find(agent->id());
+                            if (baseline_it != shelter_approach_baseline.end()) {
+                                const float approach_delta = baseline_it->second - nearest_completed_shelter_dist;
+                                if (approach_delta > 0.0f) {
+                                    reward += static_cast<double>(params.shelter_approach_reward)
+                                            * static_cast<double>(approach_delta);
+                                }
+                            }
+                            shelter_approach_baseline[agent->id()] = nearest_completed_shelter_dist;
+                        }
+                    } else {
+                        shelter_approach_baseline.erase(agent->id());
                     }
                     if (inside_completed_shelter) {
                         behavior.shelter_occupancy_seconds += dt_seconds;
