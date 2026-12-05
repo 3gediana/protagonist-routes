@@ -72,6 +72,7 @@
 #include <limits>
 #include <map>
 #include <memory>
+#include <mutex>
 #include <optional>
 #include <random>
 #include <sstream>
@@ -4673,6 +4674,8 @@ int ProtagonistEcologyRuntime::runTraining() {
             r.species_fitness_sum.resize(species_contexts.size());
             r.born_per_species.resize(species_contexts.size());
         }
+        const auto episode_start_archetype_progression = archetype_progression;
+        std::mutex archetype_progression_mutex;
 
         // Submit each episode to the thread pool.
         for (std::size_t episode = 0; episode < episodes_per_generation; ++episode) {
@@ -4721,7 +4724,7 @@ int ProtagonistEcologyRuntime::runTraining() {
                 // has a NurseryProgressionLayer attached.
                 if (curriculum_persist) {
                     if (auto* progression_layer = world->getLayer<NurseryProgressionLayer>()) {
-                        progression_layer->seedFromProgressionState(archetype_progression[0]);
+                        progression_layer->seedFromProgressionState(episode_start_archetype_progression[0]);
                     }
                 }
 
@@ -4794,6 +4797,7 @@ int ProtagonistEcologyRuntime::runTraining() {
                 // episode starts with this episode's unlocks already
                 // baked in. monotonic: a flag never flips back to false.
                 if (curriculum_persist) {
+                    std::lock_guard<std::mutex> progression_lock(archetype_progression_mutex);
                     if (const auto* progression_layer = world->getLayer<NurseryProgressionLayer>()) {
                         const auto live = progression_layer->progressionState();
                         auto& slot = archetype_progression[0];
@@ -5035,13 +5039,33 @@ int ProtagonistEcologyRuntime::runTraining() {
         // episode and don't carry across episodes today, so this is always
         // "one episode") have their genomes only inserted in the slot
         // matching their archetype.
+        std::uint64_t next_born_id = 1;
+        auto observe_genome_id = [&next_born_id](const std::vector<std::unique_ptr<IGenome>>& genomes) {
+            for (const auto& genome : genomes) {
+                if (genome != nullptr) {
+                    next_born_id = std::max(next_born_id, genome->id().value + 1);
+                }
+            }
+        };
+        observe_genome_id(population);
+        for (const auto& ctx : species_contexts) {
+            observe_genome_id(ctx.population);
+        }
+
         std::size_t injected_total = 0;
         for (std::size_t i = 0; i < species_contexts.size(); ++i) {
             for (auto& r : episode_results) {
                 if (i >= r.born_per_species.size()) continue;
                 for (auto& eb : r.born_per_species[i]) {
                     if (eb.genome == nullptr) continue;
-                    const auto gid = eb.genome->id();
+                    const GenomeId gid{next_born_id++};
+                    if (auto* protagonist_genome = dynamic_cast<ProtagonistGenome*>(eb.genome.get())) {
+                        protagonist_genome->setId(gid);
+                    } else if (auto* neat_genome = dynamic_cast<NeatGenome*>(eb.genome.get())) {
+                        neat_genome->setId(gid);
+                    } else {
+                        throw std::runtime_error("unsupported born-child genome type");
+                    }
                     species_fitness_sum[i][gid] += eb.fitness * static_cast<double>(episodes_per_generation);
                     species_contexts[i].population.push_back(std::move(eb.genome));
                     ++injected_total;
