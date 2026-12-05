@@ -3,7 +3,7 @@ random_seed = 91
 log_level = "info"
 preview_ticks = 1
 world_role = "train"
-scenario_name = "protagonist_train_smoke"
+scenario_name = "protagonist_ecology_ctm_lite_30gen"
 
 [output]
 runs_dir = "data/runs/protagonist_ctm_lite_30gen"
