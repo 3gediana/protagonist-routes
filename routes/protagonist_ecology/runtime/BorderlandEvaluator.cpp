@@ -204,8 +204,22 @@ void perturbGenomeWeights(IGenome& g,
 
     if (auto* pg = dynamic_cast<ProtagonistGenome*>(&g)) {
         for (auto& w : pg->inputHiddenWeights())     perturb_one(w);
+        for (auto& w : pg->hiddenBias())             perturb_one(w);
         for (auto& w : pg->hiddenActionWeights())    perturb_one(w);
+        for (auto& w : pg->actionBias())             perturb_one(w);
         for (auto& w : pg->hiddenInterfaceWeights()) perturb_one(w);
+        for (auto& w : pg->interfaceBias())          perturb_one(w);
+        for (auto& w : pg->cfcBackboneWeights())     perturb_one(w);
+        for (auto& w : pg->cfcBackboneBias())        perturb_one(w);
+        for (auto& w : pg->cfcGateWeights())         perturb_one(w);
+        for (auto& w : pg->cfcGateBias())            perturb_one(w);
+        for (auto& w : pg->cfcActionWeights())       perturb_one(w);
+        for (auto& w : pg->cfcActionBias())          perturb_one(w);
+        for (auto& w : pg->gruInputWeights())        perturb_one(w);
+        for (auto& w : pg->gruHiddenWeights())       perturb_one(w);
+        for (auto& w : pg->gruBias())                perturb_one(w);
+        for (auto& w : pg->gruActionWeights())       perturb_one(w);
+        for (auto& w : pg->gruActionBias())          perturb_one(w);
         return;
     }
     if (auto* ng = dynamic_cast<NeatGenome*>(&g)) {
