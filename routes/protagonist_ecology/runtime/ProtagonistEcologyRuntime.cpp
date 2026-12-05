@@ -4181,13 +4181,13 @@ int ProtagonistEcologyRuntime::runTraining() {
     const auto checkpoint_path = config_.getOr<std::string>("runtime.resume_checkpoint_path", "");
     if (checkpoint_path.empty()) {
         const auto protagonist_genome_path = config_.getOr<std::string>("runtime.protagonist_genome_path", "");
-        population = protagonist_genome_path.empty()
+        const bool fresh_random_population = protagonist_genome_path.empty();
+        population = fresh_random_population
             ? createInitialPopulation(route)
             : createPopulationFromGenomeFile(route, protagonist_genome_path);
-        // P0: seed the fresh population's self-adaptive sigma from config. On a
-        // checkpoint resume we intentionally keep each genome's already-evolved
-        // sigma (loaded from disk) rather than resetting it.
-        if (params.mutation_self_adaptive) {
+        // P0: seed a random population's self-adaptive sigma from config. Loaded
+        // genomes keep their already-evolved sigma, matching checkpoint resume.
+        if (params.mutation_self_adaptive && fresh_random_population) {
             for (auto& genome : population) {
                 if (auto* pg = dynamic_cast<ProtagonistGenome*>(genome.get())) {
                     pg->setMutationSigma(static_cast<float>(params.mutation_initial_sigma));
