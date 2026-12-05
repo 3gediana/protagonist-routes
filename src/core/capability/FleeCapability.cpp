@@ -117,9 +117,10 @@ void FleeCapability::apply(IAgent& agent, IWorld& world, std::span<const float> 
             const float ax = anchor->x - agent.position().x;
             const float ay = anchor->y - agent.position().y;
             const float alen = std::sqrt(ax * ax + ay * ay);
-            if (alen > 0.5f) {
-                flee_dir = Vec2{ax / alen, ay / alen};
+            if (alen <= 0.5f) {
+                return;  // already at the escape anchor: do not reverse away from it
             }
+            flee_dir = Vec2{ax / alen, ay / alen};
         }
     }
 
