@@ -362,6 +362,8 @@ struct BehaviorAccumulator {
     std::size_t signal_listener_count{0};
     std::size_t signal_responder_count{0};
     std::size_t worksite_completion_events{0};
+    double shelter_occupancy_seconds{0.0};
+    double shelter_threat_occupancy_seconds{0.0};
     double cooperative_co_presence_seconds{0.0};
     std::size_t survived_protagonists{0};
     std::size_t total_protagonists{0};
@@ -1037,6 +1039,8 @@ void mergeBehaviorAccumulator(BehaviorAccumulator& dst, const BehaviorAccumulato
     dst.signal_listener_count += src.signal_listener_count;
     dst.signal_responder_count += src.signal_responder_count;
     dst.worksite_completion_events += src.worksite_completion_events;
+    dst.shelter_occupancy_seconds += src.shelter_occupancy_seconds;
+    dst.shelter_threat_occupancy_seconds += src.shelter_threat_occupancy_seconds;
     dst.cooperative_co_presence_seconds += src.cooperative_co_presence_seconds;
     dst.survived_protagonists += src.survived_protagonists;
     dst.total_protagonists += src.total_protagonists;
@@ -2874,7 +2878,7 @@ void evaluatePopulation(World2D& world,
                 // already covered by worksite_proximity_reward, which
                 // pays in-progress builders even without immediate
                 // threat).
-                if (params.shelter_camp_reward > 0.0f && worksite_layer != nullptr) {
+                if (worksite_layer != nullptr) {
                     bool inside_completed_shelter = false;
                     for (const auto& site : worksite_layer->sites()) {
                         if (!site.completed) {
@@ -2885,6 +2889,9 @@ void evaluatePopulation(World2D& world,
                             inside_completed_shelter = true;
                             break;
                         }
+                    }
+                    if (inside_completed_shelter) {
+                        behavior.shelter_occupancy_seconds += dt_seconds;
                     }
                     if (inside_completed_shelter && agent_layer != nullptr) {
                         const float shelter_predator_r2 =
@@ -2908,9 +2915,12 @@ void evaluatePopulation(World2D& world,
                             }
                         }
                         if (predator_nearby) {
-                            reward += params.cooperation_weight
-                                    * static_cast<double>(params.shelter_camp_reward)
-                                    * static_cast<double>(dt_seconds);
+                            behavior.shelter_threat_occupancy_seconds += dt_seconds;
+                            if (params.shelter_camp_reward > 0.0f) {
+                                reward += params.cooperation_weight
+                                        * static_cast<double>(params.shelter_camp_reward)
+                                        * static_cast<double>(dt_seconds);
+                            }
                         }
                     }
                 }
@@ -4301,7 +4311,7 @@ int ProtagonistEcologyRuntime::runTraining() {
         return 1;
     }
     behavior_csv << "generation,episodes,total_protagonists,survived_protagonists,deposits_total,deposits_stick,deposits_stone,"
-                 << "completed_worksites,worksite_completion_events,active_fires,chop_attempts,chop_successes,"
+                 << "completed_worksites,worksite_completion_events,shelter_occupancy_seconds,shelter_threat_occupancy_seconds,active_fires,chop_attempts,chop_successes,"
                  << "craft_attempts,craft_successes,throw_attempts,throw_hits,hunt_attempts,hunt_successes,"
                  << "drank_water_events,signal_emits,signal_response_events,signal_co_attendance,cooperative_co_presence_seconds,"
                  << "dnc_usage_mean_avg,dnc_write_peak_avg,dnc_read_peak_avg,dnc_precedence_peak_avg,dnc_samples\n";
@@ -4963,6 +4973,8 @@ int ProtagonistEcologyRuntime::runTraining() {
             behavior.deposits_stone += r.behavior.deposits_stone;
             behavior.completed_worksites += r.behavior.completed_worksites;
             behavior.worksite_completion_events += r.behavior.worksite_completion_events;
+            behavior.shelter_occupancy_seconds += r.behavior.shelter_occupancy_seconds;
+            behavior.shelter_threat_occupancy_seconds += r.behavior.shelter_threat_occupancy_seconds;
             behavior.active_fires += r.behavior.active_fires;
             behavior.harvested_trees += r.behavior.harvested_trees;
             behavior.signal_emits += r.behavior.signal_emits;
@@ -5481,6 +5493,8 @@ int ProtagonistEcologyRuntime::runTraining() {
                      << behavior.deposits_stone << ','
                      << behavior.completed_worksites << ','
                      << behavior.worksite_completion_events << ','
+                     << behavior.shelter_occupancy_seconds << ','
+                     << behavior.shelter_threat_occupancy_seconds << ','
                      << behavior.active_fires << ','
                      << behavior.chop_attempts << ','
                      << behavior.chop_successes << ','
