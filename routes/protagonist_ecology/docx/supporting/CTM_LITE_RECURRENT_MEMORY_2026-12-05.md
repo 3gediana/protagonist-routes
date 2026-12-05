@@ -240,7 +240,27 @@ GPU random-feature memory scan（约 944 条 trial 记录）显示：
 | CTM h256 | 2745.5 | 39 | 6 | 1 | 111 | 117 | 15146 |
 | dense64 | 3874.5 | 16 | 6 | 0 | 76 | 232 | 24583 |
 
-解释：修 assembly-phase shaping 后，CTM 在 deposits、worksites、survival 上领先，dense 仍在 fitness 和 hunt/throw 上领先。这说明行为/ fitness 错位非常清楚；但 worksite completion 仍太少，不能声称建设行为已经稳定。下一步 `survivalreward` 在同一 seed 上把 death penalty 提高到有效约 10（`combat_weight=0.2`、raw death penalty `50`），测试死亡成本是否能把 dense 的“高 fitness 低存活”路径压下去。
+解释：修 assembly-phase shaping 后，CTM 在 deposits、worksites、survival 上领先，dense 仍在 fitness 和 hunt/throw 上领先。这说明行为/ fitness 错位非常清楚；但 worksite completion 仍太少，不能声称建设行为已经稳定。
+
+`survivalreward` seed108 把 death penalty 提高到有效约 10 后，结果仍没有反转：CTM mean last5 fitness `1673.3`，dense64 `3248.2`；但 CTM 仍有更多 deposits `37 vs 25`、craft `9 vs 5`、survivors `116 vs 65`。worksites 双方都是 0。说明死亡惩罚不足以解释“高 fitness 低存活”。
+
+## Reward decomposition 诊断
+
+新增 `protagonist_behaviors.csv` 的 reward component columns 后，在 seed108 上跑了 5 代短诊断。下列数值已经除以每代 16 个 protagonist-evaluation（8 protagonists × 2 episodes），因此可和 avg fitness 直接比较：
+
+| 配置 | food | goal | combat | communication | construction | survival | 实测 avg fitness |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| CTM h256 | 1071 | 479 | 219 | 218 | 5 | 1.4 | 约 2033 |
+| dense64 | 1249 | 360 | 289 | 157 | 0 | 1.1 | 约 2096 |
+
+解释：
+
+- 分量总和与 avg fitness 对上，说明这不是日志假象。
+- 当前 fitness 主要由 **吃东西** 决定，其次是 goal/combat/communication；construction 几乎不影响选择压，survival 更可忽略。
+- 这定量证明了 reward misalignment：dense 的“高 fitness”很大程度是 food/combat 路径，不代表更像样的建设群体。
+- 因此单纯调 death penalty 或 throw penalty 不够，必须重做 reward scale：降低 `food_weight`，显著提高 `survival_weight`，并压低 combat/hunt 的垃圾动作收益。
+
+已启动 `balancedreward` seed108 15 代对照：`food_weight 10→2`、`survival_weight 1→100`、`intrinsic_weight 4→1`、`combat_weight 1→0.2`、raw death penalty `50`、`hunt=2`、`throw_attempt=-0.1`。目标是测试 reward scale 修正后，fitness 是否开始和建设/库存/生存对齐，而不是只奖励吃东西和动作垃圾。
 
 ## 诚实结论
 
