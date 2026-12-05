@@ -368,6 +368,7 @@ struct BehaviorAccumulator {
     double cooperative_co_presence_seconds{0.0};
     std::size_t survived_protagonists{0};
     std::size_t total_protagonists{0};
+    std::array<std::size_t, 9> protagonist_deaths_by_cause{};
     double dnc_usage_mean_sum{0.0};
     double dnc_write_peak_sum{0.0};
     double dnc_read_peak_sum{0.0};
@@ -1046,6 +1047,9 @@ void mergeBehaviorAccumulator(BehaviorAccumulator& dst, const BehaviorAccumulato
     dst.cooperative_co_presence_seconds += src.cooperative_co_presence_seconds;
     dst.survived_protagonists += src.survived_protagonists;
     dst.total_protagonists += src.total_protagonists;
+    for (std::size_t cause = 0; cause < dst.protagonist_deaths_by_cause.size(); ++cause) {
+        dst.protagonist_deaths_by_cause[cause] += src.protagonist_deaths_by_cause[cause];
+    }
     dst.dnc_usage_mean_sum += src.dnc_usage_mean_sum;
     dst.dnc_write_peak_sum += src.dnc_write_peak_sum;
     dst.dnc_read_peak_sum += src.dnc_read_peak_sum;
@@ -3493,6 +3497,11 @@ void evaluatePopulation(World2D& world,
         ++behavior.total_protagonists;
         if (agent->alive()) {
             ++behavior.survived_protagonists;
+        } else if (const auto* concrete = dynamic_cast<const Agent*>(agent)) {
+            const auto cause_index = static_cast<std::size_t>(concrete->deathCause());
+            if (cause_index < behavior.protagonist_deaths_by_cause.size()) {
+                ++behavior.protagonist_deaths_by_cause[cause_index];
+            }
         }
     }
 
@@ -4313,7 +4322,7 @@ int ProtagonistEcologyRuntime::runTraining() {
         LOG_ERROR("ProtagonistEcologyRuntime: failed to open protagonist behaviors output file");
         return 1;
     }
-    behavior_csv << "generation,episodes,total_protagonists,survived_protagonists,deposits_total,deposits_stick,deposits_stone,"
+    behavior_csv << "generation,episodes,total_protagonists,survived_protagonists,deaths_unknown,deaths_starvation,deaths_dehydration,deaths_predation,deaths_combat,deaths_old_age,deaths_disease,deaths_thermal,deaths_drowning,deposits_total,deposits_stick,deposits_stone,"
                  << "completed_worksites,worksite_completion_events,worksite_completion_time_avg,shelter_occupancy_seconds,shelter_threat_occupancy_seconds,active_fires,chop_attempts,chop_successes,"
                  << "craft_attempts,craft_successes,throw_attempts,throw_hits,hunt_attempts,hunt_successes,"
                  << "drank_water_events,signal_emits,signal_response_events,signal_co_attendance,cooperative_co_presence_seconds,"
@@ -4985,6 +4994,9 @@ int ProtagonistEcologyRuntime::runTraining() {
             behavior.signal_co_attendance += r.behavior.signal_co_attendance;
             behavior.cooperative_co_presence_seconds += r.behavior.cooperative_co_presence_seconds;
             behavior.survived_protagonists += r.behavior.survived_protagonists;
+            for (std::size_t cause = 0; cause < behavior.protagonist_deaths_by_cause.size(); ++cause) {
+                behavior.protagonist_deaths_by_cause[cause] += r.behavior.protagonist_deaths_by_cause[cause];
+            }
             behavior.total_protagonists += r.behavior.total_protagonists;
             behavior.dnc_usage_mean_sum += r.behavior.dnc_usage_mean_sum;
             behavior.dnc_write_peak_sum += r.behavior.dnc_write_peak_sum;
@@ -5492,6 +5504,15 @@ int ProtagonistEcologyRuntime::runTraining() {
                      << episodes_per_generation << ','
                      << behavior.total_protagonists << ','
                      << behavior.survived_protagonists << ','
+                     << behavior.protagonist_deaths_by_cause[0] << ','
+                     << behavior.protagonist_deaths_by_cause[1] << ','
+                     << behavior.protagonist_deaths_by_cause[2] << ','
+                     << behavior.protagonist_deaths_by_cause[3] << ','
+                     << behavior.protagonist_deaths_by_cause[4] << ','
+                     << behavior.protagonist_deaths_by_cause[5] << ','
+                     << behavior.protagonist_deaths_by_cause[6] << ','
+                     << behavior.protagonist_deaths_by_cause[7] << ','
+                     << behavior.protagonist_deaths_by_cause[8] << ','
                      << behavior.deposits_total << ','
                      << behavior.deposits_stick << ','
                      << behavior.deposits_stone << ','
