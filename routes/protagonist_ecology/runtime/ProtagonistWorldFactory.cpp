@@ -274,10 +274,13 @@ std::unique_ptr<World2D> createBootstrapWorld(const ProtagonistEcologyConfig& co
             config.worksite.type_dist_shelter,
             config.worksite.type_dist_storage,
             config.worksite.type_dist_lookout);
-        if (config.worksite.prebuilt_at_base && config.base.enabled) {
-            worksite_layer->spawnCompletedAt(config.base.center);
-        }
+        const bool prebuilt_at_base = config.worksite.prebuilt_at_base && config.base.enabled;
         world->addLayer(std::move(worksite_layer));
+        if (prebuilt_at_base) {
+            if (auto* attached_worksite = world->getLayer<WorksiteLayer>(); attached_worksite != nullptr) {
+                attached_worksite->spawnCompletedAt(config.base.center);
+            }
+        }
     }
 
     if (config.intervention.enabled) {
