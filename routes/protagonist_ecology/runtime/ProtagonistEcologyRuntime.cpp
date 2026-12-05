@@ -190,6 +190,7 @@ struct TrainingParams {
     float shelter_camp_reward{0.0f};
     float shelter_camp_predator_radius{12.0f};
     float shelter_approach_reward{0.0f};
+    float threat_flee_reward{0.0f};
     float social_proximity_reward{0.01f};
     float social_proximity_radius{6.0f};
     // Anti-camping cap for social-proximity dwell (seconds paid per agent
@@ -611,6 +612,7 @@ TrainingParams loadTrainingParams(const config::Config& config) {
     params.shelter_camp_reward = config.getOr<float>("reward.shelter_camp_reward", params.shelter_camp_reward);
     params.shelter_camp_predator_radius = config.getOr<float>("reward.shelter_camp_predator_radius", params.shelter_camp_predator_radius);
     params.shelter_approach_reward = config.getOr<float>("reward.shelter_approach_reward", params.shelter_approach_reward);
+    params.threat_flee_reward = config.getOr<float>("reward.threat_flee_reward", params.threat_flee_reward);
     // L2.2 v2: drive-delta reward toggles.
     params.drive_weight = config.getOr<double>("reward.drive_weight", params.drive_weight);
     params.outcome_weight = config.getOr<double>("reward.outcome_weight", params.outcome_weight);
@@ -2993,6 +2995,7 @@ void evaluatePopulation(World2D& world,
                     if (predator_nearby) {
                         if (protagonists_fled_this_tick.contains(agent->id())) {
                             behavior.threat_flee_seconds += dt_seconds;
+                            reward += static_cast<double>(params.threat_flee_reward) * dt_seconds;
                         }
                     }
                     if (predator_nearby && any_completed_shelter) {
