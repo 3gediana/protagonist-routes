@@ -266,6 +266,7 @@ ProtagonistEcologyConfig ProtagonistEcologyConfig::fromConfig(const config::Conf
     out.worksite.direction_requires_visibility = config.getOr<bool>("world.worksite.direction_requires_visibility", out.worksite.direction_requires_visibility);
     out.worksite.preactivate = config.getOr<bool>("world.worksite.preactivate", out.worksite.preactivate);
     out.worksite.prebuilt_at_base = config.getOr<bool>("world.worksite.prebuilt_at_base", out.worksite.prebuilt_at_base);
+    out.worksite.shelter_seek_flee_diagnostic = config.getOr<bool>("world.worksite.shelter_seek_flee_diagnostic", out.worksite.shelter_seek_flee_diagnostic);
     out.worksite.type_dist_wall    = config.getOr<float>("world.worksite.type_dist_wall",    out.worksite.type_dist_wall);
     out.worksite.type_dist_shelter = config.getOr<float>("world.worksite.type_dist_shelter", out.worksite.type_dist_shelter);
     out.worksite.type_dist_storage = config.getOr<float>("world.worksite.type_dist_storage", out.worksite.type_dist_storage);

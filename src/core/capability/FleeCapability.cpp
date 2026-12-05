@@ -8,18 +8,21 @@
 #include "core/world/layers/TimeOfDayLayer.h"
 
 #include <cmath>
+#include <utility>
 
 namespace neuro {
 
 FleeCapability::FleeCapability(float flee_radius, float flee_speed_boost, float flee_cost)
-    : FleeCapability(flee_radius, flee_speed_boost, flee_cost, TwoStageFleeParams{}) {}
+    : FleeCapability(flee_radius, flee_speed_boost, flee_cost, TwoStageFleeParams{}, {}) {}
 
 FleeCapability::FleeCapability(float flee_radius, float flee_speed_boost, float flee_cost,
-                               TwoStageFleeParams params)
+                               TwoStageFleeParams params,
+                               EscapeAnchorProvider escape_anchor_provider)
     : flee_radius_(flee_radius),
       flee_speed_boost_(flee_speed_boost),
       flee_cost_(flee_cost),
-      params_(params) {}
+      params_(params),
+      escape_anchor_provider_(std::move(escape_anchor_provider)) {}
 
 std::size_t FleeCapability::consumedOutputs() const {
     return 1;  // flee intensity [0,1]
@@ -109,6 +112,16 @@ void FleeCapability::apply(IAgent& agent, IWorld& world, std::span<const float> 
     const float flee_intensity = outputs[0];
     const float boost = flee_speed_boost_ * flee_intensity * time_mult;
     Vec2 flee_dir{nearest_dx / len, nearest_dy / len};
+    if (escape_anchor_provider_) {
+        if (const auto anchor = escape_anchor_provider_(agent, world); anchor.has_value()) {
+            const float ax = anchor->x - agent.position().x;
+            const float ay = anchor->y - agent.position().y;
+            const float alen = std::sqrt(ax * ax + ay * ay);
+            if (alen > 0.5f) {
+                flee_dir = Vec2{ax / alen, ay / alen};
+            }
+        }
+    }
 
     // Apply flee velocity boost on top of normal movement
     Vec2 flee_velocity = flee_dir * boost;

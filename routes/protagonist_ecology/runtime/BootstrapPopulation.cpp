@@ -26,6 +26,7 @@
 #include "core/capability/EatCapability.h"
 #include "core/capability/EmitSignalCapability.h"
 #include "core/capability/FleeCapability.h"
+#include "world/WorksiteLayer.h"
 #include "core/capability/MoveCapability.h"
 #include "core/capability/PredatorHuntCapability.h"
 #include "core/brain/neat/NeatBrain.h"
@@ -566,7 +567,29 @@ std::unique_ptr<Agent> makeProtagonistAgent(AgentId id,
             config.protagonist.hunt_energy_gain,
             config.protagonist.hunt_cost,
             config.protagonist.hunt_enabled));
-        agent->addCapability(std::make_unique<FleeCapability>(16.0f, 3.0f, 0.03f));
+        FleeCapability::EscapeAnchorProvider shelter_anchor;
+        if (config.worksite.shelter_seek_flee_diagnostic) {
+            shelter_anchor = [](const IAgent& fleeing_agent, const IWorld& world) -> std::optional<Vec2> {
+                const auto* worksites = world.getLayer<WorksiteLayer>();
+                if (worksites == nullptr) return std::nullopt;
+                const Worksite* nearest = nullptr;
+                float best_dist_sq = 1.0e30f;
+                for (const auto& site : worksites->sites()) {
+                    if (!site.completed) continue;
+                    const float dx = site.position.x - fleeing_agent.position().x;
+                    const float dy = site.position.y - fleeing_agent.position().y;
+                    const float dist_sq = dx * dx + dy * dy;
+                    if (dist_sq < best_dist_sq) {
+                        best_dist_sq = dist_sq;
+                        nearest = &site;
+                    }
+                }
+                if (nearest == nullptr) return std::nullopt;
+                return nearest->position;
+            };
+        }
+        agent->addCapability(std::make_unique<FleeCapability>(
+            16.0f, 3.0f, 0.03f, FleeCapability::TwoStageFleeParams{}, std::move(shelter_anchor)));
     }
     if (has_tree_curriculum) {
         agent->addCapability(std::make_unique<ChopTreeCapability>(config.protagonist.chop_radius,

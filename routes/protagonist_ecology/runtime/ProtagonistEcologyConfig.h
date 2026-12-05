@@ -215,6 +215,10 @@ struct WorksiteConfig {
     // Diagnostic scaffold: spawn one completed wall at the base center so
     // shelter-use experiments can separate wall availability from learning.
     bool prebuilt_at_base{false};
+    // Diagnostic: FleeCapability moves toward the nearest completed worksite
+    // instead of directly away from the predator. Used to test the physical
+    // ceiling of shelter-directed escape; it is intentionally scaffolded.
+    bool shelter_seek_flee_diagnostic{false};
     // Layer 5 R2: distribution of building types when seeding worksites.
     // Sum should be ~1.0; the factory normalizes anyway. Default = all Wall
     // for backward compatibility with v1-v17 training configs.
