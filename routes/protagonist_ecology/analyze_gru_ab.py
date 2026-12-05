@@ -87,6 +87,7 @@ def summarize(run_dir, run_name, logs_dir):
         "coop_last5": sum(f(r, "cooperative_co_presence_seconds") for r in last5) / len(last5),
         "signal_last5": sum(f(r, "signal_co_attendance") for r in last5) / len(last5),
         "wall_seconds": wall_seconds,
+        "end_to_end_agent_ticks_per_s": (49 * 3000 * len(fit) / wall_seconds) if wall_seconds else None,
     }
 
 
@@ -94,7 +95,7 @@ def main():
     repo = sys.argv[1] if len(sys.argv) > 1 else os.getcwd()
     logs_dir = os.path.join(repo, "logs")
     rows = []
-    pattern = re.compile(r"exp_gru_(dense_control|recurrent)_s(\d+)$")
+    pattern = re.compile(r"exp_gru_(dense_control|recurrent)(_long)?_s(\d+)$")
     for run_dir in sorted(glob.glob(os.path.join(repo, "data/runs/exp_gru_*/*"))):
         run_name = os.path.basename(os.path.dirname(run_dir))
         match = pattern.match(run_name)
@@ -104,27 +105,31 @@ def main():
         if row is None:
             continue
         row["architecture"] = "dense" if match.group(1) == "dense_control" else "gru"
-        row["seed"] = int(match.group(2))
+        row["phase"] = "long" if match.group(2) else "short"
+        row["seed"] = int(match.group(3))
         rows.append(row)
 
-    print("run arch seed gens best_max avg_final surv_rate surv_last5 deposits stone sites craft coop_last5 wall_s")
-    for r in sorted(rows, key=lambda x: (x["seed"], x["architecture"])):
+    print("run arch seed gens best_max avg_final surv_rate surv_last5 deposits stone sites craft coop_last5 wall_s e2e_agent_ticks_s")
+    for r in sorted(rows, key=lambda x: (x["seed"], x["phase"], x["architecture"])):
         print(
             f"{r['run']} {r['architecture']} {r['seed']} {r['generations']} "
             f"{r['best_max']:.1f} {r['avg_final']:.1f} {r['survival_rate']:.3f} "
             f"{r['survival_last5']:.2f} {r['deposits']:.0f} {r['stone_deposits']:.0f} "
             f"{r['worksites']:.0f} {r['craft_successes']:.0f} {r['coop_last5']:.1f} "
-            f"{r['wall_seconds'] if r['wall_seconds'] is not None else -1:.1f}"
+            f"{r['wall_seconds'] if r['wall_seconds'] is not None else -1:.1f} "
+            f"{r['end_to_end_agent_ticks_per_s'] if r['end_to_end_agent_ticks_per_s'] is not None else -1:.0f}"
         )
 
     pairs = []
-    by_seed_arch = {(r["seed"], r["architecture"]): r for r in rows}
-    for seed in sorted({r["seed"] for r in rows}):
-        dense = by_seed_arch.get((seed, "dense"))
-        gru = by_seed_arch.get((seed, "gru"))
-        if dense and gru and dense["generations"] >= 20 and gru["generations"] >= 20:
+    by_seed_arch = {(r["seed"], r["architecture"], r["phase"]): r for r in rows}
+    for seed, phase in sorted({(r["seed"], r["phase"]) for r in rows}):
+        dense = by_seed_arch.get((seed, "dense", phase))
+        gru = by_seed_arch.get((seed, "gru", phase))
+        expected_generations = 60 if phase == "long" else 20
+        if dense and gru and dense["generations"] >= expected_generations and gru["generations"] >= expected_generations:
             pairs.append({
                 "seed": seed,
+                "phase": phase,
                 "gru_minus_dense_best_max": gru["best_max"] - dense["best_max"],
                 "gru_minus_dense_survival": gru["survival_sum"] - dense["survival_sum"],
                 "gru_minus_dense_deposits": gru["deposits"] - dense["deposits"],
