@@ -1250,6 +1250,7 @@ void seedTrainingPopulation(World2D& world,
         }
         auto agent = makeProtagonistAgent(AgentId{next_agent_id++}, *genome, config, rng, base_layer);
         stampLifecycleAndLineage(*agent, SpeciesArchetype::Protagonist, config, next_lineage++, rng);
+        agent->setGenomeArchive(genome->clone());
         agent_layer->addAgent(std::move(agent), world);
     }
 

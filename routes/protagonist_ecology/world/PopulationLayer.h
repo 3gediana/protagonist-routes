@@ -152,7 +152,7 @@ private:
 
     std::uint64_t next_agent_id_ = 1'000'000;
     std::uint64_t next_genome_id_ = 1'000'000;
-    std::uint64_t next_lineage_id_ = 1;
+    std::uint64_t next_lineage_id_ = 1'000'000;
 
     std::size_t total_births_ = 0;
     std::size_t total_deaths_ = 0;
