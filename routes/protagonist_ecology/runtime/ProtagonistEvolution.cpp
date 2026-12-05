@@ -189,30 +189,31 @@ void ProtagonistEvolution::mutateBoosted(ProtagonistGenome& genome, double sigma
     std::bernoulli_distribution reset(weight_reset_rate_);
     const float boosted_sigma = static_cast<float>(weight_perturb_sigma_ * sigma_multiplier);
     std::normal_distribution<float> perturb_dist(0.0f, boosted_sigma);
+    std::normal_distribution<float> reset_dist(0.0f, 1.0f);
+    std::normal_distribution<float> cfc_reset_dist(0.0f, boosted_sigma);
 
-    auto mutate_weights = [&](std::vector<float>& values, float reset_scale) {
-        std::normal_distribution<float> scaled_reset_dist(0.0f, reset_scale);
+    auto mutate_weights = [&](std::vector<float>& values, std::normal_distribution<float>& reset_distribution) {
         for (float& value : values) {
             if (reset(rng_)) {
-                value = scaled_reset_dist(rng_);
+                value = reset_distribution(rng_);
             } else if (perturb(rng_)) {
                 value += perturb_dist(rng_);
             }
         }
     };
 
-    mutate_weights(genome.inputHiddenWeights(), 1.0f);
-    mutate_weights(genome.hiddenBias(), 1.0f);
-    mutate_weights(genome.hiddenActionWeights(), 1.0f);
-    mutate_weights(genome.actionBias(), 1.0f);
-    mutate_weights(genome.hiddenInterfaceWeights(), 1.0f);
-    mutate_weights(genome.interfaceBias(), 1.0f);
-    mutate_weights(genome.cfcBackboneWeights(), boosted_sigma);
-    mutate_weights(genome.cfcBackboneBias(), boosted_sigma);
-    mutate_weights(genome.cfcGateWeights(), boosted_sigma);
-    mutate_weights(genome.cfcGateBias(), boosted_sigma);
-    mutate_weights(genome.cfcActionWeights(), boosted_sigma);
-    mutate_weights(genome.cfcActionBias(), boosted_sigma);
+    mutate_weights(genome.inputHiddenWeights(), reset_dist);
+    mutate_weights(genome.hiddenBias(), reset_dist);
+    mutate_weights(genome.hiddenActionWeights(), reset_dist);
+    mutate_weights(genome.actionBias(), reset_dist);
+    mutate_weights(genome.hiddenInterfaceWeights(), reset_dist);
+    mutate_weights(genome.interfaceBias(), reset_dist);
+    mutate_weights(genome.cfcBackboneWeights(), cfc_reset_dist);
+    mutate_weights(genome.cfcBackboneBias(), cfc_reset_dist);
+    mutate_weights(genome.cfcGateWeights(), cfc_reset_dist);
+    mutate_weights(genome.cfcGateBias(), cfc_reset_dist);
+    mutate_weights(genome.cfcActionWeights(), cfc_reset_dist);
+    mutate_weights(genome.cfcActionBias(), cfc_reset_dist);
 }
 
 // L2.9 v15: iso+line crossover (Vassiliades 2018 "Discovering the Elite
