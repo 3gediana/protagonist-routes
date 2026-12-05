@@ -233,6 +233,12 @@ target_link_libraries(neural-eco-resident-parity PRIVATE neural_eco::route_prota
 
 add_executable(neural-eco-recurrent-cfc-prototype runtime/test_recurrent_cfc.cpp)
 target_link_libraries(neural-eco-recurrent-cfc-prototype PRIVATE neural_eco::route_protagonist)
+
+add_executable(neural-eco-neuromodulated-prototype runtime/test_neuromodulated_recurrent.cpp)
+target_link_libraries(neural-eco-neuromodulated-prototype PRIVATE neural_eco::route_protagonist)
+set_target_properties(neural-eco-neuromodulated-prototype PROPERTIES
+    RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bin
+)
 set_target_properties(neural-eco-resident-parity PROPERTIES
     RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bin
 )

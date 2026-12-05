@@ -366,6 +366,13 @@ struct ComputeConfig {
     bool protagonist_recurrent_cfc_enabled{false};
     std::size_t protagonist_recurrent_cfc_hidden_dim{128};
     std::size_t protagonist_recurrent_cfc_backbone_dim{64};
+    // Opt-in prototype: continuous-time recurrent core whose per-neuron gain
+    // and time constant are controlled by a small evolved neuromodulator
+    // vector. External memory remains for compatibility but is not in the
+    // recurrent input path.
+    bool protagonist_neuromodulated_recurrent_enabled{false};
+    std::size_t protagonist_neuromodulated_recurrent_hidden_dim{128};
+    std::size_t protagonist_neuromodulated_recurrent_modulator_dim{8};
     std::size_t agent_decision_threads{0};
 };
 
