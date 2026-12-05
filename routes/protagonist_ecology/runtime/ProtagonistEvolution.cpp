@@ -114,11 +114,13 @@ ProtagonistGenome ProtagonistEvolution::crossover(const ProtagonistGenome& a,
         || a.memoryCells() != b.memoryCells()
         || a.memorySlots() != b.memorySlots()
         || a.readHeads() != b.readHeads()
-        || a.actionDim() != b.actionDim()) {
+        || a.actionDim() != b.actionDim()
+        || a.architecture() != b.architecture()
+        || a.cfcBackboneDim() != b.cfcBackboneDim()) {
         throw std::invalid_argument("ProtagonistEvolution crossover requires identical topology");
     }
 
-    ProtagonistGenome child(child_id, a.inputDim(), a.hiddenDim(), a.memoryCells(), a.memorySlots(), a.readHeads(), a.actionDim());
+    ProtagonistGenome child(child_id, a.inputDim(), a.hiddenDim(), a.memoryCells(), a.memorySlots(), a.readHeads(), a.actionDim(), a.architecture(), a.cfcBackboneDim());
     std::bernoulli_distribution pick_a(0.5);
 
     auto blend = [&](const std::vector<float>& lhs, const std::vector<float>& rhs, std::vector<float>& out) {
@@ -133,6 +135,12 @@ ProtagonistGenome ProtagonistEvolution::crossover(const ProtagonistGenome& a,
     blend(a.actionBias(), b.actionBias(), child.actionBias());
     blend(a.hiddenInterfaceWeights(), b.hiddenInterfaceWeights(), child.hiddenInterfaceWeights());
     blend(a.interfaceBias(), b.interfaceBias(), child.interfaceBias());
+    blend(a.cfcBackboneWeights(), b.cfcBackboneWeights(), child.cfcBackboneWeights());
+    blend(a.cfcBackboneBias(), b.cfcBackboneBias(), child.cfcBackboneBias());
+    blend(a.cfcGateWeights(), b.cfcGateWeights(), child.cfcGateWeights());
+    blend(a.cfcGateBias(), b.cfcGateBias(), child.cfcGateBias());
+    blend(a.cfcActionWeights(), b.cfcActionWeights(), child.cfcActionWeights());
+    blend(a.cfcActionBias(), b.cfcActionBias(), child.cfcActionBias());
     // Offspring inherit the averaged self-adaptive sigma of their parents
     // (no-op for the legacy path, where sigma is never read).
     child.setMutationSigma(0.5f * (a.mutationSigma() + b.mutationSigma()));
@@ -168,6 +176,12 @@ void ProtagonistEvolution::mutateBoosted(ProtagonistGenome& genome, double sigma
         adapt_weights(genome.actionBias());
         adapt_weights(genome.hiddenInterfaceWeights());
         adapt_weights(genome.interfaceBias());
+        adapt_weights(genome.cfcBackboneWeights());
+        adapt_weights(genome.cfcBackboneBias());
+        adapt_weights(genome.cfcGateWeights());
+        adapt_weights(genome.cfcGateBias());
+        adapt_weights(genome.cfcActionWeights());
+        adapt_weights(genome.cfcActionBias());
         return;
     }
 
@@ -193,6 +207,12 @@ void ProtagonistEvolution::mutateBoosted(ProtagonistGenome& genome, double sigma
     mutate_weights(genome.actionBias());
     mutate_weights(genome.hiddenInterfaceWeights());
     mutate_weights(genome.interfaceBias());
+    mutate_weights(genome.cfcBackboneWeights());
+    mutate_weights(genome.cfcBackboneBias());
+    mutate_weights(genome.cfcGateWeights());
+    mutate_weights(genome.cfcGateBias());
+    mutate_weights(genome.cfcActionWeights());
+    mutate_weights(genome.cfcActionBias());
 }
 
 // L2.9 v15: iso+line crossover (Vassiliades 2018 "Discovering the Elite
@@ -209,11 +229,13 @@ ProtagonistGenome ProtagonistEvolution::crossoverLine(const ProtagonistGenome& a
         || a.memoryCells() != b.memoryCells()
         || a.memorySlots() != b.memorySlots()
         || a.readHeads() != b.readHeads()
-        || a.actionDim() != b.actionDim()) {
+        || a.actionDim() != b.actionDim()
+        || a.architecture() != b.architecture()
+        || a.cfcBackboneDim() != b.cfcBackboneDim()) {
         throw std::invalid_argument("ProtagonistEvolution crossoverLine requires identical topology");
     }
 
-    ProtagonistGenome child(child_id, a.inputDim(), a.hiddenDim(), a.memoryCells(), a.memorySlots(), a.readHeads(), a.actionDim());
+    ProtagonistGenome child(child_id, a.inputDim(), a.hiddenDim(), a.memoryCells(), a.memorySlots(), a.readHeads(), a.actionDim(), a.architecture(), a.cfcBackboneDim());
     // In self-adaptive mode the line-crossover spread is driven by the parents'
     // own evolved sigma rather than the external line_sigma knob.
     const double effective_line_sigma = self_adaptive_.enabled
@@ -234,6 +256,12 @@ ProtagonistGenome ProtagonistEvolution::crossoverLine(const ProtagonistGenome& a
     blend(a.actionBias(), b.actionBias(), child.actionBias());
     blend(a.hiddenInterfaceWeights(), b.hiddenInterfaceWeights(), child.hiddenInterfaceWeights());
     blend(a.interfaceBias(), b.interfaceBias(), child.interfaceBias());
+    blend(a.cfcBackboneWeights(), b.cfcBackboneWeights(), child.cfcBackboneWeights());
+    blend(a.cfcBackboneBias(), b.cfcBackboneBias(), child.cfcBackboneBias());
+    blend(a.cfcGateWeights(), b.cfcGateWeights(), child.cfcGateWeights());
+    blend(a.cfcGateBias(), b.cfcGateBias(), child.cfcGateBias());
+    blend(a.cfcActionWeights(), b.cfcActionWeights(), child.cfcActionWeights());
+    blend(a.cfcActionBias(), b.cfcActionBias(), child.cfcActionBias());
     child.setMutationSigma(0.5f * (a.mutationSigma() + b.mutationSigma()));
     return child;
 }

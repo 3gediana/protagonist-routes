@@ -1395,6 +1395,18 @@ std::optional<LoadedTrainingCheckpoint> tryLoadTrainingCheckpoint(const Protagon
     return loaded;
 }
 
+ProtagonistBrainArchitecture configuredBrainArchitecture(const ProtagonistEcologyConfig& config) {
+    return config.compute.protagonist_recurrent_cfc_enabled
+        ? ProtagonistBrainArchitecture::BottleneckCfc
+        : ProtagonistBrainArchitecture::DenseDnc;
+}
+
+std::size_t configuredHiddenDim(const ProtagonistEcologyConfig& config) {
+    return config.compute.protagonist_recurrent_cfc_enabled
+        ? config.compute.protagonist_recurrent_cfc_hidden_dim
+        : config.protagonist.hidden_dim;
+}
+
 std::vector<std::unique_ptr<IGenome>> createInitialPopulation(const ProtagonistEcologyConfig& route) {
     std::mt19937 rng(route.random_seed == 0 ? std::random_device{}() : route.random_seed);
     std::vector<std::unique_ptr<IGenome>> population;
@@ -1404,12 +1416,14 @@ std::vector<std::unique_ptr<IGenome>> createInitialPopulation(const ProtagonistE
         population.push_back(ProtagonistGenome::random(
             GenomeId{i + 1},
             sensory_dim,
-            route.protagonist.hidden_dim,
+            configuredHiddenDim(route),
             route.protagonist.memory_cells,
             route.protagonist.memory_slots,
             route.protagonist.read_heads,
             route.protagonist.action_dim,
-            rng));
+            rng,
+            configuredBrainArchitecture(route),
+            route.compute.protagonist_recurrent_cfc_backbone_dim));
     }
     return population;
 }
@@ -1452,7 +1466,10 @@ std::vector<std::unique_ptr<IGenome>> loadProtagonistCheckpointPopulation(const 
             }
         }
         if (genome->inputDim() != protagonistSensoryDim(route)
-            || genome->hiddenDim() != route.protagonist.hidden_dim
+            || genome->architecture() != configuredBrainArchitecture(route)
+            || (genome->architecture() == ProtagonistBrainArchitecture::BottleneckCfc
+                && genome->cfcBackboneDim() != route.compute.protagonist_recurrent_cfc_backbone_dim)
+            || genome->hiddenDim() != configuredHiddenDim(route)
             || genome->memoryCells() != route.protagonist.memory_cells
             || genome->memorySlots() != route.protagonist.memory_slots
             || genome->readHeads() != route.protagonist.read_heads
@@ -1487,7 +1504,10 @@ std::vector<std::unique_ptr<IGenome>> createPopulationFromGenomeFile(const Prota
     }
 
     if (loaded->inputDim() != protagonistSensoryDim(route)
-        || loaded->hiddenDim() != route.protagonist.hidden_dim
+        || loaded->architecture() != configuredBrainArchitecture(route)
+        || (loaded->architecture() == ProtagonistBrainArchitecture::BottleneckCfc
+            && loaded->cfcBackboneDim() != route.compute.protagonist_recurrent_cfc_backbone_dim)
+        || loaded->hiddenDim() != configuredHiddenDim(route)
         || loaded->memoryCells() != route.protagonist.memory_cells
         || loaded->memorySlots() != route.protagonist.memory_slots
         || loaded->readHeads() != route.protagonist.read_heads

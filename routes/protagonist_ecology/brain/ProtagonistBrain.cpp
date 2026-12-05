@@ -256,7 +256,8 @@ ProtagonistBrain::ProtagonistBrain(std::size_t input_dim,
 
 ProtagonistBrain::ProtagonistBrain(const ProtagonistGenome& genome, bool enable_gpu_dense)
     : external_input_dim_(genome.inputDim()),
-      total_input_dim_(genome.inputDim() + genome.memoryCells() * genome.readHeads()),
+      total_input_dim_(genome.inputDim()
+          + (genome.architecture() == ProtagonistBrainArchitecture::BottleneckCfc ? 0 : genome.memoryCells() * genome.readHeads())),
       hidden_dim_(genome.hiddenDim()),
       memory_cells_(genome.memoryCells()),
       memory_slots_(genome.memorySlots()),
@@ -268,6 +269,17 @@ ProtagonistBrain::ProtagonistBrain(const ProtagonistGenome& genome, bool enable_
       action_bias_(genome.actionBias()),
       hidden_interface_weights_(genome.hiddenInterfaceWeights()),
       interface_bias_(genome.interfaceBias()),
+      recurrent_cfc_enabled_(genome.architecture() == ProtagonistBrainArchitecture::BottleneckCfc),
+      cfc_backbone_dim_(genome.cfcBackboneDim()),
+      cfc_backbone_weights_(genome.cfcBackboneWeights()),
+      cfc_backbone_bias_(genome.cfcBackboneBias()),
+      cfc_gate_weights_(genome.cfcGateWeights()),
+      cfc_gate_bias_(genome.cfcGateBias()),
+      cfc_action_weights_(genome.cfcActionWeights()),
+      cfc_action_bias_(genome.cfcActionBias()),
+      cfc_hidden_state_(genome.hiddenDim(), 0.0f),
+      cfc_backbone_state_(genome.cfcBackboneDim(), 0.0f),
+      cfc_gate_state_(4 * genome.hiddenDim(), 0.0f),
       observation_encoder_(external_input_dim_),
       memory_query_encoder_(memory_cells_ * read_heads_),
       body_state_memory_(external_input_dim_),
@@ -281,7 +293,7 @@ ProtagonistBrain::ProtagonistBrain(const ProtagonistGenome& genome, bool enable_
       episodic_memory_(32),
       social_memory_(32),
       goal_memory_() {
-    if (enable_gpu_dense) {
+    if (enable_gpu_dense && !recurrent_cfc_enabled_) {
         dense_gpu_ = std::make_unique<ProtagonistDenseGpu>(total_input_dim_,
                                                            hidden_dim_,
                                                            action_dim_,
@@ -309,7 +321,7 @@ void ProtagonistBrain::computeGeneticFingerprint() {
     constexpr std::size_t kMaxSamples = 4096;
     genetic_fingerprint_.assign(kGeneticFingerprintDim, 0.0f);
 
-    const std::vector<float>& w = in_hidden_weights_;
+    const std::vector<float>& w = recurrent_cfc_enabled_ ? cfc_backbone_weights_ : in_hidden_weights_;
     if (w.empty()) {
         return;
     }
@@ -376,6 +388,48 @@ std::span<const float> ProtagonistBrain::forward(std::span<const float> inputs, 
 
     const auto encoded_observation = observation_encoder_.encode(inputs);
     body_state_memory_.observe(encoded_observation, dt);
+
+    if (recurrent_cfc_enabled_) {
+        std::vector<float> full_input(external_input_dim_, 0.0f);
+        std::copy(encoded_observation.begin(), encoded_observation.end(), full_input.begin());
+        addWrapped(std::span<float>(full_input), body_state_memory_.summary(), 0.25f);
+        addWrapped(std::span<float>(full_input), working_memory_.summary(), 0.20f);
+
+        for (std::size_t b = 0; b < cfc_backbone_dim_; ++b) {
+            float sum = cfc_backbone_bias_[b];
+            for (std::size_t i = 0; i < external_input_dim_; ++i) {
+                sum += full_input[i] * cfc_backbone_weights_[i * cfc_backbone_dim_ + b];
+            }
+            const std::size_t hidden_offset = external_input_dim_ * cfc_backbone_dim_;
+            for (std::size_t h = 0; h < hidden_dim_; ++h) {
+                sum += cfc_hidden_state_[h] * cfc_backbone_weights_[hidden_offset + h * cfc_backbone_dim_ + b];
+            }
+            cfc_backbone_state_[b] = sum * sigmoid(sum);
+        }
+
+        const std::size_t gate_width = 4 * hidden_dim_;
+        for (std::size_t g = 0; g < gate_width; ++g) {
+            float sum = cfc_gate_bias_[g];
+            for (std::size_t b = 0; b < cfc_backbone_dim_; ++b) {
+                sum += cfc_backbone_state_[b] * cfc_gate_weights_[b * gate_width + g];
+            }
+            cfc_gate_state_[g] = sum;
+        }
+
+        for (std::size_t h = 0; h < hidden_dim_; ++h) {
+            const float ff1 = cfc_gate_state_[h];
+            const float ff2 = cfc_gate_state_[hidden_dim_ + h];
+            const float ta = cfc_gate_state_[2 * hidden_dim_ + h];
+            const float tb = cfc_gate_state_[3 * hidden_dim_ + h];
+            const float interpolation = sigmoid(ta * dt + tb);
+            cfc_hidden_state_[h] = (1.0f - interpolation) * std::tanh(ff1)
+                                 + interpolation * std::tanh(ff2);
+        }
+
+        working_memory_.observe(cfc_hidden_state_, dt);
+        return action_heads_.forward(cfc_hidden_state_, cfc_action_weights_, cfc_action_bias_, dt);
+    }
+
     const auto encoded_queries = memory_query_encoder_.encode(dnc_memory_.readVectors());
 
     std::vector<float> full_input(total_input_dim_, 0.0f);
@@ -424,6 +478,9 @@ std::span<const float> ProtagonistBrain::forward(std::span<const float> inputs, 
 // here because they must happen exactly once per decision tick, regardless
 // of whether the dense matmul is batched.
 void ProtagonistBrain::prepareInputs(std::span<const float> external_inputs, float dt) {
+    if (recurrent_cfc_enabled_) {
+        throw std::logic_error("Bottleneck-CfC brains do not support the dense batching interface");
+    }
     TrainingProfiler::Scope profile_scope(TrainingProfiler::Phase::kBrainForward);
     if (external_inputs.size() != external_input_dim_) {
         throw std::invalid_argument("ProtagonistBrain input dim mismatch (prepareInputs)");
@@ -467,6 +524,9 @@ void ProtagonistBrain::prepareInputs(std::span<const float> external_inputs, flo
 // action / interface mutable spans. After the runner returns, finalizeOutputs()
 // is called.
 BatchedDenseSlot ProtagonistBrain::denseSlot() {
+    if (recurrent_cfc_enabled_) {
+        throw std::logic_error("Bottleneck-CfC brains do not expose a dense batching slot");
+    }
     BatchedDenseSlot slot;
     slot.total_input_dim = total_input_dim_;
     slot.hidden_dim = hidden_dim_;
@@ -496,6 +556,9 @@ BatchedDenseSlot ProtagonistBrain::denseSlot() {
 // Run the same epilogue as the GPU branch in forward(): working memory observe,
 // DNC step, return action span.
 std::span<const float> ProtagonistBrain::finalizeOutputs(float dt) {
+    if (recurrent_cfc_enabled_) {
+        throw std::logic_error("Bottleneck-CfC brains do not support the dense batching interface");
+    }
     TrainingProfiler::Scope profile_scope(TrainingProfiler::Phase::kBrainForward);
     working_memory_.observe(motor_core_.state(), dt);
     dnc_memory_.step(decodeInterface(interface_head_.output(), memory_cells_, read_heads_));
@@ -511,6 +574,9 @@ void ProtagonistBrain::reset() {
     motor_core_.reset();
     action_heads_.reset();
     interface_head_.reset();
+    std::fill(cfc_hidden_state_.begin(), cfc_hidden_state_.end(), 0.0f);
+    std::fill(cfc_backbone_state_.begin(), cfc_backbone_state_.end(), 0.0f);
+    std::fill(cfc_gate_state_.begin(), cfc_gate_state_.end(), 0.0f);
     if (dense_gpu_ != nullptr) {
         dense_gpu_->reset();
     }
@@ -522,6 +588,14 @@ void ProtagonistBrain::reset() {
 }
 
 std::size_t ProtagonistBrain::parameterCount() const {
+    if (recurrent_cfc_enabled_) {
+        return cfc_backbone_weights_.size()
+             + cfc_backbone_bias_.size()
+             + cfc_gate_weights_.size()
+             + cfc_gate_bias_.size()
+             + cfc_action_weights_.size()
+             + cfc_action_bias_.size();
+    }
     return in_hidden_weights_.size()
          + hidden_bias_.size()
          + hidden_action_weights_.size()

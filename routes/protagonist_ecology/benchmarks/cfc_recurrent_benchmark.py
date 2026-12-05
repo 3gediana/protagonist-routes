@@ -152,6 +152,9 @@ class PrototypeBrainBatch:
         self.state = {"h": z((n, h)), "y": z((n, a))}
         if self.spec.kind == "cfc" and self.impl == "triton":
             self.state["h_out"] = z((n, h))
+        if self.spec.kind == "cfc_backbone" and self.impl == "triton":
+            self.state["h_out"] = z((n, h))
+            self.state["xb"] = z((n, self.spec.backbone_dim))
         if self.spec.kind == "ctm":
             self.state["a_trace"] = z((n, h, self.spec.ctm_m))
             self.state["z_trace"] = z((n, h, self.spec.ctm_m))
@@ -247,6 +250,8 @@ class PrototypeBrainBatch:
         return self._finish_action(h_new)
 
     def _step_cfc_backbone(self, x: torch.Tensor, dt: float) -> torch.Tensor:
+        if self.impl == "triton":
+            return self._step_cfc_backbone_triton(x, dt)
         zin = torch.cat((x, self.state["h"]), dim=1)
         xb = torch.nn.functional.silu(bmv(zin, self.weights["w_backbone"], self.weights["b_backbone"]))
         h = self.spec.hidden_dim
@@ -280,6 +285,31 @@ class PrototypeBrainBatch:
             BLOCK_H=block_h,
             BLOCK_K=block_k,
             num_warps=4,
+        )
+        self.state["h"], self.state["h_out"] = self.state["h_out"], self.state["h"]
+        target = torch.tanh(bmv(self.state["h"], self.weights["w_act"], self.weights["b_act"]))
+        self.state["y"] = self.state["y"] + 0.45 * (target - self.state["y"])
+        return self.state["y"]
+
+    def _step_cfc_backbone_triton(self, x: torch.Tensor, dt: float) -> torch.Tensor:
+        if triton is None or self.device.type != "cuda":
+            raise RuntimeError("Triton CUDA implementation is unavailable")
+        n, h, b = self.population, self.spec.hidden_dim, self.spec.backbone_dim
+        k = self.spec.input_dim + h
+        if b > 128 or k > 256:
+            raise RuntimeError("Triton bottleneck-CfC prototype supports backbone<=128 and input+hidden<=256")
+        block_b = triton.next_power_of_2(b)
+        block_k = triton.next_power_of_2(k)
+        _cfc_backbone_kernel[(triton.cdiv(b, block_b), n)](
+            x, self.state["h"], self.weights["w_backbone"], self.weights["b_backbone"], self.state["xb"],
+            self.spec.input_dim, h, k, b,
+            BLOCK_B=block_b, BLOCK_K=block_k, num_warps=4,
+        )
+        block_h = 64
+        _cfc_backbone_gates_kernel[(triton.cdiv(h, block_h), n)](
+            self.state["xb"], self.weights["w4"], self.weights["b4"], self.state["h_out"],
+            h, b, dt,
+            BLOCK_H=block_h, BLOCK_B=block_b, num_warps=4,
         )
         self.state["h"], self.state["h_out"] = self.state["h_out"], self.state["h"]
         target = torch.tanh(bmv(self.state["h"], self.weights["w_act"], self.weights["b_act"]))
@@ -360,6 +390,65 @@ if triton is not None:
             accta += tl.sum(inp[:, None] * wta, axis=0)
             acctb += tl.sum(inp[:, None] * wtb, axis=0)
 
+        bias_base = agent * 4 * H + offs_h
+        b1 = tl.load(b_ptr + bias_base, mask=mask_h, other=0.0)
+        b2 = tl.load(b_ptr + bias_base + H, mask=mask_h, other=0.0)
+        bta = tl.load(b_ptr + bias_base + 2 * H, mask=mask_h, other=0.0)
+        btb = tl.load(b_ptr + bias_base + 3 * H, mask=mask_h, other=0.0)
+        ff1 = 2.0 * tl.sigmoid(2.0 * (acc1 + b1)) - 1.0
+        ff2 = 2.0 * tl.sigmoid(2.0 * (acc2 + b2)) - 1.0
+        ti = tl.sigmoid((accta + bta) * dt + acctb + btb)
+        h_new = ff1 * (1.0 - ti) + ti * ff2
+        tl.store(h_out_ptr + agent * H + offs_h, h_new, mask=mask_h)
+
+
+if triton is not None:
+    @triton.jit
+    def _cfc_backbone_kernel(
+        x_ptr, h_ptr, w_ptr, b_ptr, xb_ptr,
+        I: tl.constexpr, H: tl.constexpr, K: tl.constexpr, B: tl.constexpr,
+        BLOCK_B: tl.constexpr, BLOCK_K: tl.constexpr,
+    ):
+        pid_b = tl.program_id(0)
+        agent = tl.program_id(1).to(tl.int64)
+        offs_b = pid_b * BLOCK_B + tl.arange(0, BLOCK_B)
+        mask_b = offs_b < B
+        offs_k = tl.arange(0, BLOCK_K)
+        mask_k = offs_k < K
+        xv = tl.load(x_ptr + agent * I + offs_k, mask=mask_k & (offs_k < I), other=0.0)
+        hv = tl.load(h_ptr + agent * H + (offs_k - I), mask=mask_k & (offs_k >= I), other=0.0)
+        inp = xv + hv
+        base = agent * K * B + offs_k[:, None].to(tl.int64) * B + offs_b[None, :].to(tl.int64)
+        w = tl.load(w_ptr + base, mask=mask_k[:, None] & mask_b[None, :], other=0.0)
+        acc = tl.sum(inp[:, None] * w, axis=0)
+        bias = tl.load(b_ptr + agent * B + offs_b, mask=mask_b, other=0.0)
+        zpre = acc + bias
+        z = zpre * tl.sigmoid(zpre)
+        tl.store(xb_ptr + agent * B + offs_b, z, mask=mask_b)
+
+    @triton.jit
+    def _cfc_backbone_gates_kernel(
+        xb_ptr, w_ptr, b_ptr, h_out_ptr,
+        H: tl.constexpr, B: tl.constexpr, dt,
+        BLOCK_H: tl.constexpr, BLOCK_B: tl.constexpr,
+    ):
+        pid_h = tl.program_id(0)
+        agent = tl.program_id(1).to(tl.int64)
+        offs_h = pid_h * BLOCK_H + tl.arange(0, BLOCK_H)
+        mask_h = offs_h < H
+        offs_b = tl.arange(0, BLOCK_B)
+        mask_b = offs_b < B
+        z = tl.load(xb_ptr + agent * B + offs_b, mask=mask_b, other=0.0)
+        base = agent * B * 4 * H + offs_b[:, None].to(tl.int64) * (4 * H) + offs_h[None, :].to(tl.int64)
+        mask2 = mask_b[:, None] & mask_h[None, :]
+        w1 = tl.load(w_ptr + base, mask=mask2, other=0.0)
+        w2 = tl.load(w_ptr + base + H, mask=mask2, other=0.0)
+        wta = tl.load(w_ptr + base + 2 * H, mask=mask2, other=0.0)
+        wtb = tl.load(w_ptr + base + 3 * H, mask=mask2, other=0.0)
+        acc1 = tl.sum(z[:, None] * w1, axis=0)
+        acc2 = tl.sum(z[:, None] * w2, axis=0)
+        accta = tl.sum(z[:, None] * wta, axis=0)
+        acctb = tl.sum(z[:, None] * wtb, axis=0)
         bias_base = agent * 4 * H + offs_h
         b1 = tl.load(b_ptr + bias_base, mask=mask_h, other=0.0)
         b2 = tl.load(b_ptr + bias_base + H, mask=mask_h, other=0.0)
@@ -501,6 +590,28 @@ def print_table(rows: list[dict]) -> None:
         )
 
 
+def verify_triton_backbone_parity(device: torch.device, seed: int, steps: int = 8) -> dict[str, float]:
+    if device.type != "cuda" or triton is None:
+        raise RuntimeError("Triton parity check requires CUDA and the triton package")
+    spec = MODEL_SPECS["cfc_backbone_h128"]
+    population = 8
+    eager = PrototypeBrainBatch(spec, population, device, seed, impl="eager")
+    fused = PrototypeBrainBatch(spec, population, device, seed, impl="triton")
+    for name in ("w_backbone", "b_backbone", "w4", "b4", "w_act", "b_act"):
+        fused.weights[name] = eager.weights[name].clone()
+    torch.manual_seed(seed + 1)
+    inputs = torch.randn((steps, population, spec.input_dim), device=device)
+    max_h_diff = 0.0
+    max_y_diff = 0.0
+    with torch.inference_mode():
+        for t in range(steps):
+            y_eager = eager.step(inputs[t], dt=0.1)
+            y_fused = fused.step(inputs[t], dt=0.1)
+            max_h_diff = max(max_h_diff, (eager.state["h"] - fused.state["h"]).abs().max().item())
+            max_y_diff = max(max_y_diff, (y_eager - y_fused).abs().max().item())
+    return {"steps": float(steps), "max_hidden_abs_diff": max_h_diff, "max_action_abs_diff": max_y_diff}
+
+
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--device", choices=["auto", "cpu", "cuda"], default="auto")
@@ -531,7 +642,7 @@ def main() -> None:
     if device.type == "cuda" and not torch.cuda.is_available():
         raise RuntimeError("CUDA requested but torch.cuda.is_available() is false")
     if args.verify_triton:
-        print(json.dumps(verify_triton_parity(device, args.seed), indent=2))
+        print(json.dumps({"cfc_lite": verify_triton_parity(device, args.seed), "cfc_backbone": verify_triton_backbone_parity(device, args.seed)}, indent=2))
         return
 
     variants: list[str] = []
@@ -544,7 +655,7 @@ def main() -> None:
     rows: list[dict] = []
     for impl in impls:
         for variant in variants:
-            if impl == "triton" and MODEL_SPECS[variant].kind != "cfc":
+            if impl == "triton" and MODEL_SPECS[variant].kind not in {"cfc", "cfc_backbone"}:
                 continue
             for population in args.populations:
                 if impl == "triton" and (device.type != "cuda" or triton is None):

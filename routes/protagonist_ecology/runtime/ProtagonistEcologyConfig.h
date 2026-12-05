@@ -360,6 +360,12 @@ struct ComputeConfig {
     bool protagonist_batched_dense_enabled{false};
     // Force CPU even when CUDA is ready. Used by tests / debugging.
     bool protagonist_batched_dense_force_cpu{false};
+    // Opt-in prototype: replace only the dense cognition trunk with a
+    // bottleneck-CfC recurrent core. External memory systems remain present
+    // for compatibility but are no longer part of the recurrent input path.
+    bool protagonist_recurrent_cfc_enabled{false};
+    std::size_t protagonist_recurrent_cfc_hidden_dim{128};
+    std::size_t protagonist_recurrent_cfc_backbone_dim{64};
     std::size_t agent_decision_threads{0};
 };
 
