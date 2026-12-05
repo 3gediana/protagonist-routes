@@ -42,7 +42,7 @@ public:
 private:
     void refreshEligibility();
     void processCarriedDeposits();
-    void depositObject(Agent& agent, MovableObject& object, bool award_credit);
+    void depositObject(Agent& agent, MovableObject& object);
 
     BaseLayer* base_ = nullptr;
     ObjectLayer* objects_ = nullptr;
