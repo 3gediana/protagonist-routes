@@ -179,6 +179,7 @@ GPU random-feature memory scan（约 944 条 trial 记录）显示：
 - delay8 平均 \(R^2\)：`ticks0=-0.002`、`ticks1=0.117`、`ticks2=0.073`、`ticks3=0.050`、`ticks5=0.051`、`ticks8=0.054`
 - 较优组合倾向：`hidden256 + internal_ticks1 + recurrent_scale1.0`
 - 最好 delay8 \(R^2\) 约 `0.593`
+- 扩大到约 15k trials 后趋势更清楚：delay8 平均 \(R^2\) 随宽度增加而提高；h256 下 `ticks1=0.210`、`ticks2=0.107`、`ticks3=0.081`、`ticks5=0.078`、`ticks8=0.076`，feedforward 约 0。GPU forward 吞吐从 ticks1 约 `5.42M` 降到 ticks8 约 `1.42M agent·tick/s`。
 - 这只是合成记忆先验，不是生态行为证据
 
 同 seed96 的 15 代 direct comparison：
