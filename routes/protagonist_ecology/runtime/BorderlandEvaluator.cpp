@@ -203,6 +203,20 @@ void perturbGenomeWeights(IGenome& g,
     };
 
     if (auto* pg = dynamic_cast<ProtagonistGenome*>(&g)) {
+        if (pg->architecture() == ProtagonistBrainArchitecture::BottleneckCfc) {
+            for (auto& w : pg->cfcBackboneWeights()) perturb_one(w);
+            for (auto& w : pg->cfcGateWeights())     perturb_one(w);
+            for (auto& w : pg->cfcActionWeights())   perturb_one(w);
+            return;
+        }
+        if (pg->architecture() == ProtagonistBrainArchitecture::NeuromodulatedRecurrent) {
+            for (auto& w : pg->nrmRecurrentWeights()) perturb_one(w);
+            for (auto& w : pg->nrmModulatorWeights()) perturb_one(w);
+            for (auto& w : pg->nrmGainWeights())      perturb_one(w);
+            for (auto& w : pg->nrmTauWeights())       perturb_one(w);
+            for (auto& w : pg->nrmActionWeights())    perturb_one(w);
+            return;
+        }
         for (auto& w : pg->inputHiddenWeights())     perturb_one(w);
         for (auto& w : pg->hiddenActionWeights())    perturb_one(w);
         for (auto& w : pg->hiddenInterfaceWeights()) perturb_one(w);
