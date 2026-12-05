@@ -148,7 +148,8 @@ def main():
                             "micro_dt": micro_dt,
                         })
     random.shuffle(recurrent_configs)
-    configs = controls + recurrent_configs[:max(0, args.trials - len(controls))]
+    selected_controls = controls[:args.trials]
+    configs = selected_controls + recurrent_configs[:max(0, args.trials - len(selected_controls))]
     delays = [1, 2, 4, 8, 16, 32]
     weight_cache = {}
     output = Path(args.output)
