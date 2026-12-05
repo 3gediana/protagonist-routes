@@ -31,6 +31,8 @@ def main():
     ap.add_argument('--out', type=Path, required=True)
     ap.add_argument('--model-out', type=Path, required=True)
     args = ap.parse_args()
+    if args.cue_t < args.memory_len:
+        raise ValueError('cue overlaps the input memory stream')
     if args.cue_t + 1 + args.memory_len > args.seq_len:
         raise ValueError('cue response window exceeds seq_len')
     torch.manual_seed(args.seed)

@@ -82,6 +82,8 @@ def main():
     ap.add_argument('--weights-out', type=Path, default=Path('/tmp/gru_memory_evolution_best.npz'))
     args = ap.parse_args()
 
+    if args.cue_t < args.memory_len:
+        raise ValueError('cue overlaps the input memory stream')
     if args.cue_t + 1 + args.memory_len > args.seq_len:
         raise ValueError("cue response window exceeds seq_len")
     n, h = args.population, args.hidden
