@@ -3,6 +3,8 @@
 #include <cstddef>
 #include <cmath>
 #include <new>
+#include <vector>
+#include <cstring>
 
 namespace {
 
@@ -164,6 +166,9 @@ struct BatchedCfcGpuCudaHandle {
     float* d_action_bias{nullptr};      std::size_t cap_action_bias{0};
 
     bool weights_resident{false};
+    std::vector<float> hidden_shadow;
+    std::vector<float> action_shadow;
+    std::vector<float> action_alpha_shadow;
     std::size_t res_batch{0};
     std::size_t res_input_dim{0};
     std::size_t res_hidden_dim{0};
@@ -262,6 +267,9 @@ extern "C" bool batchedCfcGpuCudaUploadCohort(BatchedCfcGpuCudaHandle* handle,
                                               const float* action_bias) {
     if (handle == nullptr || batch_size == 0) return false;
     handle->weights_resident = false;
+    handle->hidden_shadow.clear();
+    handle->action_shadow.clear();
+    handle->action_alpha_shadow.clear();
 
     const std::size_t gate_width = 4 * hidden_dim;
     const std::size_t n_wb = batch_size * (input_dim + hidden_dim) * backbone_dim;
@@ -346,13 +354,27 @@ extern "C" bool batchedCfcGpuCudaForwardResident(BatchedCfcGpuCudaHandle* handle
         return cudaMemcpyAsync(dst, src, count * sizeof(float), cudaMemcpyDeviceToHost, handle->stream) == cudaSuccess;
     };
 
-    if (!up(handle->d_inputs, inputs, n_inputs)
-        || !up(handle->d_hidden, hidden_io, n_hidden)
-        || !up(handle->d_action, action_io, n_action)
-        || !up(handle->d_action_alphas, action_alphas, batch_size)) {
+    const bool state_matches =
+        handle->hidden_shadow.size() == n_hidden
+        && handle->action_shadow.size() == n_action
+        && handle->action_alpha_shadow.size() == batch_size
+        && (n_hidden == 0 || std::memcmp(handle->hidden_shadow.data(), hidden_io, n_hidden * sizeof(float)) == 0)
+        && (n_action == 0 || std::memcmp(handle->action_shadow.data(), action_io, n_action * sizeof(float)) == 0)
+        && (batch_size == 0 || std::memcmp(handle->action_alpha_shadow.data(), action_alphas, batch_size * sizeof(float)) == 0);
+
+    if (!up(handle->d_inputs, inputs, n_inputs)) {
+        return false;
+    }
+    if (!state_matches
+        && (!up(handle->d_hidden, hidden_io, n_hidden)
+            || !up(handle->d_action, action_io, n_action)
+            || !up(handle->d_action_alphas, action_alphas, batch_size))) {
         return false;
     }
 
+    handle->hidden_shadow.clear();
+    handle->action_shadow.clear();
+    handle->action_alpha_shadow.clear();
     if (!launchCfcKernels(handle, batch_size, input_dim, hidden_dim,
                           backbone_dim, action_dim, dt)) {
         return false;
@@ -362,7 +384,12 @@ extern "C" bool batchedCfcGpuCudaForwardResident(BatchedCfcGpuCudaHandle* handle
         || !down(action_io, handle->d_action, n_action)) {
         return false;
     }
-    return cudaStreamSynchronize(handle->stream) == cudaSuccess;
+    if (cudaStreamSynchronize(handle->stream) != cudaSuccess) return false;
+
+    handle->hidden_shadow.assign(hidden_io, hidden_io + n_hidden);
+    handle->action_shadow.assign(action_io, action_io + n_action);
+    handle->action_alpha_shadow.assign(action_alphas, action_alphas + batch_size);
+    return true;
 }
 
 extern "C" bool batchedCfcGpuCudaForwardResidentDeviceOnly(BatchedCfcGpuCudaHandle* handle,

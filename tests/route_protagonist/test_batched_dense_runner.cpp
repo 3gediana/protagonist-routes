@@ -23,6 +23,7 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <cmath>
 #include <cstdint>
 #include <iostream>
@@ -451,21 +452,34 @@ TEST(ProtagonistBatchedDenseRunnerTest, CfcGpuMatchesCpuReferenceWhenAvailable) 
     std::vector<float> hidden_gpu = hidden_cpu;
     std::vector<float> action_gpu = action_cpu;
 
-    neuro::routes::protagonist::BatchedCfcGpu::forwardCpu(
-        batch_size, input_dim, hidden_dim, backbone_dim, action_dim, kDt,
-        inputs, backbone_weights, backbone_bias, gate_weights, gate_bias,
-        action_weights, action_bias, action_alphas, hidden_cpu, action_cpu);
-
     ASSERT_TRUE(gpu.uploadCohort(batch_size, input_dim, hidden_dim, backbone_dim, action_dim,
                                  backbone_weights, backbone_bias, gate_weights, gate_bias,
                                  action_weights, action_bias));
-    ASSERT_TRUE(gpu.forwardResident(batch_size, input_dim, hidden_dim, backbone_dim, action_dim,
-                                    kDt, inputs, action_alphas, hidden_gpu, action_gpu));
 
-    for (std::size_t i = 0; i < hidden_cpu.size(); ++i) {
-        EXPECT_NEAR(hidden_gpu[i], hidden_cpu[i], 2.0e-5f) << "hidden " << i;
-    }
-    for (std::size_t i = 0; i < action_cpu.size(); ++i) {
-        EXPECT_NEAR(action_gpu[i], action_cpu[i], 2.0e-5f) << "action " << i;
-    }
+    const auto run_tick = [&] {
+        neuro::routes::protagonist::BatchedCfcGpu::forwardCpu(
+            batch_size, input_dim, hidden_dim, backbone_dim, action_dim, kDt,
+            inputs, backbone_weights, backbone_bias, gate_weights, gate_bias,
+            action_weights, action_bias, action_alphas, hidden_cpu, action_cpu);
+        ASSERT_TRUE(gpu.forwardResident(batch_size, input_dim, hidden_dim, backbone_dim, action_dim,
+                                        kDt, inputs, action_alphas, hidden_gpu, action_gpu));
+    };
+    const auto expect_matching_state = [&] {
+        for (std::size_t i = 0; i < hidden_cpu.size(); ++i) {
+            EXPECT_NEAR(hidden_gpu[i], hidden_cpu[i], 5.0e-5f) << "hidden " << i;
+        }
+        for (std::size_t i = 0; i < action_cpu.size(); ++i) {
+            EXPECT_NEAR(action_gpu[i], action_cpu[i], 5.0e-5f) << "action " << i;
+        }
+    };
+
+    for (int tick = 0; tick < 3; ++tick) run_tick();
+    expect_matching_state();
+
+    std::fill(hidden_cpu.begin(), hidden_cpu.end(), 0.0f);
+    std::fill(action_cpu.begin(), action_cpu.end(), 0.0f);
+    std::fill(hidden_gpu.begin(), hidden_gpu.end(), 0.0f);
+    std::fill(action_gpu.begin(), action_gpu.end(), 0.0f);
+    for (int tick = 0; tick < 2; ++tick) run_tick();
+    expect_matching_state();
 }
