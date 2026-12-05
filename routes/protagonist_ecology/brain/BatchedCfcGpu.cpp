@@ -47,6 +47,14 @@ bool batchedCfcGpuCudaForwardResident(BatchedCfcGpuCudaHandle* handle,
                                       const float* action_alphas,
                                       float* hidden_io,
                                       float* action_io);
+bool batchedCfcGpuCudaForwardResidentDeviceOnly(BatchedCfcGpuCudaHandle* handle,
+                                                std::size_t batch_size,
+                                                std::size_t input_dim,
+                                                std::size_t hidden_dim,
+                                                std::size_t backbone_dim,
+                                                std::size_t action_dim,
+                                                float dt,
+                                                std::size_t ticks);
 }
 #endif
 
@@ -125,6 +133,25 @@ bool BatchedCfcGpu::forwardResident(std::size_t batch_size,
 #else
     (void)batch_size; (void)input_dim; (void)hidden_dim; (void)backbone_dim; (void)action_dim;
     (void)dt; (void)inputs; (void)action_alphas; (void)hidden_io; (void)action_io;
+    return false;
+#endif
+}
+
+bool BatchedCfcGpu::forwardResidentDeviceOnly(std::size_t batch_size,
+                                              std::size_t input_dim,
+                                              std::size_t hidden_dim,
+                                              std::size_t backbone_dim,
+                                              std::size_t action_dim,
+                                              float dt,
+                                              std::size_t ticks) {
+#if defined(NEURAL_ECO_HAS_PROTAGONIST_CUDA)
+    if (!ready()) return false;
+    return batchedCfcGpuCudaForwardResidentDeviceOnly(impl_->handle,
+                                                      batch_size, input_dim, hidden_dim,
+                                                      backbone_dim, action_dim, dt, ticks);
+#else
+    (void)batch_size; (void)input_dim; (void)hidden_dim; (void)backbone_dim; (void)action_dim;
+    (void)dt; (void)ticks;
     return false;
 #endif
 }

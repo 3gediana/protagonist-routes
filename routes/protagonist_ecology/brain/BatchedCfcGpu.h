@@ -66,6 +66,14 @@ public:
                          std::span<float> hidden_io,
                          std::span<float> action_io);
 
+    bool forwardResidentDeviceOnly(std::size_t batch_size,
+                                   std::size_t input_dim,
+                                   std::size_t hidden_dim,
+                                   std::size_t backbone_dim,
+                                   std::size_t action_dim,
+                                   float dt,
+                                   std::size_t ticks);
+
     bool forward(std::size_t batch_size,
                  std::size_t input_dim,
                  std::size_t hidden_dim,

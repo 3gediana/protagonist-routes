@@ -25,20 +25,29 @@ __global__ void cfcBackboneKernel(const float* __restrict__ inputs,
                                   int backbone_dim) {
     const int a = static_cast<int>(blockIdx.y);
     const int b = static_cast<int>(blockIdx.x * blockDim.x + threadIdx.x);
-    if (b >= backbone_dim) return;
 
+    extern __shared__ float shared_input_hidden[];
     const int input_off = a * input_dim;
     const int hidden_off = a * hidden_dim;
     const int weight_off = a * (input_dim + hidden_dim) * backbone_dim;
     const int bias_off = a * backbone_dim;
 
+    for (int i = static_cast<int>(threadIdx.x); i < input_dim; i += static_cast<int>(blockDim.x)) {
+        shared_input_hidden[i] = inputs[input_off + i];
+    }
+    for (int h = static_cast<int>(threadIdx.x); h < hidden_dim; h += static_cast<int>(blockDim.x)) {
+        shared_input_hidden[input_dim + h] = hidden[hidden_off + h];
+    }
+    __syncthreads();
+    if (b >= backbone_dim) return;
+
     float sum = bias[bias_off + b];
     for (int i = 0; i < input_dim; ++i) {
-        sum += inputs[input_off + i] * weights[weight_off + i * backbone_dim + b];
+        sum += shared_input_hidden[i] * weights[weight_off + i * backbone_dim + b];
     }
     const int hidden_weight_off = weight_off + input_dim * backbone_dim;
     for (int h = 0; h < hidden_dim; ++h) {
-        sum += hidden[hidden_off + h] * weights[hidden_weight_off + h * backbone_dim + b];
+        sum += shared_input_hidden[input_dim + h] * weights[hidden_weight_off + h * backbone_dim + b];
     }
     backbone[a * backbone_dim + b] = sum * sigmoidValue(sum);
 }
@@ -52,10 +61,16 @@ __global__ void cfcHiddenKernel(const float* __restrict__ backbone,
                                 int backbone_dim) {
     const int a = static_cast<int>(blockIdx.y);
     const int h = static_cast<int>(blockIdx.x * blockDim.x + threadIdx.x);
+
+    extern __shared__ float shared_backbone[];
+    const int backbone_off = a * backbone_dim;
+    for (int b = static_cast<int>(threadIdx.x); b < backbone_dim; b += static_cast<int>(blockDim.x)) {
+        shared_backbone[b] = backbone[backbone_off + b];
+    }
+    __syncthreads();
     if (h >= hidden_dim) return;
 
     const int gate_width = 4 * hidden_dim;
-    const int backbone_off = a * backbone_dim;
     const int weight_off = a * backbone_dim * gate_width;
     const int bias_off = a * gate_width;
 
@@ -64,7 +79,7 @@ __global__ void cfcHiddenKernel(const float* __restrict__ backbone,
     float ta = gate_bias[bias_off + 2 * hidden_dim + h];
     float tb = gate_bias[bias_off + 3 * hidden_dim + h];
     for (int b = 0; b < backbone_dim; ++b) {
-        const float backbone_value = backbone[backbone_off + b];
+        const float backbone_value = shared_backbone[b];
         const int row = weight_off + b * gate_width;
         ff1 += backbone_value * gate_weights[row + h];
         ff2 += backbone_value * gate_weights[row + hidden_dim + h];
@@ -85,16 +100,22 @@ __global__ void cfcActionKernel(const float* __restrict__ hidden,
                                 int action_dim) {
     const int a = static_cast<int>(blockIdx.y);
     const int o = static_cast<int>(blockIdx.x * blockDim.x + threadIdx.x);
+
+    extern __shared__ float shared_hidden[];
+    const int hidden_off = a * hidden_dim;
+    for (int h = static_cast<int>(threadIdx.x); h < hidden_dim; h += static_cast<int>(blockDim.x)) {
+        shared_hidden[h] = hidden[hidden_off + h];
+    }
+    __syncthreads();
     if (o >= action_dim) return;
 
-    const int hidden_off = a * hidden_dim;
     const int weight_off = a * hidden_dim * action_dim;
     const int bias_off = a * action_dim;
     const int out_off = a * action_dim;
 
     float sum = bias[bias_off + o];
     for (int h = 0; h < hidden_dim; ++h) {
-        sum += hidden[hidden_off + h] * weights[weight_off + h * action_dim + o];
+        sum += shared_hidden[h] * weights[weight_off + h * action_dim + o];
     }
     const float target = tanhf(sum);
     const int idx = out_off + o;
@@ -159,23 +180,33 @@ bool launchCfcKernels(BatchedCfcGpuCudaHandle* handle,
                       std::size_t backbone_dim,
                       std::size_t action_dim,
                       float dt) {
-    constexpr int block_size = 128;
-    auto blocks = [](std::size_t n) {
+    auto block_size_for = [](std::size_t n) {
+        std::size_t size = 32;
+        while (size < n && size < 128) size *= 2;
+        return static_cast<unsigned int>(size);
+    };
+    auto blocks = [](std::size_t n, unsigned int block_size) {
         return static_cast<unsigned int>((n + block_size - 1) / block_size);
     };
-    const dim3 backbone_grid(blocks(backbone_dim), static_cast<unsigned int>(batch_size));
-    const dim3 hidden_grid(blocks(hidden_dim), static_cast<unsigned int>(batch_size));
-    const dim3 action_grid(blocks(action_dim), static_cast<unsigned int>(batch_size));
+    const unsigned int backbone_block = block_size_for(backbone_dim);
+    const unsigned int hidden_block = block_size_for(hidden_dim);
+    const unsigned int action_block = block_size_for(action_dim);
+    const dim3 backbone_grid(blocks(backbone_dim, backbone_block), static_cast<unsigned int>(batch_size));
+    const dim3 hidden_grid(blocks(hidden_dim, hidden_block), static_cast<unsigned int>(batch_size));
+    const dim3 action_grid(blocks(action_dim, action_block), static_cast<unsigned int>(batch_size));
+    const std::size_t backbone_shared_bytes = (input_dim + hidden_dim) * sizeof(float);
+    const std::size_t hidden_shared_bytes = backbone_dim * sizeof(float);
+    const std::size_t action_shared_bytes = hidden_dim * sizeof(float);
 
-    cfcBackboneKernel<<<backbone_grid, block_size, 0, handle->stream>>>(
+    cfcBackboneKernel<<<backbone_grid, backbone_block, backbone_shared_bytes, handle->stream>>>(
         handle->d_inputs, handle->d_hidden, handle->d_backbone_weights,
         handle->d_backbone_bias, handle->d_backbone,
         static_cast<int>(input_dim), static_cast<int>(hidden_dim), static_cast<int>(backbone_dim));
-    cfcHiddenKernel<<<hidden_grid, block_size, 0, handle->stream>>>(
+    cfcHiddenKernel<<<hidden_grid, hidden_block, hidden_shared_bytes, handle->stream>>>(
         handle->d_backbone, handle->d_gate_weights, handle->d_gate_bias,
         handle->d_hidden, dt,
         static_cast<int>(hidden_dim), static_cast<int>(backbone_dim));
-    cfcActionKernel<<<action_grid, block_size, 0, handle->stream>>>(
+    cfcActionKernel<<<action_grid, action_block, action_shared_bytes, handle->stream>>>(
         handle->d_hidden, handle->d_action_weights, handle->d_action_bias,
         handle->d_action, handle->d_action_alphas,
         static_cast<int>(hidden_dim), static_cast<int>(action_dim));
@@ -330,6 +361,32 @@ extern "C" bool batchedCfcGpuCudaForwardResident(BatchedCfcGpuCudaHandle* handle
     if (!down(hidden_io, handle->d_hidden, n_hidden)
         || !down(action_io, handle->d_action, n_action)) {
         return false;
+    }
+    return cudaStreamSynchronize(handle->stream) == cudaSuccess;
+}
+
+extern "C" bool batchedCfcGpuCudaForwardResidentDeviceOnly(BatchedCfcGpuCudaHandle* handle,
+                                                           std::size_t batch_size,
+                                                           std::size_t input_dim,
+                                                           std::size_t hidden_dim,
+                                                           std::size_t backbone_dim,
+                                                           std::size_t action_dim,
+                                                           float dt,
+                                                           std::size_t ticks) {
+    if (handle == nullptr || batch_size == 0 || ticks == 0) return false;
+    if (!handle->weights_resident
+        || handle->res_batch != batch_size
+        || handle->res_input_dim != input_dim
+        || handle->res_hidden_dim != hidden_dim
+        || handle->res_backbone_dim != backbone_dim
+        || handle->res_action_dim != action_dim) {
+        return false;
+    }
+    for (std::size_t tick = 0; tick < ticks; ++tick) {
+        if (!launchCfcKernels(handle, batch_size, input_dim, hidden_dim,
+                              backbone_dim, action_dim, dt)) {
+            return false;
+        }
     }
     return cudaStreamSynchronize(handle->stream) == cudaSuccess;
 }
