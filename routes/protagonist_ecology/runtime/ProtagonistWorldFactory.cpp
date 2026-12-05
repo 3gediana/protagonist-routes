@@ -386,6 +386,7 @@ std::unique_ptr<World2D> createBootstrapWorld(const ProtagonistEcologyConfig& co
     if (config.population.enabled) {
         PopulationLayer::Coefficients pc;
         pc.reproduction_check_interval     = config.population.reproduction_check_interval;
+        pc.protagonist_reproduction_enabled = config.population.protagonist_reproduction_enabled;
         pc.reproduction_radius             = config.population.reproduction_radius;
         pc.reproduction_min_energy         = config.population.reproduction_min_energy;
         pc.reproduction_energy_cost        = config.population.reproduction_energy_cost;

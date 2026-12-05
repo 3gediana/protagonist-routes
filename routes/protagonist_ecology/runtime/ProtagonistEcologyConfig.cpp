@@ -358,6 +358,7 @@ ProtagonistEcologyConfig ProtagonistEcologyConfig::fromConfig(const config::Conf
 
     // Layer 4 (FINAL_BLUEPRINT.md): population / lifecycle / reproduction.
     out.population.enabled = config.getOr<bool>("world.population.enabled", out.population.enabled);
+    out.population.protagonist_reproduction_enabled = config.getOr<bool>("world.population.protagonist_reproduction_enabled", out.population.protagonist_reproduction_enabled);
     out.population.reproduction_check_interval = config.getOr<double>("world.population.reproduction_check_interval", out.population.reproduction_check_interval);
     out.population.reproduction_radius = config.getOr<float>("world.population.reproduction_radius", out.population.reproduction_radius);
     out.population.reproduction_min_energy = config.getOr<float>("world.population.reproduction_min_energy", out.population.reproduction_min_energy);

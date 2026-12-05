@@ -106,6 +106,9 @@ public:
         // Random seed (0 => from random_device).
         std::uint32_t seed = 0;
 
+        // Protagonists normally use cross-episode evolution instead.
+        bool protagonist_reproduction_enabled = false;
+
         // Throttle: max number of spawns per reproduction tick. Each
         // makeChildFromParents call costs ~100ms (NeatBrain reconstruction);
         // spawning many in one tick stalls the world for seconds.

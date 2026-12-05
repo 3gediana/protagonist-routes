@@ -292,6 +292,7 @@ struct DiseaseConfig {
 // global; each archetype has its own max_age below.
 struct PopulationConfig {
     bool enabled{true};
+    bool protagonist_reproduction_enabled{false};
     SimTimeSeconds reproduction_check_interval{5.0};
     float reproduction_radius{8.0f};
     float reproduction_min_energy{60.0f};
