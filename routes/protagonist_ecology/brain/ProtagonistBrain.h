@@ -1,6 +1,7 @@
 #pragma once
 
 #include "brain/DNCMemory.h"
+#include "brain/BatchedCfcGpu.h"
 #include "brain/SpatialMemoryBank.h"
 #include "brain/EpisodicMemoryBank.h"
 #include "brain/SocialMemoryBank.h"
@@ -46,7 +47,7 @@ public:
     std::span<const float> forward(std::span<const float> inputs, float dt) override;
     void reset() override;
     std::size_t parameterCount() const override;
-    IBatchableBrain* asBatchable() override { return (batchable_enabled_ && !recurrent_cfc_enabled_) ? this : nullptr; }
+    IBatchableBrain* asBatchable() override { return batchable_enabled_ ? this : nullptr; }
     void setBatchableEnabled(bool enabled) { batchable_enabled_ = enabled; }
     bool batchableEnabled() const { return batchable_enabled_; }
 
@@ -54,6 +55,9 @@ public:
     void prepareInputs(std::span<const float> external_inputs, float dt) override;
     BatchedDenseSlot denseSlot() override;
     std::span<const float> finalizeOutputs(float dt) override;
+
+    bool recurrentCfcEnabled() const { return recurrent_cfc_enabled_; }
+    BatchedCfcSlot cfcSlot();
     // -------------------------------------------------------------------------
 
     std::size_t hiddenDim() const { return hidden_dim_; }

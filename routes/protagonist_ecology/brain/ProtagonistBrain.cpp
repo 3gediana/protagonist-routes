@@ -478,9 +478,6 @@ std::span<const float> ProtagonistBrain::forward(std::span<const float> inputs, 
 // here because they must happen exactly once per decision tick, regardless
 // of whether the dense matmul is batched.
 void ProtagonistBrain::prepareInputs(std::span<const float> external_inputs, float dt) {
-    if (recurrent_cfc_enabled_) {
-        throw std::logic_error("Bottleneck-CfC brains do not support the dense batching interface");
-    }
     TrainingProfiler::Scope profile_scope(TrainingProfiler::Phase::kBrainForward);
     if (external_inputs.size() != external_input_dim_) {
         throw std::invalid_argument("ProtagonistBrain input dim mismatch (prepareInputs)");
@@ -495,6 +492,15 @@ void ProtagonistBrain::prepareInputs(std::span<const float> external_inputs, flo
 
     const auto encoded_observation = observation_encoder_.encode(external_inputs);
     body_state_memory_.observe(encoded_observation, dt);
+
+    if (recurrent_cfc_enabled_) {
+        pending_full_input_.assign(external_input_dim_, 0.0f);
+        std::copy(encoded_observation.begin(), encoded_observation.end(), pending_full_input_.begin());
+        addWrapped(std::span<float>(pending_full_input_), body_state_memory_.summary(), 0.25f);
+        addWrapped(std::span<float>(pending_full_input_), working_memory_.summary(), 0.20f);
+        return;
+    }
+
     const auto encoded_queries = memory_query_encoder_.encode(dnc_memory_.readVectors());
 
     pending_full_input_.assign(total_input_dim_, 0.0f);
@@ -552,14 +558,37 @@ BatchedDenseSlot ProtagonistBrain::denseSlot() {
     return slot;
 }
 
+BatchedCfcSlot ProtagonistBrain::cfcSlot() {
+    if (!recurrent_cfc_enabled_) {
+        throw std::logic_error("Only bottleneck-CfC brains expose a CfC batching slot");
+    }
+    BatchedCfcSlot slot;
+    slot.input_dim = external_input_dim_;
+    slot.hidden_dim = hidden_dim_;
+    slot.backbone_dim = cfc_backbone_dim_;
+    slot.action_dim = action_dim_;
+    slot.action_alpha = pending_action_alpha_;
+    slot.input = std::span<const float>(pending_full_input_);
+    slot.backbone_weights = std::span<const float>(cfc_backbone_weights_);
+    slot.backbone_bias = std::span<const float>(cfc_backbone_bias_);
+    slot.gate_weights = std::span<const float>(cfc_gate_weights_);
+    slot.gate_bias = std::span<const float>(cfc_gate_bias_);
+    slot.action_weights = std::span<const float>(cfc_action_weights_);
+    slot.action_bias = std::span<const float>(cfc_action_bias_);
+    slot.hidden_io = std::span<float>(cfc_hidden_state_);
+    slot.action_io = action_heads_.mutableOutputs();
+    return slot;
+}
+
 // Phase 3 (per-agent parallel): dense state has been written by the runner.
 // Run the same epilogue as the GPU branch in forward(): working memory observe,
 // DNC step, return action span.
 std::span<const float> ProtagonistBrain::finalizeOutputs(float dt) {
-    if (recurrent_cfc_enabled_) {
-        throw std::logic_error("Bottleneck-CfC brains do not support the dense batching interface");
-    }
     TrainingProfiler::Scope profile_scope(TrainingProfiler::Phase::kBrainForward);
+    if (recurrent_cfc_enabled_) {
+        working_memory_.observe(cfc_hidden_state_, dt);
+        return action_heads_.outputs();
+    }
     working_memory_.observe(motor_core_.state(), dt);
     dnc_memory_.step(decodeInterface(interface_head_.output(), memory_cells_, read_heads_));
     return action_heads_.outputs();

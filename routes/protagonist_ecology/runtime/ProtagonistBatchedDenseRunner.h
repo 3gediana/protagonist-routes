@@ -1,6 +1,7 @@
 #pragma once
 
 #include "brain/BatchedDenseGpu.h"
+#include "brain/BatchedCfcGpu.h"
 
 #include <cstddef>
 #include <vector>
@@ -47,12 +48,18 @@ public:
     bool lastBatchUsedGpu() const { return last_batch_used_gpu_; }
     // True iff the last tick reused cohort-resident weights (no weight re-upload).
     bool lastBatchReusedWeights() const { return last_batch_reused_weights_; }
+    std::size_t lastCfcBatchSize() const { return last_cfc_batch_size_; }
+    bool lastCfcBatchUsedGpu() const { return last_cfc_batch_used_gpu_; }
 
 private:
+    void runCfc(float dt, const std::vector<Agent*>& agents);
     Backend backend_choice_;
     Backend active_backend_;
     BatchedDenseGpu gpu_;
+    BatchedCfcGpu cfc_gpu_;
     std::size_t last_batch_size_{0};
+    std::size_t last_cfc_batch_size_{0};
+    bool last_cfc_batch_used_gpu_{false};
     bool last_batch_used_gpu_{false};
     bool last_batch_reused_weights_{false};
 
@@ -80,6 +87,20 @@ private:
     std::vector<float> buf_hidden_io_;
     std::vector<float> buf_action_io_;
     std::vector<float> buf_interface_out_;
+
+    std::vector<const void*> last_cfc_cohort_ptrs_;
+    unsigned long long last_cfc_fingerprint_{0};
+    bool cfc_cohort_resident_{false};
+    std::vector<float> cfc_buf_inputs_;
+    std::vector<float> cfc_buf_backbone_weights_;
+    std::vector<float> cfc_buf_backbone_bias_;
+    std::vector<float> cfc_buf_gate_weights_;
+    std::vector<float> cfc_buf_gate_bias_;
+    std::vector<float> cfc_buf_action_weights_;
+    std::vector<float> cfc_buf_action_bias_;
+    std::vector<float> cfc_buf_action_alphas_;
+    std::vector<float> cfc_buf_hidden_io_;
+    std::vector<float> cfc_buf_action_io_;
 };
 
 }  // namespace neuro::routes::protagonist

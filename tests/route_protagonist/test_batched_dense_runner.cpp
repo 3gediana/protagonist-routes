@@ -18,6 +18,7 @@
 
 #include "brain/ProtagonistBrain.h"
 #include "brain/ProtagonistGenome.h"
+#include "brain/BatchedCfcGpu.h"
 #include "runtime/ProtagonistBatchedDenseRunner.h"
 
 #include <gtest/gtest.h>
@@ -316,4 +317,155 @@ TEST(ProtagonistBatchedDenseRunnerTest, MultiTickBitExactVsPerAgentForward) {
     // Hard gate: batched must be bit-exact to per-agent forward over many ticks.
     EXPECT_EQ(worst, 0.0) << "batched path is NOT bit-exact to per-agent forward; "
                           << "worst abs diff " << worst << " at tick " << worst_tick;
+}
+
+
+TEST(ProtagonistBatchedDenseRunnerTest, CfcCpuBatchedMatchesPerAgentForward) {
+    using neuro::routes::protagonist::ProtagonistBrainArchitecture;
+    constexpr std::size_t cfc_hidden_dim = 16;
+    constexpr std::size_t backbone_dim = 8;
+    constexpr std::size_t batch_size = 4;
+
+    std::mt19937 rng(77);
+    auto base = ProtagonistGenome::random(neuro::GenomeId{900}, kInputDim, cfc_hidden_dim,
+                                          kMemoryCells, kMemorySlots, kReadHeads, kActionDim,
+                                          rng, ProtagonistBrainArchitecture::BottleneckCfc,
+                                          backbone_dim);
+
+    std::vector<std::unique_ptr<ProtagonistBrain>> serial;
+    std::vector<std::unique_ptr<ProtagonistBrain>> batched;
+    for (std::size_t i = 0; i < batch_size; ++i) {
+        auto copy = std::make_unique<ProtagonistGenome>(*base);
+        copy->setId(neuro::GenomeId{static_cast<std::uint32_t>(900 + i)});
+        copy->cfcBackboneWeights()[0] += static_cast<float>(i) * 1.0e-3f;
+        serial.push_back(std::make_unique<ProtagonistBrain>(*copy, false));
+        batched.push_back(std::make_unique<ProtagonistBrain>(*copy, false));
+    }
+
+    constexpr std::size_t ticks = 8;
+    for (std::size_t tick = 0; tick < ticks; ++tick) {
+        const auto inputs = randomInputs(static_cast<std::uint32_t>(4000 + tick), batch_size);
+        std::vector<std::vector<float>> expected(batch_size);
+        for (std::size_t i = 0; i < batch_size; ++i) {
+            const std::span<const float> input(inputs.data() + i * kInputDim, kInputDim);
+            const auto output = serial[i]->forward(input, kDt);
+            expected[i].assign(output.begin(), output.end());
+        }
+
+        for (std::size_t i = 0; i < batch_size; ++i) {
+            const std::span<const float> input(inputs.data() + i * kInputDim, kInputDim);
+            batched[i]->prepareInputs(input, kDt);
+        }
+
+        const std::size_t input_dim = kInputDim;
+        const std::size_t hidden_dim = cfc_hidden_dim;
+        const std::size_t action_dim = kActionDim;
+        const std::size_t gate_width = 4 * hidden_dim;
+        std::vector<float> input_batch(batch_size * input_dim, 0.0f);
+        std::vector<float> backbone_weights(batch_size * (input_dim + hidden_dim) * backbone_dim, 0.0f);
+        std::vector<float> backbone_bias(batch_size * backbone_dim, 0.0f);
+        std::vector<float> gate_weights(batch_size * backbone_dim * gate_width, 0.0f);
+        std::vector<float> gate_bias(batch_size * gate_width, 0.0f);
+        std::vector<float> action_weights(batch_size * hidden_dim * action_dim, 0.0f);
+        std::vector<float> action_bias(batch_size * action_dim, 0.0f);
+        std::vector<float> action_alphas(batch_size, 0.0f);
+        std::vector<float> hidden_io(batch_size * hidden_dim, 0.0f);
+        std::vector<float> action_io(batch_size * action_dim, 0.0f);
+
+        for (std::size_t a = 0; a < batch_size; ++a) {
+            const auto slot = batched[a]->cfcSlot();
+            std::copy(slot.input.begin(), slot.input.end(), input_batch.begin() + a * input_dim);
+            std::copy(slot.backbone_weights.begin(), slot.backbone_weights.end(),
+                      backbone_weights.begin() + a * (input_dim + hidden_dim) * backbone_dim);
+            std::copy(slot.backbone_bias.begin(), slot.backbone_bias.end(),
+                      backbone_bias.begin() + a * backbone_dim);
+            std::copy(slot.gate_weights.begin(), slot.gate_weights.end(),
+                      gate_weights.begin() + a * backbone_dim * gate_width);
+            std::copy(slot.gate_bias.begin(), slot.gate_bias.end(),
+                      gate_bias.begin() + a * gate_width);
+            std::copy(slot.action_weights.begin(), slot.action_weights.end(),
+                      action_weights.begin() + a * hidden_dim * action_dim);
+            std::copy(slot.action_bias.begin(), slot.action_bias.end(),
+                      action_bias.begin() + a * action_dim);
+            std::copy(slot.hidden_io.begin(), slot.hidden_io.end(),
+                      hidden_io.begin() + a * hidden_dim);
+            std::copy(slot.action_io.begin(), slot.action_io.end(),
+                      action_io.begin() + a * action_dim);
+            action_alphas[a] = slot.action_alpha;
+        }
+
+        neuro::routes::protagonist::BatchedCfcGpu::forwardCpu(
+            batch_size, input_dim, hidden_dim, backbone_dim, action_dim, kDt,
+            input_batch, backbone_weights, backbone_bias, gate_weights, gate_bias,
+            action_weights, action_bias, action_alphas, hidden_io, action_io);
+
+        for (std::size_t a = 0; a < batch_size; ++a) {
+            const auto slot = batched[a]->cfcSlot();
+            std::copy(hidden_io.begin() + a * hidden_dim,
+                      hidden_io.begin() + (a + 1) * hidden_dim,
+                      slot.hidden_io.begin());
+            std::copy(action_io.begin() + a * action_dim,
+                      action_io.begin() + (a + 1) * action_dim,
+                      slot.action_io.begin());
+            const auto output = batched[a]->finalizeOutputs(kDt);
+            ASSERT_EQ(output.size(), expected[a].size());
+            for (std::size_t k = 0; k < output.size(); ++k) {
+                EXPECT_NEAR(output[k], expected[a][k], 1.0e-6f)
+                    << "tick " << tick << " agent " << a << " action " << k;
+            }
+        }
+    }
+}
+
+TEST(ProtagonistBatchedDenseRunnerTest, CfcGpuMatchesCpuReferenceWhenAvailable) {
+    neuro::routes::protagonist::BatchedCfcGpu gpu;
+    if (!gpu.ready()) {
+        GTEST_SKIP() << "CUDA CfC device path unavailable";
+    }
+
+    constexpr std::size_t batch_size = 3;
+    constexpr std::size_t input_dim = 12;
+    constexpr std::size_t hidden_dim = 16;
+    constexpr std::size_t backbone_dim = 8;
+    constexpr std::size_t action_dim = 7;
+    constexpr std::size_t gate_width = 4 * hidden_dim;
+    std::mt19937 rng(991);
+    std::normal_distribution<float> dist(0.0f, 0.25f);
+    const auto random_vector = [&](std::size_t size) {
+        std::vector<float> out(size);
+        for (auto& value : out) value = dist(rng);
+        return out;
+    };
+
+    const auto inputs = random_vector(batch_size * input_dim);
+    const auto backbone_weights = random_vector(batch_size * (input_dim + hidden_dim) * backbone_dim);
+    const auto backbone_bias = random_vector(batch_size * backbone_dim);
+    const auto gate_weights = random_vector(batch_size * backbone_dim * gate_width);
+    const auto gate_bias = random_vector(batch_size * gate_width);
+    const auto action_weights = random_vector(batch_size * hidden_dim * action_dim);
+    const auto action_bias = random_vector(batch_size * action_dim);
+    const auto action_alphas = random_vector(batch_size);
+
+    std::vector<float> hidden_cpu(batch_size * hidden_dim, 0.0f);
+    std::vector<float> action_cpu(batch_size * action_dim, 0.0f);
+    std::vector<float> hidden_gpu = hidden_cpu;
+    std::vector<float> action_gpu = action_cpu;
+
+    neuro::routes::protagonist::BatchedCfcGpu::forwardCpu(
+        batch_size, input_dim, hidden_dim, backbone_dim, action_dim, kDt,
+        inputs, backbone_weights, backbone_bias, gate_weights, gate_bias,
+        action_weights, action_bias, action_alphas, hidden_cpu, action_cpu);
+
+    ASSERT_TRUE(gpu.uploadCohort(batch_size, input_dim, hidden_dim, backbone_dim, action_dim,
+                                 backbone_weights, backbone_bias, gate_weights, gate_bias,
+                                 action_weights, action_bias));
+    ASSERT_TRUE(gpu.forwardResident(batch_size, input_dim, hidden_dim, backbone_dim, action_dim,
+                                    kDt, inputs, action_alphas, hidden_gpu, action_gpu));
+
+    for (std::size_t i = 0; i < hidden_cpu.size(); ++i) {
+        EXPECT_NEAR(hidden_gpu[i], hidden_cpu[i], 2.0e-5f) << "hidden " << i;
+    }
+    for (std::size_t i = 0; i < action_cpu.size(); ++i) {
+        EXPECT_NEAR(action_gpu[i], action_cpu[i], 2.0e-5f) << "action " << i;
+    }
 }

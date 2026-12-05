@@ -4771,6 +4771,13 @@ int ProtagonistEcologyRuntime::runTraining() {
 
                 EpisodeResult& result = episode_results[episode];
                 evaluatePopulation(*world, generation_route, episode_params, population, background_view, result.behavior, stop_requested_, trace_recorder.get());
+                if (episode_runner != nullptr) {
+                    LOG_INFO("Batched brain runner: dense_batch={} dense_gpu={} cfc_batch={} cfc_gpu={}",
+                             episode_runner->lastBatchSize(),
+                             episode_runner->lastBatchUsedGpu(),
+                             episode_runner->lastCfcBatchSize(),
+                             episode_runner->lastCfcBatchUsedGpu());
+                }
                 accumulateGenomeFitness(*world, population, result.fitness_sum);
 
                 // Stone Bootstrap commit 2: episode-end OR-merge the

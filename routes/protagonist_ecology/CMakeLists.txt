@@ -18,6 +18,7 @@ set(PROTAGONIST_ECOLOGY_ROUTE_SOURCES
     brain/DNCMemory.cpp
     brain/ProtagonistDenseGpu.cpp
     brain/BatchedDenseGpu.cpp
+    brain/BatchedCfcGpu.cpp
     brain/ProtagonistBrainV3Components.cpp
     brain/SpatialMemoryBank.cpp
     brain/EpisodicMemoryBank.cpp
@@ -99,6 +100,7 @@ set(PROTAGONIST_ECOLOGY_ROUTE_HEADERS
     brain/DNCMemory.h
     brain/ProtagonistDenseGpu.h
     brain/BatchedDenseGpu.h
+    brain/BatchedCfcGpu.h
     brain/ProtagonistBrainV3Components.h
     brain/SpatialMemoryBank.h
     brain/EpisodicMemoryBank.h
@@ -167,6 +169,7 @@ if(NEURAL_ECO_HAS_PROTAGONIST_CUDA)
     target_sources(neural_eco_route_protagonist PRIVATE
         brain/ProtagonistDenseGpu.cu
         brain/BatchedDenseGpu.cu
+        brain/BatchedCfcGpu.cu
     )
 endif()
 
