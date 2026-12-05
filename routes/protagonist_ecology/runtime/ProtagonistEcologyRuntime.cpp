@@ -4989,6 +4989,17 @@ int ProtagonistEcologyRuntime::runTraining() {
             behavior.signal_emits += r.behavior.signal_emits;
             behavior.signal_co_attendance += r.behavior.signal_co_attendance;
             behavior.cooperative_co_presence_seconds += r.behavior.cooperative_co_presence_seconds;
+            behavior.reward_survival_sum += r.behavior.reward_survival_sum;
+            behavior.reward_food_sum += r.behavior.reward_food_sum;
+            behavior.reward_intrinsic_sum += r.behavior.reward_intrinsic_sum;
+            behavior.reward_approach_sum += r.behavior.reward_approach_sum;
+            behavior.reward_goal_completion_sum += r.behavior.reward_goal_completion_sum;
+            behavior.reward_drive_sum += r.behavior.reward_drive_sum;
+            behavior.reward_combat_sum += r.behavior.reward_combat_sum;
+            behavior.reward_construction_sum += r.behavior.reward_construction_sum;
+            behavior.reward_communication_sum += r.behavior.reward_communication_sum;
+            behavior.reward_social_sum += r.behavior.reward_social_sum;
+            behavior.reward_hunt_credit_sum += r.behavior.reward_hunt_credit_sum;
             behavior.survived_protagonists += r.behavior.survived_protagonists;
             behavior.total_protagonists += r.behavior.total_protagonists;
             behavior.dnc_usage_mean_sum += r.behavior.dnc_usage_mean_sum;
