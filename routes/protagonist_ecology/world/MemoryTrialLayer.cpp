@@ -51,8 +51,10 @@ void MemoryTrialLayer::tick(IWorld& world, float dt) {
     }
 
     cue_active_ = world.currentTimeSeconds() < config_.cue_duration_seconds;
-    const bool deadline_passed =
-        world.currentTimeSeconds() >= (config_.cue_duration_seconds + config_.choice_deadline_seconds);
+    const bool hold_active = world.currentTimeSeconds()
+        < (config_.cue_duration_seconds + config_.hold_duration_seconds);
+    const bool deadline_passed = world.currentTimeSeconds()
+        >= (config_.cue_duration_seconds + config_.hold_duration_seconds + config_.choice_deadline_seconds);
 
     for (auto* agent : agents_->agents()) {
         auto* concrete = dynamic_cast<Agent*>(agent);
@@ -66,6 +68,11 @@ void MemoryTrialLayer::tick(IWorld& world, float dt) {
             continue;
         }
 
+        if (hold_active) {
+            placeAtHub(*concrete);
+            state.sent_to_hub = true;
+            continue;
+        }
         if (!state.sent_to_hub) {
             placeAtHub(*concrete);
             state.sent_to_hub = true;

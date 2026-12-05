@@ -408,6 +408,7 @@ ProtagonistEcologyConfig ProtagonistEcologyConfig::fromConfig(const config::Conf
     out.memory_trial.leak_free_cue_channels = config.getOr<bool>("world.memory_trial.leak_free_cue_channels", out.memory_trial.leak_free_cue_channels);
     out.memory_trial.cue_duration_seconds = config.getOr<double>("world.memory_trial.cue_duration_seconds", out.memory_trial.cue_duration_seconds);
     out.memory_trial.cue_radius = config.getOr<float>("world.memory_trial.cue_radius", out.memory_trial.cue_radius);
+    out.memory_trial.hold_duration_seconds = config.getOr<double>("world.memory_trial.hold_duration_seconds", out.memory_trial.hold_duration_seconds);
     out.memory_trial.choice_deadline_seconds = config.getOr<double>("world.memory_trial.choice_deadline_seconds", out.memory_trial.choice_deadline_seconds);
     out.memory_trial.target_radius = config.getOr<float>("world.memory_trial.target_radius", out.memory_trial.target_radius);
     out.memory_trial.success_fitness_bonus = config.getOr<float>("world.memory_trial.success_fitness_bonus", out.memory_trial.success_fitness_bonus);

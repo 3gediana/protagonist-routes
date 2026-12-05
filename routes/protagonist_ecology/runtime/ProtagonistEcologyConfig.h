@@ -323,6 +323,7 @@ struct MemoryTrialConfig {
     bool leak_free_cue_channels{false};
     SimTimeSeconds cue_duration_seconds{2.0};
     float cue_radius{10.0f};
+    SimTimeSeconds hold_duration_seconds{0.0};
     SimTimeSeconds choice_deadline_seconds{18.0};
     float target_radius{8.0f};
     float success_fitness_bonus{24.0f};
