@@ -292,6 +292,22 @@ std::unique_ptr<IBrain> makeProtagonistBrain(const IGenome& genome,
         return std::make_unique<ProtagonistBrain>(*generated, false);
     }
 
+    if (config.compute.protagonist_recurrent_gru_enabled) {
+        std::mt19937 rng(config.random_seed + static_cast<std::uint32_t>(id.value * 31));
+        auto generated = ProtagonistGenome::random(
+            GenomeId{id.value},
+            protagonistSensoryDim(config),
+            config.compute.protagonist_recurrent_gru_hidden_dim,
+            config.protagonist.memory_cells,
+            config.protagonist.memory_slots,
+            config.protagonist.read_heads,
+            config.protagonist.action_dim,
+            rng,
+            ProtagonistBrainArchitecture::Gru,
+            0);
+        return std::make_unique<ProtagonistBrain>(*generated, false);
+    }
+
     return std::make_unique<ProtagonistBrain>(
         protagonistSensoryDim(config),
         config.protagonist.hidden_dim,
@@ -378,6 +394,20 @@ std::unique_ptr<Agent> makeProtagonistAgent(AgentId id,
             brain_rng,
             ProtagonistBrainArchitecture::BottleneckCfc,
             config.compute.protagonist_recurrent_cfc_backbone_dim);
+        brain = std::make_unique<ProtagonistBrain>(*generated, false);
+    } else if (config.compute.protagonist_recurrent_gru_enabled) {
+        std::mt19937 brain_rng(config.random_seed + static_cast<std::uint32_t>(id.value * 31));
+        auto generated = ProtagonistGenome::random(
+            GenomeId{id.value},
+            sensory_dim,
+            config.compute.protagonist_recurrent_gru_hidden_dim,
+            config.protagonist.memory_cells,
+            config.protagonist.memory_slots,
+            config.protagonist.read_heads,
+            config.protagonist.action_dim,
+            brain_rng,
+            ProtagonistBrainArchitecture::Gru,
+            0);
         brain = std::make_unique<ProtagonistBrain>(*generated, false);
     } else {
         brain = std::make_unique<ProtagonistBrain>(

@@ -366,6 +366,12 @@ struct ComputeConfig {
     bool protagonist_recurrent_cfc_enabled{false};
     std::size_t protagonist_recurrent_cfc_hidden_dim{128};
     std::size_t protagonist_recurrent_cfc_backbone_dim{64};
+    // Opt-in lightweight recurrent alternative: a standard gated recurrent
+    // unit core. Like the CfC prototype this replaces only the dense cognition
+    // trunk; explicit memory banks remain as runtime-side systems but are not
+    // part of the recurrent input path.
+    bool protagonist_recurrent_gru_enabled{false};
+    std::size_t protagonist_recurrent_gru_hidden_dim{96};
     std::size_t agent_decision_threads{0};
 };
 

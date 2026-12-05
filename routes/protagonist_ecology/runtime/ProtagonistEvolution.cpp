@@ -141,6 +141,11 @@ ProtagonistGenome ProtagonistEvolution::crossover(const ProtagonistGenome& a,
     blend(a.cfcGateBias(), b.cfcGateBias(), child.cfcGateBias());
     blend(a.cfcActionWeights(), b.cfcActionWeights(), child.cfcActionWeights());
     blend(a.cfcActionBias(), b.cfcActionBias(), child.cfcActionBias());
+    blend(a.gruInputWeights(), b.gruInputWeights(), child.gruInputWeights());
+    blend(a.gruHiddenWeights(), b.gruHiddenWeights(), child.gruHiddenWeights());
+    blend(a.gruBias(), b.gruBias(), child.gruBias());
+    blend(a.gruActionWeights(), b.gruActionWeights(), child.gruActionWeights());
+    blend(a.gruActionBias(), b.gruActionBias(), child.gruActionBias());
     // Offspring inherit the averaged self-adaptive sigma of their parents
     // (no-op for the legacy path, where sigma is never read).
     child.setMutationSigma(0.5f * (a.mutationSigma() + b.mutationSigma()));
@@ -182,6 +187,11 @@ void ProtagonistEvolution::mutateBoosted(ProtagonistGenome& genome, double sigma
         adapt_weights(genome.cfcGateBias());
         adapt_weights(genome.cfcActionWeights());
         adapt_weights(genome.cfcActionBias());
+        adapt_weights(genome.gruInputWeights());
+        adapt_weights(genome.gruHiddenWeights());
+        adapt_weights(genome.gruBias());
+        adapt_weights(genome.gruActionWeights());
+        adapt_weights(genome.gruActionBias());
         return;
     }
 
@@ -213,6 +223,11 @@ void ProtagonistEvolution::mutateBoosted(ProtagonistGenome& genome, double sigma
     mutate_weights(genome.cfcGateBias());
     mutate_weights(genome.cfcActionWeights());
     mutate_weights(genome.cfcActionBias());
+    mutate_weights(genome.gruInputWeights());
+    mutate_weights(genome.gruHiddenWeights());
+    mutate_weights(genome.gruBias());
+    mutate_weights(genome.gruActionWeights());
+    mutate_weights(genome.gruActionBias());
 }
 
 // L2.9 v15: iso+line crossover (Vassiliades 2018 "Discovering the Elite
@@ -262,6 +277,11 @@ ProtagonistGenome ProtagonistEvolution::crossoverLine(const ProtagonistGenome& a
     blend(a.cfcGateBias(), b.cfcGateBias(), child.cfcGateBias());
     blend(a.cfcActionWeights(), b.cfcActionWeights(), child.cfcActionWeights());
     blend(a.cfcActionBias(), b.cfcActionBias(), child.cfcActionBias());
+    blend(a.gruInputWeights(), b.gruInputWeights(), child.gruInputWeights());
+    blend(a.gruHiddenWeights(), b.gruHiddenWeights(), child.gruHiddenWeights());
+    blend(a.gruBias(), b.gruBias(), child.gruBias());
+    blend(a.gruActionWeights(), b.gruActionWeights(), child.gruActionWeights());
+    blend(a.gruActionBias(), b.gruActionBias(), child.gruActionBias());
     child.setMutationSigma(0.5f * (a.mutationSigma() + b.mutationSigma()));
     return child;
 }

@@ -46,7 +46,7 @@ public:
     std::span<const float> forward(std::span<const float> inputs, float dt) override;
     void reset() override;
     std::size_t parameterCount() const override;
-    IBatchableBrain* asBatchable() override { return (batchable_enabled_ && !recurrent_cfc_enabled_) ? this : nullptr; }
+    IBatchableBrain* asBatchable() override { return (batchable_enabled_ && !recurrent_cfc_enabled_ && !recurrent_gru_enabled_) ? this : nullptr; }
     void setBatchableEnabled(bool enabled) { batchable_enabled_ = enabled; }
     bool batchableEnabled() const { return batchable_enabled_; }
 
@@ -109,6 +109,7 @@ private:
     std::vector<float> interface_bias_;
 
     bool recurrent_cfc_enabled_{false};
+    bool recurrent_gru_enabled_{false};
     std::size_t cfc_backbone_dim_{0};
     std::vector<float> cfc_backbone_weights_;
     std::vector<float> cfc_backbone_bias_;
@@ -119,6 +120,16 @@ private:
     std::vector<float> cfc_hidden_state_;
     std::vector<float> cfc_backbone_state_;
     std::vector<float> cfc_gate_state_;
+
+    std::vector<float> gru_input_weights_;
+    std::vector<float> gru_hidden_weights_;
+    std::vector<float> gru_bias_;
+    std::vector<float> gru_action_weights_;
+    std::vector<float> gru_action_bias_;
+    std::vector<float> gru_hidden_state_;
+    std::vector<float> gru_previous_state_;
+    std::vector<float> gru_input_gate_state_;
+    std::vector<float> gru_recurrent_gate_state_;
 
     std::vector<float> genetic_fingerprint_;
     ObservationEncoder observation_encoder_;

@@ -1396,15 +1396,29 @@ std::optional<LoadedTrainingCheckpoint> tryLoadTrainingCheckpoint(const Protagon
 }
 
 ProtagonistBrainArchitecture configuredBrainArchitecture(const ProtagonistEcologyConfig& config) {
-    return config.compute.protagonist_recurrent_cfc_enabled
-        ? ProtagonistBrainArchitecture::BottleneckCfc
-        : ProtagonistBrainArchitecture::DenseDnc;
+    if (config.compute.protagonist_recurrent_cfc_enabled) {
+        return ProtagonistBrainArchitecture::BottleneckCfc;
+    }
+    if (config.compute.protagonist_recurrent_gru_enabled) {
+        return ProtagonistBrainArchitecture::Gru;
+    }
+    return ProtagonistBrainArchitecture::DenseDnc;
 }
 
 std::size_t configuredHiddenDim(const ProtagonistEcologyConfig& config) {
-    return config.compute.protagonist_recurrent_cfc_enabled
-        ? config.compute.protagonist_recurrent_cfc_hidden_dim
-        : config.protagonist.hidden_dim;
+    if (config.compute.protagonist_recurrent_cfc_enabled) {
+        return config.compute.protagonist_recurrent_cfc_hidden_dim;
+    }
+    if (config.compute.protagonist_recurrent_gru_enabled) {
+        return config.compute.protagonist_recurrent_gru_hidden_dim;
+    }
+    return config.protagonist.hidden_dim;
+}
+
+std::size_t configuredCfcBackboneDim(const ProtagonistEcologyConfig& config) {
+    return configuredBrainArchitecture(config) == ProtagonistBrainArchitecture::BottleneckCfc
+        ? config.compute.protagonist_recurrent_cfc_backbone_dim
+        : 0;
 }
 
 std::vector<std::unique_ptr<IGenome>> createInitialPopulation(const ProtagonistEcologyConfig& route) {
@@ -1423,7 +1437,7 @@ std::vector<std::unique_ptr<IGenome>> createInitialPopulation(const ProtagonistE
             route.protagonist.action_dim,
             rng,
             configuredBrainArchitecture(route),
-            route.compute.protagonist_recurrent_cfc_backbone_dim));
+            configuredCfcBackboneDim(route)));
     }
     return population;
 }
@@ -3663,21 +3677,25 @@ void ProtagonistEcologyRuntime::initialize() {
         route.protagonist.count,
         route.background.forager_count,
         route.background.predator_count,
-        route.protagonist.hidden_dim,
+        configuredHiddenDim(route),
         route.protagonist.memory_cells,
         route.protagonist.memory_slots,
         route.protagonist.read_heads,
         route.compute.protagonist_dense_gpu_enabled,
         route.compute.agent_decision_threads);
-    const ProtagonistBrain brain_probe(
+    std::mt19937 probe_rng(route.random_seed);
+    const auto probe_genome = ProtagonistGenome::random(
+        GenomeId{0},
         protagonistSensoryDim(route),
-        route.protagonist.hidden_dim,
+        configuredHiddenDim(route),
         route.protagonist.memory_cells,
         route.protagonist.memory_slots,
         route.protagonist.read_heads,
         route.protagonist.action_dim,
-        route.random_seed,
-        route.compute.protagonist_dense_gpu_enabled);
+        probe_rng,
+        configuredBrainArchitecture(route),
+        configuredCfcBackboneDim(route));
+    const ProtagonistBrain brain_probe(*probe_genome, route.compute.protagonist_dense_gpu_enabled);
     LOG_INFO("ProtagonistEcologyRuntime: protagonist brain parameters per agent={}", brain_probe.parameterCount());
 
     if (const auto* agent_layer = world_->getLayer<AgentLayer>(); agent_layer != nullptr) {

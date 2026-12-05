@@ -14,7 +14,7 @@ namespace {
 constexpr std::uint32_t kProtagonistGenomeMagic = 0x50474E4D;  // 'PGNM'
 // v3 appends the per-genome self-adaptive mutation sigma after the weight
 // buffers. v1/v2 files are still accepted (sigma defaults to 0.1f on load).
-constexpr std::uint32_t kProtagonistGenomeVersion = 4;
+constexpr std::uint32_t kProtagonistGenomeVersion = 5;
 
 void writeBuffer(std::ofstream& stream, const std::vector<float>& buffer) {
     const std::uint64_t count = buffer.size();
@@ -83,6 +83,16 @@ ProtagonistGenome::ProtagonistGenome(GenomeId id,
         return;
     }
 
+    if (architecture_ == ProtagonistBrainArchitecture::Gru) {
+        const std::size_t gate_width = 3 * hidden_dim_;
+        gru_input_weights_.assign(input_dim_ * gate_width, 0.0f);
+        gru_hidden_weights_.assign(hidden_dim_ * gate_width, 0.0f);
+        gru_bias_.assign(gate_width, 0.0f);
+        gru_action_weights_.assign(hidden_dim_ * action_dim_, 0.0f);
+        gru_action_bias_.assign(action_dim_, 0.0f);
+        return;
+    }
+
     input_hidden_weights_.assign((input_dim_ + memory_cells_ * read_heads_) * hidden_dim_, 0.0f);
     hidden_bias_.assign(hidden_dim_, 0.0f);
     hidden_action_weights_.assign(hidden_dim_ * action_dim_, 0.0f);
@@ -126,6 +136,13 @@ std::size_t ProtagonistGenome::parameterCount() const {
              + cfc_action_weights_.size()
              + cfc_action_bias_.size();
     }
+    if (architecture_ == ProtagonistBrainArchitecture::Gru) {
+        return gru_input_weights_.size()
+             + gru_hidden_weights_.size()
+             + gru_bias_.size()
+             + gru_action_weights_.size()
+             + gru_action_bias_.size();
+    }
     return input_hidden_weights_.size()
          + hidden_bias_.size()
          + hidden_action_weights_.size()
@@ -158,6 +175,11 @@ std::unique_ptr<ProtagonistGenome> ProtagonistGenome::random(GenomeId id,
         fillRandom(genome->cfc_gate_weights_, rng, 1.0f / std::sqrt(static_cast<float>(cfc_backbone_dim)));
         fillRandom(genome->cfc_action_weights_, rng, 1.0f / std::sqrt(static_cast<float>(hidden_dim)));
     }
+    if (architecture == ProtagonistBrainArchitecture::Gru) {
+        fillRandom(genome->gru_input_weights_, rng, 1.0f / std::sqrt(static_cast<float>(input_dim)));
+        fillRandom(genome->gru_hidden_weights_, rng, 1.0f / std::sqrt(static_cast<float>(hidden_dim)));
+        fillRandom(genome->gru_action_weights_, rng, 1.0f / std::sqrt(static_cast<float>(hidden_dim)));
+    }
     return genome;
 }
 
@@ -169,12 +191,18 @@ bool ProtagonistGenome::extendActionDim(std::size_t new_action_dim) {
     // hidden_action_weights_ is hidden-major: element [h * action_dim + a].
     // Growing action_dim changes the per-hidden-row stride, so re-stride into
     // a fresh buffer and leave the new action columns at 0.
-    auto& weights = architecture_ == ProtagonistBrainArchitecture::BottleneckCfc
-        ? cfc_action_weights_
-        : hidden_action_weights_;
-    auto& bias = architecture_ == ProtagonistBrainArchitecture::BottleneckCfc
-        ? cfc_action_bias_
-        : action_bias_;
+    auto select_action_weights = [&]() -> std::vector<float>& {
+        if (architecture_ == ProtagonistBrainArchitecture::BottleneckCfc) return cfc_action_weights_;
+        if (architecture_ == ProtagonistBrainArchitecture::Gru) return gru_action_weights_;
+        return hidden_action_weights_;
+    };
+    auto select_action_bias = [&]() -> std::vector<float>& {
+        if (architecture_ == ProtagonistBrainArchitecture::BottleneckCfc) return cfc_action_bias_;
+        if (architecture_ == ProtagonistBrainArchitecture::Gru) return gru_action_bias_;
+        return action_bias_;
+    };
+    auto& weights = select_action_weights();
+    auto& bias = select_action_bias();
     std::vector<float> grown(hidden_dim_ * new_action_dim, 0.0f);
     for (std::size_t h = 0; h < hidden_dim_; ++h) {
         for (std::size_t a = 0; a < old_action_dim; ++a) {
@@ -194,6 +222,17 @@ void ProtagonistGenome::zeroInputChannelWeights(std::size_t begin, std::size_t c
         for (std::size_t i = begin; i < end; ++i) {
             std::fill(cfc_backbone_weights_.begin() + static_cast<std::ptrdiff_t>(i * cfc_backbone_dim_),
                       cfc_backbone_weights_.begin() + static_cast<std::ptrdiff_t>((i + 1) * cfc_backbone_dim_),
+                      0.0f);
+        }
+        return;
+    }
+
+    if (architecture_ == ProtagonistBrainArchitecture::Gru) {
+        const std::size_t gate_width = 3 * hidden_dim_;
+        const std::size_t end = std::min(begin + count, input_dim_);
+        for (std::size_t i = begin; i < end; ++i) {
+            std::fill(gru_input_weights_.begin() + static_cast<std::ptrdiff_t>(i * gate_width),
+                      gru_input_weights_.begin() + static_cast<std::ptrdiff_t>((i + 1) * gate_width),
                       0.0f);
         }
         return;
@@ -221,9 +260,9 @@ bool ProtagonistGenome::saveToFile(const std::filesystem::path& path) const {
         return false;
     }
 
-    const std::uint32_t version = architecture_ == ProtagonistBrainArchitecture::BottleneckCfc
-        ? 4u
-        : 3u;
+    const std::uint32_t version = architecture_ == ProtagonistBrainArchitecture::DenseDnc
+        ? 3u
+        : (architecture_ == ProtagonistBrainArchitecture::BottleneckCfc ? 4u : 5u);
     stream.write(reinterpret_cast<const char*>(&kProtagonistGenomeMagic), sizeof(kProtagonistGenomeMagic));
     stream.write(reinterpret_cast<const char*>(&version), sizeof(version));
 
@@ -253,6 +292,16 @@ bool ProtagonistGenome::saveToFile(const std::filesystem::path& path) const {
         writeBuffer(stream, cfc_gate_bias_);
         writeBuffer(stream, cfc_action_weights_);
         writeBuffer(stream, cfc_action_bias_);
+    } else if (architecture_ == ProtagonistBrainArchitecture::Gru) {
+        const std::uint64_t architecture = static_cast<std::uint32_t>(architecture_);
+        const std::uint64_t backbone_dim = 0;
+        stream.write(reinterpret_cast<const char*>(&architecture), sizeof(architecture));
+        stream.write(reinterpret_cast<const char*>(&backbone_dim), sizeof(backbone_dim));
+        writeBuffer(stream, gru_input_weights_);
+        writeBuffer(stream, gru_hidden_weights_);
+        writeBuffer(stream, gru_bias_);
+        writeBuffer(stream, gru_action_weights_);
+        writeBuffer(stream, gru_action_bias_);
     } else {
         writeBuffer(stream, input_hidden_weights_);
         writeBuffer(stream, hidden_bias_);
@@ -307,10 +356,16 @@ std::unique_ptr<ProtagonistGenome> ProtagonistGenome::loadFromFile(const std::fi
         std::uint64_t architecture_raw = 0;
         stream.read(reinterpret_cast<char*>(&architecture_raw), sizeof(architecture_raw));
         stream.read(reinterpret_cast<char*>(&backbone_dim), sizeof(backbone_dim));
-        if (!stream || architecture_raw != static_cast<std::uint32_t>(ProtagonistBrainArchitecture::BottleneckCfc)) {
+        if (!stream) {
             return nullptr;
         }
-        architecture = ProtagonistBrainArchitecture::BottleneckCfc;
+        if (architecture_raw == static_cast<std::uint32_t>(ProtagonistBrainArchitecture::BottleneckCfc)) {
+            architecture = ProtagonistBrainArchitecture::BottleneckCfc;
+        } else if (version >= 5 && architecture_raw == static_cast<std::uint32_t>(ProtagonistBrainArchitecture::Gru)) {
+            architecture = ProtagonistBrainArchitecture::Gru;
+        } else {
+            return nullptr;
+        }
     }
 
     if (version < 2) {
@@ -336,6 +391,12 @@ std::unique_ptr<ProtagonistGenome> ProtagonistGenome::loadFromFile(const std::fi
         if (!readBuffer(stream, genome->cfc_gate_bias_)) return nullptr;
         if (!readBuffer(stream, genome->cfc_action_weights_)) return nullptr;
         if (!readBuffer(stream, genome->cfc_action_bias_)) return nullptr;
+    } else if (architecture == ProtagonistBrainArchitecture::Gru) {
+        if (!readBuffer(stream, genome->gru_input_weights_)) return nullptr;
+        if (!readBuffer(stream, genome->gru_hidden_weights_)) return nullptr;
+        if (!readBuffer(stream, genome->gru_bias_)) return nullptr;
+        if (!readBuffer(stream, genome->gru_action_weights_)) return nullptr;
+        if (!readBuffer(stream, genome->gru_action_bias_)) return nullptr;
     } else {
         if (!readBuffer(stream, genome->input_hidden_weights_)) return nullptr;
         if (!readBuffer(stream, genome->hidden_bias_)) return nullptr;

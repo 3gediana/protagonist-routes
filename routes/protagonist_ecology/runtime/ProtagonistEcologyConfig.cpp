@@ -90,6 +90,11 @@ ProtagonistEcologyConfig ProtagonistEcologyConfig::fromConfig(const config::Conf
     out.compute.protagonist_recurrent_cfc_enabled = config.getOr<bool>("compute.protagonist_recurrent_cfc_enabled", out.compute.protagonist_recurrent_cfc_enabled);
     out.compute.protagonist_recurrent_cfc_hidden_dim = config.getOr<std::size_t>("compute.protagonist_recurrent_cfc_hidden_dim", out.compute.protagonist_recurrent_cfc_hidden_dim);
     out.compute.protagonist_recurrent_cfc_backbone_dim = config.getOr<std::size_t>("compute.protagonist_recurrent_cfc_backbone_dim", out.compute.protagonist_recurrent_cfc_backbone_dim);
+    out.compute.protagonist_recurrent_gru_enabled = config.getOr<bool>("compute.protagonist_recurrent_gru_enabled", out.compute.protagonist_recurrent_gru_enabled);
+    out.compute.protagonist_recurrent_gru_hidden_dim = config.getOr<std::size_t>("compute.protagonist_recurrent_gru_hidden_dim", out.compute.protagonist_recurrent_gru_hidden_dim);
+    if (out.compute.protagonist_recurrent_cfc_enabled && out.compute.protagonist_recurrent_gru_enabled) {
+        throw std::runtime_error("compute.protagonist_recurrent_cfc_enabled and compute.protagonist_recurrent_gru_enabled are mutually exclusive");
+    }
     out.compute.agent_decision_threads = config.getOr<std::size_t>("compute.agent_decision_threads", out.compute.agent_decision_threads);
 
     out.terrain_enabled = config.getOr<bool>("world.terrain.enabled", true);

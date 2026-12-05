@@ -15,6 +15,7 @@ namespace neuro::routes::protagonist {
 enum class ProtagonistBrainArchitecture : std::uint32_t {
     DenseDnc = 0,
     BottleneckCfc = 1,
+    Gru = 2,
 };
 
 class ProtagonistGenome final : public IGenome {
@@ -66,12 +67,22 @@ public:
     const std::vector<float>& cfcGateBias() const { return cfc_gate_bias_; }
     const std::vector<float>& cfcActionWeights() const { return cfc_action_weights_; }
     const std::vector<float>& cfcActionBias() const { return cfc_action_bias_; }
+    const std::vector<float>& gruInputWeights() const { return gru_input_weights_; }
+    const std::vector<float>& gruHiddenWeights() const { return gru_hidden_weights_; }
+    const std::vector<float>& gruBias() const { return gru_bias_; }
+    const std::vector<float>& gruActionWeights() const { return gru_action_weights_; }
+    const std::vector<float>& gruActionBias() const { return gru_action_bias_; }
     std::vector<float>& cfcBackboneWeights() { return cfc_backbone_weights_; }
     std::vector<float>& cfcBackboneBias() { return cfc_backbone_bias_; }
     std::vector<float>& cfcGateWeights() { return cfc_gate_weights_; }
     std::vector<float>& cfcGateBias() { return cfc_gate_bias_; }
     std::vector<float>& cfcActionWeights() { return cfc_action_weights_; }
     std::vector<float>& cfcActionBias() { return cfc_action_bias_; }
+    std::vector<float>& gruInputWeights() { return gru_input_weights_; }
+    std::vector<float>& gruHiddenWeights() { return gru_hidden_weights_; }
+    std::vector<float>& gruBias() { return gru_bias_; }
+    std::vector<float>& gruActionWeights() { return gru_action_weights_; }
+    std::vector<float>& gruActionBias() { return gru_action_bias_; }
 
     // P0 self-adaptive mutation: per-genome mutation step-size (sigma) that
     // co-evolves with the weights (Schwefel/Beyer self-adaptive ES). When
@@ -132,6 +143,11 @@ private:
     std::vector<float> cfc_gate_bias_;
     std::vector<float> cfc_action_weights_;
     std::vector<float> cfc_action_bias_;
+    std::vector<float> gru_input_weights_;
+    std::vector<float> gru_hidden_weights_;
+    std::vector<float> gru_bias_;
+    std::vector<float> gru_action_weights_;
+    std::vector<float> gru_action_bias_;
     float mutation_sigma_ = 0.1f;
 };
 
