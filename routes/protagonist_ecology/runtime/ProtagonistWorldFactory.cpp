@@ -274,6 +274,9 @@ std::unique_ptr<World2D> createBootstrapWorld(const ProtagonistEcologyConfig& co
             config.worksite.type_dist_shelter,
             config.worksite.type_dist_storage,
             config.worksite.type_dist_lookout);
+        if (config.worksite.prebuilt_at_base && config.base.enabled) {
+            worksite_layer->spawnCompletedAt(config.base.center);
+        }
         world->addLayer(std::move(worksite_layer));
     }
 

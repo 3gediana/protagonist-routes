@@ -212,6 +212,9 @@ struct WorksiteConfig {
     // ready-to-build site without flipping the whole role to "live" (which
     // would also re-seed objects with extra stones, ignite a campfire, etc).
     bool preactivate{false};
+    // Diagnostic scaffold: spawn one completed wall at the base center so
+    // shelter-use experiments can separate wall availability from learning.
+    bool prebuilt_at_base{false};
     // Layer 5 R2: distribution of building types when seeding worksites.
     // Sum should be ~1.0; the factory normalizes anyway. Default = all Wall
     // for backward compatibility with v1-v17 training configs.
