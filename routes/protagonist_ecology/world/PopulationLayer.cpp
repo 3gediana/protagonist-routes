@@ -251,8 +251,12 @@ void PopulationLayer::tick(IWorld& world, float dt) {
                     child->setEnergy(coeffs_.juvenile_initial_energy);
                     candidates[i].agent->setEnergy(candidates[i].agent->energy() - coeffs_.reproduction_energy_cost);
                     candidates[j].agent->setEnergy(candidates[j].agent->energy() - coeffs_.reproduction_energy_cost);
-                    candidates[i].agent->setReproductionCooldown(coeffs_.reproduction_cooldown_sec);
-                    candidates[j].agent->setReproductionCooldown(coeffs_.reproduction_cooldown_sec);
+                    const float reproduction_cooldown = coeffs_.reproduction_cooldown_sec
+                        * ((candidates[i].agent->isPredator() || candidates[j].agent->isPredator())
+                               ? coeffs_.predator_reproduction_cooldown_multiplier
+                               : 1.0f);
+                    candidates[i].agent->setReproductionCooldown(reproduction_cooldown);
+                    candidates[j].agent->setReproductionCooldown(reproduction_cooldown);
                     candidates[i].agent->incrementOffspringCount();
                     candidates[j].agent->incrementOffspringCount();
                     used[i] = used[j] = true;

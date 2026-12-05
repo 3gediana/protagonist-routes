@@ -88,6 +88,9 @@ public:
         float juvenile_initial_energy   = 30.0f;
         // After successful reproduction, both parents enter cooldown.
         float reproduction_cooldown_sec = 90.0f;
+        // Applied when either parent is a predator; useful for ecology
+        // experiments that need prey reproduction without predator blowup.
+        float predator_reproduction_cooldown_multiplier = 1.0f;
         // Juveniles also start in cooldown (cannot reproduce until adult).
         float juvenile_initial_cooldown_sec = 200.0f;
 

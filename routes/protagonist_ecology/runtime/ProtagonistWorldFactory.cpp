@@ -391,6 +391,7 @@ std::unique_ptr<World2D> createBootstrapWorld(const ProtagonistEcologyConfig& co
         pc.reproduction_energy_cost        = config.population.reproduction_energy_cost;
         pc.juvenile_initial_energy         = config.population.juvenile_initial_energy;
         pc.reproduction_cooldown_sec       = config.population.reproduction_cooldown_sec;
+        pc.predator_reproduction_cooldown_multiplier = config.population.predator_reproduction_cooldown_multiplier;
         pc.juvenile_initial_cooldown_sec   = config.population.juvenile_initial_cooldown_sec;
         pc.elder_extra_mortality_per_sec   = config.population.elder_extra_mortality_per_sec;
         pc.max_living_agents               = config.population.max_living_agents;

@@ -364,6 +364,7 @@ ProtagonistEcologyConfig ProtagonistEcologyConfig::fromConfig(const config::Conf
     out.population.reproduction_energy_cost = config.getOr<float>("world.population.reproduction_energy_cost", out.population.reproduction_energy_cost);
     out.population.juvenile_initial_energy = config.getOr<float>("world.population.juvenile_initial_energy", out.population.juvenile_initial_energy);
     out.population.reproduction_cooldown_sec = config.getOr<float>("world.population.reproduction_cooldown_sec", out.population.reproduction_cooldown_sec);
+    out.population.predator_reproduction_cooldown_multiplier = config.getOr<float>("world.population.predator_reproduction_cooldown_multiplier", out.population.predator_reproduction_cooldown_multiplier);
     out.population.juvenile_initial_cooldown_sec = config.getOr<float>("world.population.juvenile_initial_cooldown_sec", out.population.juvenile_initial_cooldown_sec);
     out.population.elder_extra_mortality_per_sec = config.getOr<float>("world.population.elder_extra_mortality_per_sec", out.population.elder_extra_mortality_per_sec);
     out.population.max_living_agents = static_cast<std::size_t>(config.getOr<int>("world.population.max_living_agents", static_cast<int>(out.population.max_living_agents)));

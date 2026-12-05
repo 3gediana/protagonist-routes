@@ -298,6 +298,7 @@ struct PopulationConfig {
     float reproduction_energy_cost{25.0f};
     float juvenile_initial_energy{30.0f};
     float reproduction_cooldown_sec{90.0f};
+    float predator_reproduction_cooldown_multiplier{1.0f};
     float juvenile_initial_cooldown_sec{200.0f};
     float elder_extra_mortality_per_sec{0.0005f};
     std::size_t max_living_agents{600};

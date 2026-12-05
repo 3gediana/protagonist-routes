@@ -366,7 +366,10 @@ struct BehaviorAccumulator {
     double worksite_completion_time_sum{0.0};
     double predator_proximity_seconds{0.0};
     double flee_activation_seconds{0.0};
+    double threat_flee_seconds{0.0};
     double threat_shelter_available_seconds{0.0};
+    double threat_shelter_closing_seconds{0.0};
+    double threat_shelter_receding_seconds{0.0};
     double shelter_occupancy_seconds{0.0};
     double shelter_threat_occupancy_seconds{0.0};
     double cooperative_co_presence_seconds{0.0};
@@ -1050,7 +1053,10 @@ void mergeBehaviorAccumulator(BehaviorAccumulator& dst, const BehaviorAccumulato
     dst.worksite_completion_time_sum += src.worksite_completion_time_sum;
     dst.predator_proximity_seconds += src.predator_proximity_seconds;
     dst.flee_activation_seconds += src.flee_activation_seconds;
+    dst.threat_flee_seconds += src.threat_flee_seconds;
     dst.threat_shelter_available_seconds += src.threat_shelter_available_seconds;
+    dst.threat_shelter_closing_seconds += src.threat_shelter_closing_seconds;
+    dst.threat_shelter_receding_seconds += src.threat_shelter_receding_seconds;
     dst.shelter_occupancy_seconds += src.shelter_occupancy_seconds;
     dst.shelter_threat_occupancy_seconds += src.shelter_threat_occupancy_seconds;
     dst.cooperative_co_presence_seconds += src.cooperative_co_presence_seconds;
@@ -2050,6 +2056,7 @@ void evaluatePopulation(World2D& world,
         });
 
     std::size_t protagonist_flee_events = 0;
+    std::unordered_set<AgentId> protagonists_fled_this_tick;
     auto subscribe_fled = world.eventBus().subscribe(
         events::EventType::AgentFled,
         [&](const events::Event& event) {
@@ -2058,6 +2065,7 @@ void evaluatePopulation(World2D& world,
                 const auto* concrete = dynamic_cast<const Agent*>(actor);
                 if (concrete != nullptr && concrete->id() == payload.id && concrete->archetypeTag() == 0) {
                     ++protagonist_flee_events;
+                    protagonists_fled_this_tick.insert(payload.id);
                     break;
                 }
             }
@@ -2079,6 +2087,7 @@ void evaluatePopulation(World2D& world,
         tick_build_completed.clear();
         tick_deposits.clear();
         tick_deaths.clear();
+        protagonists_fled_this_tick.clear();
         while (controlled_signal_emitter && elapsed_seconds + 1.0e-9 >= next_controlled_signal_emit_seconds) {
             emitControlledSignal(world, *signal_layer, route, controlled_emitter_pos, resource_layer, controlled_emitter_rng);
             ++debug_emit_calls;  // DEBUG (audit § 7)
@@ -2956,21 +2965,31 @@ void evaluatePopulation(World2D& world,
                             inside_completed_shelter = true;
                         }
                     }
+                    if (predator_nearby) {
+                        if (protagonists_fled_this_tick.contains(agent->id())) {
+                            behavior.threat_flee_seconds += dt_seconds;
+                        }
+                    }
                     if (predator_nearby && any_completed_shelter) {
                         behavior.threat_shelter_available_seconds += dt_seconds;
-                        if (params.shelter_approach_reward > 0.0f) {
-                            const auto baseline_it = shelter_approach_baseline.find(agent->id());
-                            if (baseline_it != shelter_approach_baseline.end()
-                                && baseline_it->second.first == nearest_completed_shelter_id) {
-                                const float approach_delta = baseline_it->second.second - nearest_completed_shelter_dist;
+                        const auto baseline_it = shelter_approach_baseline.find(agent->id());
+                        if (baseline_it != shelter_approach_baseline.end()
+                            && baseline_it->second.first == nearest_completed_shelter_id) {
+                            const float approach_delta = baseline_it->second.second - nearest_completed_shelter_dist;
+                            if (approach_delta > 1.0e-5f) {
+                                behavior.threat_shelter_closing_seconds += dt_seconds;
+                            } else if (approach_delta < -1.0e-5f) {
+                                behavior.threat_shelter_receding_seconds += dt_seconds;
+                            }
+                            if (params.shelter_approach_reward > 0.0f) {
                                 reward += static_cast<double>(params.shelter_approach_reward)
                                         * static_cast<double>(approach_delta);
                             }
-                            shelter_approach_baseline[agent->id()] = {
-                                nearest_completed_shelter_id,
-                                nearest_completed_shelter_dist
-                            };
                         }
+                        shelter_approach_baseline[agent->id()] = {
+                            nearest_completed_shelter_id,
+                            nearest_completed_shelter_dist
+                        };
                     } else {
                         shelter_approach_baseline.erase(agent->id());
                     }
@@ -4388,7 +4407,7 @@ int ProtagonistEcologyRuntime::runTraining() {
         return 1;
     }
     behavior_csv << "generation,episodes,total_protagonists,survived_protagonists,deaths_unknown,deaths_starvation,deaths_dehydration,deaths_predation,deaths_combat,deaths_old_age,deaths_disease,deaths_thermal,deaths_drowning,predation_deaths_inside_shelter,deposits_total,deposits_stick,deposits_stone,"
-                 << "completed_worksites,worksite_completion_events,worksite_completion_time_avg,predator_proximity_seconds,flee_activation_seconds,threat_shelter_available_seconds,shelter_occupancy_seconds,shelter_threat_occupancy_seconds,active_fires,chop_attempts,chop_successes,"
+                 << "completed_worksites,worksite_completion_events,worksite_completion_time_avg,predator_proximity_seconds,flee_activation_seconds,threat_flee_seconds,threat_shelter_available_seconds,threat_shelter_closing_seconds,threat_shelter_receding_seconds,shelter_occupancy_seconds,shelter_threat_occupancy_seconds,active_fires,chop_attempts,chop_successes,"
                  << "craft_attempts,craft_successes,throw_attempts,throw_hits,hunt_attempts,hunt_successes,"
                  << "drank_water_events,signal_emits,signal_response_events,signal_co_attendance,cooperative_co_presence_seconds,"
                  << "dnc_usage_mean_avg,dnc_write_peak_avg,dnc_read_peak_avg,dnc_precedence_peak_avg,dnc_samples\n";
@@ -5053,7 +5072,10 @@ int ProtagonistEcologyRuntime::runTraining() {
             behavior.worksite_completion_time_sum += r.behavior.worksite_completion_time_sum;
             behavior.predator_proximity_seconds += r.behavior.predator_proximity_seconds;
             behavior.flee_activation_seconds += r.behavior.flee_activation_seconds;
+            behavior.threat_flee_seconds += r.behavior.threat_flee_seconds;
             behavior.threat_shelter_available_seconds += r.behavior.threat_shelter_available_seconds;
+            behavior.threat_shelter_closing_seconds += r.behavior.threat_shelter_closing_seconds;
+            behavior.threat_shelter_receding_seconds += r.behavior.threat_shelter_receding_seconds;
             behavior.shelter_occupancy_seconds += r.behavior.shelter_occupancy_seconds;
             behavior.shelter_threat_occupancy_seconds += r.behavior.shelter_threat_occupancy_seconds;
             behavior.active_fires += r.behavior.active_fires;
@@ -5591,7 +5613,10 @@ int ProtagonistEcologyRuntime::runTraining() {
                      << (behavior.worksite_completion_events > 0 ? behavior.worksite_completion_time_sum / static_cast<double>(behavior.worksite_completion_events) : 0.0) << ','
                      << behavior.predator_proximity_seconds << ','
                      << behavior.flee_activation_seconds << ','
+                     << behavior.threat_flee_seconds << ','
                      << behavior.threat_shelter_available_seconds << ','
+                     << behavior.threat_shelter_closing_seconds << ','
+                     << behavior.threat_shelter_receding_seconds << ','
                      << behavior.shelter_occupancy_seconds << ','
                      << behavior.shelter_threat_occupancy_seconds << ','
                      << behavior.active_fires << ','
