@@ -130,11 +130,19 @@ async function init() {
 //   site   W: [id, buildingType, x, y, progress, active, complete]
 //   fire   F: [x, y, intensity, active]
 function normalizeFrame(f) {
-  f.A = (f.agents    || []).map(a => [a.id|0, a.a|0, +a.x, +a.y, +a.e || 0, a.L|0, a.al|0]);
-  f.T = (f.trees     || []).map(t => [t.id|0, +t.x, +t.y, +t.iv || 0, t.av|0]);
-  f.O = (f.objects   || []).map(o => [+o.x, +o.y, o.t|0, o.c|0, +o.vx || 0, +o.vy || 0]);
-  f.W = (f.worksites || []).map(w => [w.id|0, w.bt|0, +w.x, +w.y, +w.p || 0, w.a|0, w.c|0]);
-  f.F = (f.fires     || []).map(fr => [+fr.x, +fr.y, +fr.i || 0, fr.a|0]);
+  // Bundled replay files are already compact arrays; live panel appends may
+  // still be named objects. Preserve the compact form instead of overwriting
+  // it with empty arrays, and coerce both forms into one numeric layout.
+  f.A = Array.isArray(f.A) ? f.A.map(a => [a[0]|0, a[1]|0, +a[2], +a[3], +a[4] || 0, a[5]|0, a[6]|0])
+    : (f.agents    || []).map(a => [a.id|0, a.a|0, +a.x, +a.y, +a.e || 0, a.L|0, a.al|0]);
+  f.T = Array.isArray(f.T) ? f.T.map(t => [t[0]|0, +t[1], +t[2], +t[3] || 0, t[4]|0])
+    : (f.trees     || []).map(t => [t.id|0, +t.x, +t.y, +t.iv || 0, t.av|0]);
+  f.O = Array.isArray(f.O) ? f.O.map(o => [+o[0], +o[1], o[2]|0, o[3]|0, +o[4] || 0, +o[5] || 0])
+    : (f.objects   || []).map(o => [+o.x, +o.y, o.t|0, o.c|0, +o.vx || 0, +o.vy || 0]);
+  f.W = Array.isArray(f.W) ? f.W.map(w => [w[0]|0, w[1]|0, +w[2], +w[3], +w[4] || 0, w[5]|0, w[6]|0])
+    : (f.worksites || []).map(w => [w.id|0, w.bt|0, +w.x, +w.y, +w.p || 0, w.a|0, w.c|0]);
+  f.F = Array.isArray(f.F) ? f.F.map(fr => [+fr[0], +fr[1], +fr[2] || 0, fr[3]|0])
+    : (f.fires     || []).map(fr => [+fr.x, +fr.y, +fr.i || 0, fr.a|0]);
 }
 function normalizeFrames() {
   for (const f of frames) normalizeFrame(f);
@@ -338,18 +346,27 @@ function mergeBoxes(parts) {
 function mergeBoxesFromGeos(geosIn) {
   const geos = geosIn.map(g => g.index ? g.toNonIndexed() : g);
   let tot = 0; for (const g of geos) tot += g.attributes.position.count;
+  const hasColor = geos.some(g => g.attributes.color);
   const pos = new Float32Array(tot * 3), nrm = new Float32Array(tot * 3);
+  const col = hasColor ? new Float32Array(tot * 3) : null;
   let o = 0;
   for (const g of geos) {
-    const P = g.attributes.position, N = g.attributes.normal;
+    const P = g.attributes.position, N = g.attributes.normal, C = g.attributes.color;
     for (let i = 0; i < P.count; i++) {
       pos[o * 3] = P.getX(i); pos[o * 3 + 1] = P.getY(i); pos[o * 3 + 2] = P.getZ(i);
-      nrm[o * 3] = N.getX(i); nrm[o * 3 + 1] = N.getY(i); nrm[o * 3 + 2] = N.getZ(i); o++;
+      nrm[o * 3] = N.getX(i); nrm[o * 3 + 1] = N.getY(i); nrm[o * 3 + 2] = N.getZ(i);
+      if (col) {
+        col[o * 3] = C ? C.getX(i) : 1;
+        col[o * 3 + 1] = C ? C.getY(i) : 1;
+        col[o * 3 + 2] = C ? C.getZ(i) : 1;
+      }
+      o++;
     }
   }
   const out = new THREE.BufferGeometry();
   out.setAttribute('position', new THREE.BufferAttribute(pos, 3));
   out.setAttribute('normal', new THREE.BufferAttribute(nrm, 3));
+  if (col) out.setAttribute('color', new THREE.BufferAttribute(col, 3));
   return out;
 }
 // generic quadruped; o overrides defaults (lengths in PE world units, ~adult ≈ 9 long)
@@ -446,13 +463,13 @@ const SPECIES_GEO = [
 const _gltf = new GLTFLoader();
 // species idx -> { url, targetH (height in box-model units, pre lifeScale), yaw (offset to face +Z) }
 const SPECIES_GLB = {
-  0: { url: './assets/animals/DLptRuewTn_DLptRuewTn.glb', targetH: 10.0, yaw: 0 },   // Protagonist -> human
-  1: { url: './assets/animals/tQdzbZ1Cmw_tQdzbZ1Cmw.glb', targetH: 9.5,  yaw: 0 },   // Large grazer -> Stag
-  2: { url: './assets/animals/Bc97C66HKi_Bc97C66HKi.glb', targetH: 4.2,  yaw: 0 },   // Small forager -> Fox
-  3: { url: './assets/animals/P1gU3Qkr9r_P1gU3Qkr9r.glb', targetH: 6.6,  yaw: 0 },   // Apex predator -> Wolf
-  4: { url: './assets/animals/y4wdQpg767_y4wdQpg767.glb', targetH: 5.0,  yaw: 0 },   // Pack hunter -> Shiba (dog)
-  6: { url: './assets/animals/qmX6nhnvp7_qmX6nhnvp7.glb', targetH: 7.0,  yaw: 0 },   // Scavenger -> Donkey
-  7: { url: './assets/animals/26zM1outCr_26zM1outCr.glb', targetH: 7.5,  yaw: 0 },   // Omnivore -> Cow
+  0: { url: './assets/animals/human.glb',  targetH: 10.0, yaw: 0 },   // Protagonist -> human
+  1: { url: './assets/animals/stag.glb',   targetH: 9.5,  yaw: 0 },   // Large grazer -> Stag
+  2: { url: './assets/animals/fox.glb',    targetH: 4.2,  yaw: 0 },   // Small forager -> Fox
+  3: { url: './assets/animals/wolf.glb',   targetH: 6.6,  yaw: 0 },   // Apex predator -> Wolf
+  4: { url: './assets/animals/shiba.glb',  targetH: 5.0,  yaw: 0 },   // Pack hunter -> Shiba (dog)
+  6: { url: './assets/animals/donkey.glb', targetH: 7.0,  yaw: 0 },   // Scavenger -> Donkey
+  7: { url: './assets/animals/cow.glb',    targetH: 7.5,  yaw: 0 },   // Omnivore -> Cow
 };
 function bakeGLBGeometry(gltf, { targetH = 6, yaw = 0 }) {
   const geos = [];
@@ -465,10 +482,18 @@ function bakeGLBGeometry(gltf, { targetH = 6, yaw = 0 }) {
     const ng = new THREE.BufferGeometry();
     ng.setAttribute('position', g.attributes.position.clone());
     ng.setAttribute('normal', g.attributes.normal.clone());
+    const mat = Array.isArray(o.material) ? o.material[0] : o.material;
+    const mc = mat && mat.color ? mat.color : new THREE.Color(1, 1, 1);
+    const colors = new Float32Array(ng.attributes.position.count * 3);
+    for (let i = 0; i < ng.attributes.position.count; i++) {
+      colors[i * 3] = mc.r; colors[i * 3 + 1] = mc.g; colors[i * 3 + 2] = mc.b;
+    }
+    ng.setAttribute('color', new THREE.BufferAttribute(colors, 3));
     geos.push(ng);
   });
   if (!geos.length) return null;
   const merged = mergeBoxesFromGeos(geos);
+  merged.userData.vertexColored = true;
   // models are Y-up (DP renders them standing as-is). Align the long body axis to Z (forward).
   merged.computeBoundingBox();
   let bb = merged.boundingBox;
@@ -719,8 +744,15 @@ function buildEntities() {
 
   layers.agents = group('agents');
   inst.species = SPECIES.map((s, si) => {
-    const m = new THREE.MeshStandardMaterial({ color: s.color, roughness: 0.7, metalness: 0.03 });
-    const im = new THREE.InstancedMesh(SPECIES_GEO[si] || SPECIES_GEO[0], m, capAgents);
+    const geo = SPECIES_GEO[si] || SPECIES_GEO[0];
+    const vertexColored = !!geo.userData.vertexColored;
+    const m = new THREE.MeshStandardMaterial({
+      color: vertexColored ? 0xffffff : s.color,
+      vertexColors: vertexColored,
+      roughness: 0.7,
+      metalness: 0.03,
+    });
+    const im = new THREE.InstancedMesh(geo, m, capAgents);
     im.count = capAgents; im.frustumCulled = false;
     layers.agents.add(im);
     return im;
