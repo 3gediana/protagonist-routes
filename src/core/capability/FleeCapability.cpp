@@ -115,8 +115,10 @@ void FleeCapability::apply(IAgent& agent, IWorld& world, std::span<const float> 
     const float flee_intensity = escape_anchor_provider_ ? std::max(outputs[0], 0.7f) : outputs[0];
     const float boost = flee_speed_boost_ * flee_intensity * time_mult;
     Vec2 flee_dir{nearest_dx / len, nearest_dy / len};
+    bool anchor_available = false;
     if (escape_anchor_provider_) {
         if (const auto anchor = escape_anchor_provider_(agent, world); anchor.has_value()) {
+            anchor_available = true;
             const float ax = anchor->x - agent.position().x;
             const float ay = anchor->y - agent.position().y;
             const float alen = std::sqrt(ax * ax + ay * ay);
@@ -125,6 +127,9 @@ void FleeCapability::apply(IAgent& agent, IWorld& world, std::span<const float> 
             }
             flee_dir = Vec2{ax / alen, ay / alen};
         }
+    }
+    if (outputs[0] < 0.3f && !anchor_available) {
+        return;
     }
 
     // Apply flee velocity boost on top of normal movement
