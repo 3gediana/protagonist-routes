@@ -172,6 +172,25 @@ ninja -C build_linux neural-eco-ctm-lite-prototype neural-eco-protagonist test_c
 
 这个结果不能解读为“行为变好了”。fitness 上升同时末期存活归零、throw hit 很高、craft/worksite 仍为 0，更像 reward/动作计数被噪声或非目标行为推高。它进一步支持本文结论：下一轮必须先修行为任务和指标可信度，再判断脑结构优劣。
 
+## GPU 架构扫参与 seed96/h256 追加证据
+
+GPU random-feature memory scan（约 944 条 trial 记录）显示：
+
+- delay8 平均 \(R^2\)：`ticks0=-0.002`、`ticks1=0.117`、`ticks2=0.073`、`ticks3=0.050`、`ticks5=0.051`、`ticks8=0.054`
+- 较优组合倾向：`hidden256 + internal_ticks1 + recurrent_scale1.0`
+- 最好 delay8 \(R^2\) 约 `0.593`
+- 这只是合成记忆先验，不是生态行为证据
+
+同 seed96 的 15 代 direct comparison：
+
+| 配置 | last5 avg fitness | best max | survival last5 | deposits | chop | hunt | throw hits |
+|---|---:|---:|---|---:|---:|---:|---:|
+| ctm_h96_t1trace8 | 2735.08 | 5459.23 | 6/9/13/6/9 | 11 | 46 | 51 | 3678 |
+| ctm_h256_t1trace8 | 2686.30 | 7524.31 | 3/12/7/3/8 | 5 | 59 | 24 | 1475 |
+| dense64 | 2996.60 | 11505.30 | 3/3/3/2/4 | 1 | 6 | 60 | 975 |
+
+解释：h256 提高了 best fitness、chop，并减少 throw spam，但没有提高 last5 avg；dense64 仍在 raw fitness/best 上更强。另一个 seed97 的 h256 run 看起来更好（last5 avg `3204.93`、deposits `15`、chop `66`、hunt `79`），说明方差很大，不能单凭单 seed 下结论。craft/worksite 仍全为 0。
+
 ## 诚实结论
 
 本轮 CTM-lite 是成功的工程原型和失败的强性能声明：它证明了低成本 recurrent memory 可以接入 PE 并训练，但没有证明它在当前生态任务中比 dense 更能产生像样群体行为。当前最像瓶颈的不是脑容量，而是任务/奖励/世界执行层没有给记忆型行为足够的可学习回报。
