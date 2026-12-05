@@ -218,7 +218,9 @@ GPU random-feature memory scan（约 944 条 trial 记录）显示：
 - proximity reward 确实能稳定建设链：dense64 从 gen11 起连续 4 代都有 worksite completion。
 - 但它没有放大 CTM 的库存/制作生态位，反而让 dense64 在 deposits、worksites 和 fitness 上同时领先。
 - 因此更强的人为 shaping 可以解决“建设机制跑不通”的工程问题，却不能作为 CTM 行为优势证据；它甚至可能奖励 dense 的局部 reactive 策略。
-- 已启动 seed108 同配置复现，用来判断 dense64 连续建设是稳定规律还是 seed107 偶然。
+- seed108 同配置复现改变了结论强度：dense64 没有再现连续建设，只在 gen6 完成 1 次；CTM 在 gen4/5 完成 2 次，并且 deposits/craft/survival 明显高于 dense64（`43/8/135` vs `20/1/55`）。不过 dense64 的 mean last5 fitness 仍更高（`3541.5` vs `2026.7`）。
+- 合并 seed107+108：worksite completion 总量接近（CTM `4` vs dense64 `5`），但 CTM 在 deposits `65 vs 57`、craft `24 vs 17`、survival `273 vs 136` 上更强；dense64 的 mean last5 fitness 平均更高（dense `3686.0` vs CTM `2247.8`）。这进一步支持“fitness 奖励了非目标行为，建设/库存行为没有被正确计入”的判断。
+- 因此下一步不是继续加 proximity reward，而是在同 seed108 上做 reward ablation：降低 combat/hunt payoff，并给 throw attempt 小惩罚，验证抑制动作垃圾后 CTM 的库存/建设生态位是否会转化为 fitness 优势。
 
 ## 诚实结论
 
