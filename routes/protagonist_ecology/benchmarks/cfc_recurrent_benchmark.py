@@ -205,7 +205,7 @@ class PrototypeBrainBatch:
         if kind == "dense":
             return self._step_dense(x)
         if kind == "ctrnn":
-            return self._step_ctrnn(x)
+            return self._step_ctrnn(x, dt)
         if kind == "cfc":
             return self._step_cfc(x, dt)
         if kind == "cfc_backbone":
@@ -227,10 +227,11 @@ class PrototypeBrainBatch:
             _ = bmv(h, self.weights["w_hi"], self.weights["b_i"])
         return self._finish_action(h)
 
-    def _step_ctrnn(self, x: torch.Tensor) -> torch.Tensor:
+    def _step_ctrnn(self, x: torch.Tensor, dt: float) -> torch.Tensor:
         zin = torch.cat((x, self.state["h"]), dim=1)
         candidate = torch.tanh(bmv(zin, self.weights["w_c"], self.weights["b_c"]))
-        alpha = torch.sigmoid(self.weights["tau"])
+        tau = torch.nn.functional.softplus(self.weights["tau"]) + 0.02
+        alpha = torch.clamp(dt / tau, max=1.0)
         h = self.state["h"] + alpha * (candidate - self.state["h"])
         return self._finish_action(h)
 

@@ -59,10 +59,10 @@
 最简单的原生循环对照：
 
 \[
-z=\tanh(W[x;h]+b),\qquad h' = h+\alpha(z-h)
+z=\tanh(W[x;h]+b),\qquad \alpha=\operatorname{clamp}(dt/\tau,0,1),\qquad h' = h+\alpha(z-h)
 \]
 
-其中 \(\alpha\) 是每个神经单元可进化的门控值。它可长短期记忆，但没有 CfC 的时间插值结构。
+其中 \(\tau\) 是每个神经单元可进化的时间常数，\(\alpha\) 会随 world `dt` 改变。它可长短期记忆，但没有 CfC 的双候选时间插值结构。
 
 ### 3.3 CfC-lite
 
@@ -119,7 +119,7 @@ device-resident 表示输入、权重、循环状态都已经在 GPU 上；它�
 | `ctrnn_h128` | 34.7k | 141 | 1.661M | 153k | 10.8× |
 | `cfc_backbone_h128` | 51.4k | 141 | **1.032M** | 86.3k | 12.0× |
 | `cfc_lite_h128` eager | 133k | 141 | 475k | 39.8k | 11.9× |
-| `cfc_lite_h128` Triton | 133k | 141 | 482k | — | — |
+| `cfc_lite_h128` Triton | 133k | 269 allocated / 141 logical | 482k | — | — |
 | `ctm_proxy_d256` | 189k | 4365 | 252k | 18.9k | 13.4× |
 
 解释成大白话：
