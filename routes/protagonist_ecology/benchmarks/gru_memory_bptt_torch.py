@@ -66,7 +66,9 @@ def main():
                        'cue_t': args.cue_t, 'bit_width': width, 'hidden': args.hidden}
                 if float(vmse.cpu()) < best_val:
                     best_val = float(vmse.cpu())
-                    torch.save({'gru': gru.state_dict(), 'head': head.state_dict(), 'args': vars(args)}, args.model_out)
+                    checkpoint_args = {key: str(value) if isinstance(value, Path) else value
+                                       for key, value in vars(args).items()}
+                    torch.save({'gru': gru.state_dict(), 'head': head.state_dict(), 'args': checkpoint_args}, args.model_out)
                 log.write(json.dumps(row) + '\n'); log.flush()
                 print(json.dumps(row), flush=True)
     print('done', json.dumps({'best_val_mse': best_val, 'out': str(args.out), 'model': str(args.model_out)}), flush=True)
