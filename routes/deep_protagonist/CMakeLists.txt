@@ -25,6 +25,16 @@ set(CMAKE_RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bin)
 set(CMAKE_LIBRARY_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/lib)
 set(CMAKE_ARCHIVE_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/lib)
 
+# Viewer needs raylib + X11/GL dev libraries, which headless training
+# servers typically lack. The trainer/dump only ever used raylib for the
+# Color struct in Daylight.hpp, so with the viewer OFF they compile
+# raylib-free (DP_HEADLESS_NO_RAYLIB) and no X11 deps are required.
+option(DP_BUILD_VIEWER "Build the raylib 3D viewer executable" ON)
+
+if(UNIX AND NOT APPLE)
+    find_package(Threads REQUIRED)
+endif()
+
 # ============================================================================
 # libtorch
 # ============================================================================
@@ -37,6 +47,15 @@ endif()
 list(APPEND CMAKE_PREFIX_PATH "${LIBTORCH_DIR}")
 find_package(Torch REQUIRED)
 message(STATUS "Found Torch: ${TORCH_LIBRARIES}")
+# libtorch documents that consumers must honor TORCH_CXX_FLAGS (mostly
+# the _GLIBCXX_USE_CXX11_ABI setting). MSVC builds ignore this.
+if(NOT MSVC AND DEFINED TORCH_CXX_FLAGS)
+    set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} ${TORCH_CXX_FLAGS}")
+endif()
+
+if(MSVC)
+    file(GLOB TORCH_DLLS "${LIBTORCH_DIR}/lib/*.dll")
+endif()
 
 # ============================================================================
 # Third-party (FetchContent) - tomlplusplus + spdlog
@@ -60,16 +79,20 @@ FetchContent_Declare(
     GIT_SHALLOW    TRUE
 )
 # raylib for 3D rendering. Disable audio (we don't need it) and examples/games.
-set(BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
-set(BUILD_GAMES OFF CACHE BOOL "" FORCE)
-set(SUPPORT_MODULE_RAUDIO OFF CACHE BOOL "" FORCE)
-FetchContent_Declare(
-    raylib
-    GIT_REPOSITORY https://github.com/raysan5/raylib.git
-    GIT_TAG        5.0
-    GIT_SHALLOW    TRUE
-)
-FetchContent_MakeAvailable(tomlplusplus spdlog raylib)
+if(DP_BUILD_VIEWER)
+    set(BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
+    set(BUILD_GAMES OFF CACHE BOOL "" FORCE)
+    set(SUPPORT_MODULE_RAUDIO OFF CACHE BOOL "" FORCE)
+    FetchContent_Declare(
+        raylib
+        GIT_REPOSITORY https://github.com/raysan5/raylib.git
+        GIT_TAG        5.0
+        GIT_SHALLOW    TRUE
+    )
+    FetchContent_MakeAvailable(tomlplusplus spdlog raylib)
+else()
+    FetchContent_MakeAvailable(tomlplusplus spdlog)
+endif()
 
 # ============================================================================
 # Shared core sources (used by both viewer and trainer)
@@ -111,6 +134,7 @@ set(DP_CORE_SOURCES
 # ============================================================================
 # Main executable (raylib viewer + self-tests)
 # ============================================================================
+if(DP_BUILD_VIEWER)
 add_executable(deep_protagonist
     src/main.cpp
     ${DP_CORE_SOURCES}
@@ -132,17 +156,20 @@ target_link_libraries(deep_protagonist PRIVATE
     raylib
 )
 target_compile_features(deep_protagonist PRIVATE cxx_std_20)
+if(UNIX AND NOT APPLE)
+    target_link_libraries(deep_protagonist PRIVATE Threads::Threads)
+endif()
 
 # raylib on Windows brings in winmm/gdi32 etc - already handled by raylib's CMake
 
 # On Windows: copy libtorch DLLs next to the .exe so it can run
 if(MSVC)
-    file(GLOB TORCH_DLLS "${LIBTORCH_DIR}/lib/*.dll")
     add_custom_command(TARGET deep_protagonist POST_BUILD
         COMMAND ${CMAKE_COMMAND} -E copy_if_different
         ${TORCH_DLLS}
         $<TARGET_FILE_DIR:deep_protagonist>)
 endif()
+endif() # DP_BUILD_VIEWER
 
 # ============================================================================
 # Headless trainer executable (no raylib, drives Environment directly)
@@ -158,10 +185,18 @@ target_link_libraries(deep_protagonist_train PRIVATE
     ${TORCH_LIBRARIES}
     tomlplusplus::tomlplusplus
     spdlog::spdlog
-    raylib  # headers only - we never call InitWindow() so no graphics
-            # context is created at runtime; needed because Daylight.hpp
-            # exposes Color in its public API.
 )
+if(DP_BUILD_VIEWER)
+    # headers only - we never call InitWindow() so no graphics
+    # context is created at runtime; needed because Daylight.hpp
+    # exposes Color in its public API.
+    target_link_libraries(deep_protagonist_train PRIVATE raylib)
+else()
+    target_compile_definitions(deep_protagonist_train PRIVATE DP_HEADLESS_NO_RAYLIB=1)
+endif()
+if(UNIX AND NOT APPLE)
+    target_link_libraries(deep_protagonist_train PRIVATE Threads::Threads)
+endif()
 target_compile_features(deep_protagonist_train PRIVATE cxx_std_20)
 
 # Same DLL drop next to the trainer .exe so it can find libtorch dlls.
@@ -186,8 +221,15 @@ target_link_libraries(deep_protagonist_dump PRIVATE
     ${TORCH_LIBRARIES}
     tomlplusplus::tomlplusplus
     spdlog::spdlog
-    raylib
 )
+if(DP_BUILD_VIEWER)
+    target_link_libraries(deep_protagonist_dump PRIVATE raylib)
+else()
+    target_compile_definitions(deep_protagonist_dump PRIVATE DP_HEADLESS_NO_RAYLIB=1)
+endif()
+if(UNIX AND NOT APPLE)
+    target_link_libraries(deep_protagonist_dump PRIVATE Threads::Threads)
+endif()
 target_compile_features(deep_protagonist_dump PRIVATE cxx_std_20)
 if(MSVC)
     add_custom_command(TARGET deep_protagonist_dump POST_BUILD

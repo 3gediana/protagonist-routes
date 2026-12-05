@@ -1,6 +1,16 @@
 #pragma once
 
+#ifdef DP_HEADLESS_NO_RAYLIB
+// Layout-compatible stand-in for raylib's Color (four uint8 in r,g,b,a
+// order) so headless trainer/dump builds do not need raylib headers.
+// Only used when compiling without the viewer; the viewer build still
+// gets the real raylib Color.
+struct Color {
+    unsigned char r, g, b, a;
+};
+#else
 #include <raylib.h>
+#endif
 
 namespace dp::world {
 
