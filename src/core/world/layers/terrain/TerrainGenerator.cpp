@@ -1,7 +1,9 @@
 #include "core/world/layers/terrain/TerrainGenerator.h"
 
+#include <algorithm>
 #include <cmath>
 #include <random>
+#include <vector>
 
 namespace neuro {
 
@@ -87,25 +89,61 @@ void TerrainGenerator::generateHeightField(HeightField& hf, const TerrainParams&
             float h = perlin.octaveNoise(nx, ny, params.perlin_octaves, params.perlin_persistence);
             h = (h + 1.0f) * 0.5f;
             h = std::clamp(h, 0.0f, 1.0f);
+            // Flatten: bias the elevation distribution downward (gamma > 1) to
+            // shrink the share of high peaks, giving a calmer, more traversable
+            // landscape. Monotonic, so percentile-based biome assignment is
+            // unaffected; only the physical relief / slope changes.
+            constexpr float kTerrainFlatten = 1.7f;
+            h = std::pow(h, kTerrainFlatten);
             hf.at(x, y) = h * params.height_scale;
         }
     }
 }
 
 void TerrainGenerator::generateCaveMask(CaveMask& mask, const TerrainParams& params, std::uint32_t seed) {
+    const std::size_t W = mask.width();
+    const std::size_t H = mask.height();
+    const std::size_t total = W * H;
+    if (total == 0) return;
+
     PerlinNoise perlin(seed + 7777);
-    std::mt19937 rng(seed + 9999);
 
-    for (std::size_t y = 0; y < mask.height(); ++y) {
-        for (std::size_t x = 0; x < mask.width(); ++x) {
-            const float nx = static_cast<float>(x) / static_cast<float>(mask.width()) * 6.0f;
-            const float ny = static_cast<float>(y) / static_cast<float>(mask.height()) * 6.0f;
-
+    // Coherent cave-pocket field: low-frequency Perlin so caves form a handful
+    // of contiguous regions scattered across the map.
+    std::vector<float> field(total);
+    for (std::size_t y = 0; y < H; ++y) {
+        for (std::size_t x = 0; x < W; ++x) {
+            const float nx = static_cast<float>(x) / static_cast<float>(W) * 6.0f;
+            const float ny = static_cast<float>(y) / static_cast<float>(H) * 6.0f;
             float n = perlin.octaveNoise(nx, ny, 3, 0.5f);
-            n = (n + 1.0f) * 0.5f;
+            field[y * W + x] = (n + 1.0f) * 0.5f;
+        }
+    }
 
-            const float threshold = 1.0f - params.cave_density;
-            mask.set(x, y, n > threshold);
+    // Percentile cut: mark the top `cave_density` fraction of cells as cave.
+    // The previous code used a fixed cutoff `n > 1 - cave_density` (e.g. 0.96),
+    // but octave-averaged Perlin noise almost never approaches 1.0, so it
+    // produced ~zero caves on every seed. A percentile (nth_element) cut
+    // realizes the configured coverage regardless of the noise distribution --
+    // the same technique BiomeMap uses to keep biome shares stable.
+    const float density = std::clamp(params.cave_density, 0.0f, 1.0f);
+    const std::size_t want = static_cast<std::size_t>(
+        std::llround(static_cast<double>(density) * static_cast<double>(total)));
+    if (want == 0) return;  // mask is already all-false
+    if (want >= total) {
+        for (std::size_t y = 0; y < H; ++y)
+            for (std::size_t x = 0; x < W; ++x) mask.set(x, y, true);
+        return;
+    }
+
+    std::vector<float> sorted(field);
+    const std::size_t k = total - want;  // kth smallest value is the cutoff
+    std::nth_element(sorted.begin(), sorted.begin() + k, sorted.end());
+    const float threshold = sorted[k];
+
+    for (std::size_t y = 0; y < H; ++y) {
+        for (std::size_t x = 0; x < W; ++x) {
+            mask.set(x, y, field[y * W + x] >= threshold);
         }
     }
 }

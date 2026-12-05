@@ -37,11 +37,15 @@ public:
     double compatibilityThreshold() const;
     SpeciationState exportState() const;
     void importState(SpeciationState state);
+    // maximum_threshold <= 0 means "no upper clamp" so existing callers keep
+    // their current unbounded-upward behaviour. P1 passes a positive value to
+    // bound the auto-adjusted threshold within [minimum_threshold, maximum_threshold].
     void adjustCompatibilityThreshold(std::size_t min_species,
                                       std::size_t max_species,
                                       std::size_t current_species,
                                       double step,
-                                      double minimum_threshold = 0.25);
+                                      double minimum_threshold = 0.25,
+                                      double maximum_threshold = 0.0);
 
 private:
     struct PreviousSpecies {
