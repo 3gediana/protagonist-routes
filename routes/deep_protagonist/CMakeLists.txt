@@ -30,6 +30,14 @@ set(CMAKE_ARCHIVE_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/lib)
 # Color struct in Daylight.hpp, so with the viewer OFF they compile
 # raylib-free (DP_HEADLESS_NO_RAYLIB) and no X11 deps are required.
 option(DP_BUILD_VIEWER "Build the raylib 3D viewer executable" ON)
+# On servers whose system CUDA toolkit is too old for the prebuilt libtorch
+# (e.g. nvcc 11.x while torch requires 12.x), caffe2's cuda.cmake aborts in
+# find_package(Torch) even when the consumer compiles no .cu files at all.
+# libtorch however ships its own CUDA userland runtime in lib/. Predefining
+# the torch::cudart target trips cuda.cmake's include guard so toolkit
+# detection is skipped entirely; linking uses the bundled cudart, which is
+# exactly what torch_cuda was built against.
+option(DP_USE_BUNDLED_CUDART "Skip CUDA toolkit detection, use libtorch's bundled cudart" OFF)
 
 if(UNIX AND NOT APPLE)
     find_package(Threads REQUIRED)
@@ -44,6 +52,19 @@ if(NOT EXISTS "${LIBTORCH_DIR}/share/cmake/Torch/TorchConfig.cmake")
         "libtorch not found at ${LIBTORCH_DIR}.\n"
         "Run scripts/download_libtorch.ps1 first (downloads ~2.65GB).")
 endif()
+if(DP_USE_BUNDLED_CUDART)
+    file(GLOB DP_BUNDLED_CUDART "${LIBTORCH_DIR}/lib/libcudart-*.so*")
+    if(NOT DP_BUNDLED_CUDART)
+        message(FATAL_ERROR "DP_USE_BUNDLED_CUDART=ON but no bundled libcudart found in ${LIBTORCH_DIR}/lib")
+    endif()
+    list(GET DP_BUNDLED_CUDART 0 DP_BUNDLED_CUDART)
+    message(STATUS "Using bundled cudart: ${DP_BUNDLED_CUDART}")
+    add_library(torch::cudart SHARED IMPORTED GLOBAL)
+    set_target_properties(torch::cudart PROPERTIES
+        IMPORTED_LOCATION "${DP_BUNDLED_CUDART}"
+    )
+endif()
+
 list(APPEND CMAKE_PREFIX_PATH "${LIBTORCH_DIR}")
 find_package(Torch REQUIRED)
 message(STATUS "Found Torch: ${TORCH_LIBRARIES}")
