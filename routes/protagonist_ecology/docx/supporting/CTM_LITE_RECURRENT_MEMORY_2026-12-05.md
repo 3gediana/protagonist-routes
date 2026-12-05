@@ -222,6 +222,26 @@ GPU random-feature memory scan（约 944 条 trial 记录）显示：
 - 合并 seed107+108：worksite completion 总量接近（CTM `4` vs dense64 `5`），但 CTM 在 deposits `65 vs 57`、craft `24 vs 17`、survival `273 vs 136` 上更强；dense64 的 mean last5 fitness 平均更高（dense `3686.0` vs CTM `2247.8`）。这进一步支持“fitness 奖励了非目标行为，建设/库存行为没有被正确计入”的判断。
 - 因此下一步不是继续加 proximity reward，而是在同 seed108 上做 reward ablation：降低 combat/hunt payoff，并给 throw attempt 小惩罚，验证抑制动作垃圾后 CTM 的库存/建设生态位是否会转化为 fitness 优势。
 
+## Reward ablation 与 assembly-phase shaping
+
+同 seed108 的 `builderreward` ablation（`combat_weight 1.0→0.2`、`hunt 10→2`、`throw_attempt=-0.1`）结果：
+
+- CTM mean last5 fitness 从 `2026.7` 升到 `2835.2`，dense64 为 `3402.2`；差距缩小但没有反转。
+- CTM：`31 deposits / 7 craft / 0 worksites / 102 survivors`；dense64：`24 / 1 / 1 / 44`。
+- throw attempts 仍很高（CTM `15411`、dense64 `19894`），说明 `-0.1` 太弱，或者 throw 仍被其它收益覆盖。
+- 关键混杂：`combat_weight` 同时缩放 attack/kill reward 和 death penalty。降低 combat weight 会意外降低死亡成本，因此它不是干净的“减少捕猎收益”旋钮。
+
+进一步检查 world mechanics 后发现一个更根本的 shaping 空缺：worksite 只有在材料齐了之后，附近的 empty-handed agents 才会推进 assembly；但旧 proximity shaping 只奖励 carrying agents。也就是说最后真正需要“人留在工地装配”的阶段反而没有 dense reward。已把 runtime 改为：只有 active site 材料齐了之后，empty-handed dwell 才奖励；材料未齐前仍要求 carrying，避免罚站 exploit。Devin Review 又发现完工那一 tick 会因 site 已 completed 而漏发最后一步 dwell reward，也已修复。
+
+`assemblydwell` seed108 首轮对照：
+
+| 配置 | mean last5 avg fitness | deposits | craft | worksites | survivors | hunt | throw attempts |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| CTM h256 | 2745.5 | 39 | 6 | 1 | 111 | 117 | 15146 |
+| dense64 | 3874.5 | 16 | 6 | 0 | 76 | 232 | 24583 |
+
+解释：修 assembly-phase shaping 后，CTM 在 deposits、worksites、survival 上领先，dense 仍在 fitness 和 hunt/throw 上领先。这说明行为/ fitness 错位非常清楚；但 worksite completion 仍太少，不能声称建设行为已经稳定。下一步 `survivalreward` 在同一 seed 上把 death penalty 提高到有效约 10（`combat_weight=0.2`、raw death penalty `50`），测试死亡成本是否能把 dense 的“高 fitness 低存活”路径压下去。
+
 ## 诚实结论
 
 本轮 CTM-lite 是成功的工程原型和失败的强性能声明：它证明了低成本 recurrent memory 可以接入 PE 并训练，但没有证明它在当前生态任务中比 dense 更能产生像样群体行为。当前最像瓶颈的不是脑容量，而是任务/奖励/世界执行层没有给记忆型行为足够的可学习回报。更强的建设 shaping 能让建设发生，但目前主要帮助 dense control；因此下一步应区分“奖励工程有效”和“记忆架构有优势”这两个问题。
