@@ -127,7 +127,16 @@ def main():
     micro_dts = [0.04, 0.08, 0.16]
     configs = []
     for hidden_dim in hidden_dims:
+        configs.append({
+            "hidden_dim": hidden_dim,
+            "internal_ticks": 0,
+            "trace_length": 2,
+            "recurrent_scale": 0.7,
+            "micro_dt": 0.08,
+        })
         for ticks in tick_choices:
+            if ticks == 0:
+                continue
             for trace in trace_choices:
                 for rec_scale in rec_scales:
                     for micro_dt in micro_dts:
@@ -150,6 +159,9 @@ def main():
             result = probe_config(config, seq, cue, weight_cache, delays)
             result["trial"] = index
             result["input_seed"] = args.seed
+            result["batch_size"] = args.batch
+            result["steps"] = args.steps
+            result["input_dim"] = args.input_dim
             result["wall_seconds"] = time.time() - started
             f.write(json.dumps(result) + "\n")
             f.flush()
