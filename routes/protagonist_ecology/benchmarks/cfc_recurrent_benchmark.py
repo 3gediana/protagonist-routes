@@ -543,6 +543,12 @@ def main() -> None:
             if impl == "triton" and MODEL_SPECS[variant].kind != "cfc":
                 continue
             for population in args.populations:
+                if impl == "triton" and (device.type != "cuda" or triton is None):
+                    message = "Triton CUDA implementation is unavailable"
+                    rows.append({"variant": variant, "impl": impl, "device": device.type, "mode": args.mode,
+                                 "population": population, "error": message})
+                    print(f"{variant}/{impl}/N={population}: {message}")
+                    continue
                 try:
                     row = benchmark_one(
                         variant=variant,
