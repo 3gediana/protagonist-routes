@@ -94,25 +94,28 @@ void WaterLayer::seedSources(Vec2 world_size) {
     // terrain, fall back to the legacy radial sample so spawn_radius_min/max
     // remain meaningful for controlled memory evaluations.
     const Vec2 anchor = base_ != nullptr ? base_->baseCenter() : Vec2{x_dist(rng_), y_dist(rng_)};
-    const float min_dist_sq = spawn_radius_min_ * spawn_radius_min_;
-    const float max_dist_sq = spawn_radius_max_ * spawn_radius_max_;
-    auto inSpawnBand = [&](Vec2 p) {
+    auto sampleSpawnBand = [&]() {
         if (base_ == nullptr) {
-            return true;
+            return Vec2{x_dist(rng_), y_dist(rng_)};
         }
-        const float dist_sq = Vec2::distanceSquared(p, anchor);
-        return dist_sq >= min_dist_sq && dist_sq <= max_dist_sq;
+        const float angle = angle_dist(rng_);
+        const float radius = radial_dist(rng_);
+        const Vec2 offset{std::cos(angle) * radius, std::sin(angle) * radius};
+        return anchor + offset;
+    };
+    auto insideWorld = [&](Vec2 p) {
+        return p.x >= 0.0f && p.y >= 0.0f && p.x <= world_size.x && p.y <= world_size.y;
     };
 
     if (terrain_ != nullptr && terrain_->biomeMap().valid()) {
         std::uniform_real_distribution<float> accept_dist(0.0f, 1.0f);
         for (std::size_t i = 0; i < source_count_; ++i) {
-            Vec2 candidate{x_dist(rng_), y_dist(rng_)};
+            Vec2 candidate = sampleSpawnBand();
             Vec2 best_candidate = candidate;
             float best_weight = -1.0f;
             for (std::size_t attempt = 0; attempt < 128; ++attempt) {
-                candidate = Vec2{x_dist(rng_), y_dist(rng_)};
-                if (!clearOfBase(candidate) || !inSpawnBand(candidate)) {
+                candidate = sampleSpawnBand();
+                if (!insideWorld(candidate) || !clearOfBase(candidate)) {
                     continue;
                 }
                 const float w = terrain_->biomeMap().waterSuitability(candidate.x, candidate.y);
@@ -129,10 +132,18 @@ void WaterLayer::seedSources(Vec2 world_size) {
             if (best_weight >= 0.0f) {
                 candidate = best_candidate;
             } else {
-                const float angle = angle_dist(rng_);
-                const float radius = radial_dist(rng_);
-                const Vec2 offset{std::cos(angle) * radius, std::sin(angle) * radius};
-                candidate = clampToWorld(anchor + offset, world_size);
+                bool found_fallback = false;
+                for (std::size_t attempt = 0; attempt < 64; ++attempt) {
+                    const Vec2 fallback = sampleSpawnBand();
+                    if (insideWorld(fallback) && clearOfBase(fallback)) {
+                        candidate = fallback;
+                        found_fallback = true;
+                        break;
+                    }
+                }
+                if (!found_fallback) {
+                    candidate = clampToWorld(candidate, world_size);
+                }
             }
             sources_.push_back(WaterSource{i + 1u, candidate, source_radius_});
         }
