@@ -362,6 +362,7 @@ struct BehaviorAccumulator {
     std::size_t signal_listener_count{0};
     std::size_t signal_responder_count{0};
     std::size_t worksite_completion_events{0};
+    double worksite_completion_time_sum{0.0};
     double shelter_occupancy_seconds{0.0};
     double shelter_threat_occupancy_seconds{0.0};
     double cooperative_co_presence_seconds{0.0};
@@ -1039,6 +1040,7 @@ void mergeBehaviorAccumulator(BehaviorAccumulator& dst, const BehaviorAccumulato
     dst.signal_listener_count += src.signal_listener_count;
     dst.signal_responder_count += src.signal_responder_count;
     dst.worksite_completion_events += src.worksite_completion_events;
+    dst.worksite_completion_time_sum += src.worksite_completion_time_sum;
     dst.shelter_occupancy_seconds += src.shelter_occupancy_seconds;
     dst.shelter_threat_occupancy_seconds += src.shelter_threat_occupancy_seconds;
     dst.cooperative_co_presence_seconds += src.cooperative_co_presence_seconds;
@@ -2072,6 +2074,7 @@ void evaluatePopulation(World2D& world,
                 completed_this_tick = current_completed - worksite_completion_running;
                 worksite_completion_running = current_completed;
                 behavior.worksite_completion_events += completed_this_tick;
+                behavior.worksite_completion_time_sum += elapsed_seconds * static_cast<double>(completed_this_tick);
                 // L2.7 v13 HRL sub-reward: BuildWorksite (GoalType=6).
                 // The completion is a team event (multiple protagonists
                 // contributed deposits), so reward all alive protagonists
@@ -4311,7 +4314,7 @@ int ProtagonistEcologyRuntime::runTraining() {
         return 1;
     }
     behavior_csv << "generation,episodes,total_protagonists,survived_protagonists,deposits_total,deposits_stick,deposits_stone,"
-                 << "completed_worksites,worksite_completion_events,shelter_occupancy_seconds,shelter_threat_occupancy_seconds,active_fires,chop_attempts,chop_successes,"
+                 << "completed_worksites,worksite_completion_events,worksite_completion_time_avg,shelter_occupancy_seconds,shelter_threat_occupancy_seconds,active_fires,chop_attempts,chop_successes,"
                  << "craft_attempts,craft_successes,throw_attempts,throw_hits,hunt_attempts,hunt_successes,"
                  << "drank_water_events,signal_emits,signal_response_events,signal_co_attendance,cooperative_co_presence_seconds,"
                  << "dnc_usage_mean_avg,dnc_write_peak_avg,dnc_read_peak_avg,dnc_precedence_peak_avg,dnc_samples\n";
@@ -4973,6 +4976,7 @@ int ProtagonistEcologyRuntime::runTraining() {
             behavior.deposits_stone += r.behavior.deposits_stone;
             behavior.completed_worksites += r.behavior.completed_worksites;
             behavior.worksite_completion_events += r.behavior.worksite_completion_events;
+            behavior.worksite_completion_time_sum += r.behavior.worksite_completion_time_sum;
             behavior.shelter_occupancy_seconds += r.behavior.shelter_occupancy_seconds;
             behavior.shelter_threat_occupancy_seconds += r.behavior.shelter_threat_occupancy_seconds;
             behavior.active_fires += r.behavior.active_fires;
@@ -5493,6 +5497,7 @@ int ProtagonistEcologyRuntime::runTraining() {
                      << behavior.deposits_stone << ','
                      << behavior.completed_worksites << ','
                      << behavior.worksite_completion_events << ','
+                     << (behavior.worksite_completion_events > 0 ? behavior.worksite_completion_time_sum / static_cast<double>(behavior.worksite_completion_events) : 0.0) << ','
                      << behavior.shelter_occupancy_seconds << ','
                      << behavior.shelter_threat_occupancy_seconds << ','
                      << behavior.active_fires << ','
