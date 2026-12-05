@@ -534,8 +534,12 @@ def main() -> None:
         print(json.dumps(verify_triton_parity(device, args.seed), indent=2))
         return
 
-    variants = CORE_VARIANTS if args.variants == ["core"] else args.variants
-    variants = CORE_VARIANTS if "core" in variants else variants
+    variants: list[str] = []
+    for item in args.variants:
+        expanded = CORE_VARIANTS if item == "core" else [item]
+        for variant in expanded:
+            if variant not in variants:
+                variants.append(variant)
     impls = ["eager", "triton"] if args.impl == "both" else [args.impl]
     rows: list[dict] = []
     for impl in impls:
