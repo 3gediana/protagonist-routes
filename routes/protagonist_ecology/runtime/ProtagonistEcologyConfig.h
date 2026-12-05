@@ -8,6 +8,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <array>
+#include <limits>
 #include <string>
 #include <vector>
 
@@ -651,6 +652,9 @@ struct ProtagonistEcologyConfig {
     // configs are unaffected.
     struct CurriculumConfig {
         bool archetype_progression_persistence_enabled{false};
+        // Optional curriculum fade-out: persistence is active only while
+        // generation < this cutoff. The default keeps existing behavior.
+        std::size_t archetype_progression_persistence_until_generation{std::numeric_limits<std::size_t>::max()};
     };
     CurriculumConfig curriculum{};
     MemoryTrialConfig memory_trial{};

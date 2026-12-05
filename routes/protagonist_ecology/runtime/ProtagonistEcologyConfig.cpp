@@ -408,6 +408,9 @@ ProtagonistEcologyConfig ProtagonistEcologyConfig::fromConfig(const config::Conf
     out.curriculum.archetype_progression_persistence_enabled = config.getOr<bool>(
         "runtime.curriculum.archetype_progression_persistence_enabled",
         out.curriculum.archetype_progression_persistence_enabled);
+    out.curriculum.archetype_progression_persistence_until_generation = config.getOr<std::size_t>(
+        "runtime.curriculum.archetype_progression_persistence_until_generation",
+        out.curriculum.archetype_progression_persistence_until_generation);
 
     out.memory_trial.enabled = config.getOr<bool>("world.memory_trial.enabled", out.memory_trial.enabled);
     out.memory_trial.cue_duration_seconds = config.getOr<double>("world.memory_trial.cue_duration_seconds", out.memory_trial.cue_duration_seconds);

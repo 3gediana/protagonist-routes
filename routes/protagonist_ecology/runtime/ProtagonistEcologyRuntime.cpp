@@ -4385,7 +4385,12 @@ int ProtagonistEcologyRuntime::runTraining() {
     std::array<ArchetypeProgressionState, 9> archetype_progression{};
     const bool curriculum_persist = route.curriculum.archetype_progression_persistence_enabled;
     if (curriculum_persist) {
-        spdlog::info("Curriculum: archetype_progression_persistence enabled (5 monotonic unlocks per archetype carried across episodes)");
+        if (route.curriculum.archetype_progression_persistence_until_generation == std::numeric_limits<std::size_t>::max()) {
+            spdlog::info("Curriculum: archetype_progression_persistence enabled (5 monotonic unlocks per archetype carried across episodes)");
+        } else {
+            spdlog::info("Curriculum: archetype_progression_persistence enabled until generation {} (5 monotonic unlocks per archetype carried across episodes)",
+                         route.curriculum.archetype_progression_persistence_until_generation);
+        }
     }
     if (tw_cfg.enabled) {
         spdlog::info("TripleWorldRuntime: enabled (top_k_protag/gen={}, top_k_bg/gen={}, "
@@ -4722,7 +4727,9 @@ int ProtagonistEcologyRuntime::runTraining() {
                 // archetype state so already-unlocked flags don't have
                 // to be re-earned. Only protagonist (slot 0) currently
                 // has a NurseryProgressionLayer attached.
-                if (curriculum_persist) {
+                const bool episode_curriculum_persist = curriculum_persist
+                    && generation < route.curriculum.archetype_progression_persistence_until_generation;
+                if (episode_curriculum_persist) {
                     if (auto* progression_layer = world->getLayer<NurseryProgressionLayer>()) {
                         progression_layer->seedFromProgressionState(archetype_progression[0]);
                     }
@@ -4796,7 +4803,7 @@ int ProtagonistEcologyRuntime::runTraining() {
                 // the runtime-level archetype_progression so the next
                 // episode starts with this episode's unlocks already
                 // baked in. monotonic: a flag never flips back to false.
-                if (curriculum_persist) {
+                if (episode_curriculum_persist) {
                     if (const auto* progression_layer = world->getLayer<NurseryProgressionLayer>()) {
                         const auto live = progression_layer->progressionState();
                         auto& slot = archetype_progression[0];
