@@ -114,9 +114,8 @@ void NurseryLogisticsLayer::refreshEligibility() {
             }
         }
 
-        if (!object.carried && !base_->inStockpile(object.pos)) {
-            deposit_eligible_[object.id] = true;
-        }
+        // Deposit credit is one-shot per object. Re-carrying the same item in
+        // and out of the stockpile must not mint additional progression credit.
     }
 }
 
