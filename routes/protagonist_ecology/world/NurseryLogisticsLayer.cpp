@@ -113,9 +113,6 @@ void NurseryLogisticsLayer::refreshEligibility() {
                 --stockpiled_by_type_[index];
             }
         }
-
-        // Deposit credit is one-shot per object. Re-carrying the same item in
-        // and out of the stockpile must not mint additional progression credit.
     }
 }
 
@@ -135,27 +132,29 @@ void NurseryLogisticsLayer::processCarriedDeposits() {
         }
 
         auto it = deposit_eligible_.find(object->id);
-        const bool award_credit = it == deposit_eligible_.end() || it->second;
-        depositObject(*agent, *object, award_credit);
-        if (it != deposit_eligible_.end()) {
-            it->second = false;
+        if (it != deposit_eligible_.end() && !it->second) {
+            // Already-credited objects may be carried out for worksites. If
+            // dropped back inside the stockpile, positional accounting above
+            // returns them to inventory without minting new progression credit.
+            continue;
         }
+
+        depositObject(*agent, *object);
+        deposit_eligible_[object->id] = false;
     }
 }
 
-void NurseryLogisticsLayer::depositObject(Agent& agent, MovableObject& object, bool award_credit) {
+void NurseryLogisticsLayer::depositObject(Agent& agent, MovableObject& object) {
     object.carried = false;
     object.velocity = kZeroVec2;
     object.pos = base_->stockpileCenter() + radialOffset(rng_, stockpile_snap_radius_);
     agent.setCarriedObject(0);
-    if (award_credit) {
-        agent.setEnergy(agent.energy() + deposit_energy_bonus_);
-        agent.addFitness(deposit_fitness_bonus_);
-        ++total_deposits_;
-        const auto index = typeIndex(object.type);
-        if (index < total_deposited_by_type_.size()) {
-            ++total_deposited_by_type_[index];
-        }
+    agent.setEnergy(agent.energy() + deposit_energy_bonus_);
+    agent.addFitness(deposit_fitness_bonus_);
+    ++total_deposits_;
+    const auto index = typeIndex(object.type);
+    if (index < total_deposited_by_type_.size()) {
+        ++total_deposited_by_type_[index];
     }
 
     refreshEligibility();
