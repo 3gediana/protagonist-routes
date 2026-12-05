@@ -50,6 +50,15 @@ public:
     std::vector<float>& hiddenInterfaceWeights() { return hidden_interface_weights_; }
     std::vector<float>& interfaceBias() { return interface_bias_; }
 
+    // P0 self-adaptive mutation: per-genome mutation step-size (sigma) that
+    // co-evolves with the weights (Schwefel/Beyer self-adaptive ES). When
+    // self-adaptation is enabled in ProtagonistEvolution this replaces the
+    // global weight_perturb_sigma / line_sigma / mutation_boost knobs.
+    // Ignored (left at its default) when self-adaptation is disabled, so the
+    // legacy fixed-sigma path is byte-for-byte unchanged.
+    float mutationSigma() const { return mutation_sigma_; }
+    void setMutationSigma(float sigma);
+
     // One-pot checkpoint surgery: grow the action output dimension to
     // new_action_dim, re-striding hidden_action_weights_ (hidden-major,
     // element [h * action_dim + a]) and zero-filling the new action columns
@@ -90,6 +99,7 @@ private:
     std::vector<float> action_bias_;
     std::vector<float> hidden_interface_weights_;
     std::vector<float> interface_bias_;
+    float mutation_sigma_ = 0.1f;
 };
 
 }  // namespace neuro::routes::protagonist

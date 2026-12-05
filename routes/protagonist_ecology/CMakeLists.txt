@@ -28,6 +28,7 @@ set(PROTAGONIST_ECOLOGY_ROUTE_SOURCES
     perception/AgentSocialPerception.cpp
     perception/BackgroundMemoryReadPerception.cpp
     perception/BasePerception.cpp
+    perception/BorderPerception.cpp
     perception/CarriedObjectPerception.cpp
     perception/CavePerception.cpp
     perception/DangerPerception.cpp

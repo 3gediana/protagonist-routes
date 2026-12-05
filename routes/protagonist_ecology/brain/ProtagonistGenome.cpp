@@ -11,7 +11,9 @@ namespace neuro::routes::protagonist {
 namespace {
 
 constexpr std::uint32_t kProtagonistGenomeMagic = 0x50474E4D;  // 'PGNM'
-constexpr std::uint32_t kProtagonistGenomeVersion = 2;
+// v3 appends the per-genome self-adaptive mutation sigma after the weight
+// buffers. v1/v2 files are still accepted (sigma defaults to 0.1f on load).
+constexpr std::uint32_t kProtagonistGenomeVersion = 3;
 
 void writeBuffer(std::ofstream& stream, const std::vector<float>& buffer) {
     const std::uint64_t count = buffer.size();
@@ -84,6 +86,16 @@ std::size_t ProtagonistGenome::complexity() const {
 
 void ProtagonistGenome::setId(GenomeId id) {
     id_ = id;
+}
+
+void ProtagonistGenome::setMutationSigma(float sigma) {
+    // Guard against NaN/inf and non-positive sigma; the evolution layer clamps
+    // to the configured [sigma_min, sigma_max] band, this is just a floor so a
+    // corrupt/zero value can never freeze mutation entirely.
+    if (!(sigma > 0.0f)) {
+        sigma = 1.0e-4f;
+    }
+    mutation_sigma_ = sigma;
 }
 
 std::size_t ProtagonistGenome::parameterCount() const {
@@ -181,6 +193,8 @@ bool ProtagonistGenome::saveToFile(const std::filesystem::path& path) const {
     writeBuffer(stream, hidden_interface_weights_);
     writeBuffer(stream, interface_bias_);
 
+    stream.write(reinterpret_cast<const char*>(&mutation_sigma_), sizeof(mutation_sigma_));
+
     return static_cast<bool>(stream);
 }
 
@@ -194,7 +208,7 @@ std::unique_ptr<ProtagonistGenome> ProtagonistGenome::loadFromFile(const std::fi
     std::uint32_t version = 0;
     stream.read(reinterpret_cast<char*>(&magic), sizeof(magic));
     stream.read(reinterpret_cast<char*>(&version), sizeof(version));
-    if (!stream || magic != kProtagonistGenomeMagic || (version != 1 && version != kProtagonistGenomeVersion)) {
+    if (!stream || magic != kProtagonistGenomeMagic || version < 1 || version > kProtagonistGenomeVersion) {
         return nullptr;
     }
 
@@ -238,6 +252,15 @@ std::unique_ptr<ProtagonistGenome> ProtagonistGenome::loadFromFile(const std::fi
     if (!readBuffer(stream, genome->action_bias_)) return nullptr;
     if (!readBuffer(stream, genome->hidden_interface_weights_)) return nullptr;
     if (!readBuffer(stream, genome->interface_bias_)) return nullptr;
+
+    if (version >= 3) {
+        float sigma = 0.1f;
+        stream.read(reinterpret_cast<char*>(&sigma), sizeof(sigma));
+        if (!stream) {
+            return nullptr;
+        }
+        genome->setMutationSigma(sigma);
+    }
 
     return genome;
 }

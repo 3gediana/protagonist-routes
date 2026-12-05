@@ -4,6 +4,8 @@
 #include "core/evolution/selection/EliteSelection.h"
 #include "core/evolution/selection/TournamentSelection.h"
 
+#include <algorithm>
+#include <cmath>
 #include <sstream>
 #include <stdexcept>
 
@@ -14,13 +16,23 @@ ProtagonistEvolution::ProtagonistEvolution(double elite_ratio,
                                            double weight_perturb_rate,
                                            double weight_reset_rate,
                                            double weight_perturb_sigma,
-                                           std::uint32_t seed)
+                                           std::uint32_t seed,
+                                           SelfAdaptiveSigma self_adaptive)
     : elite_ratio_(elite_ratio),
       tournament_size_(tournament_size),
       weight_perturb_rate_(weight_perturb_rate),
       weight_reset_rate_(weight_reset_rate),
       weight_perturb_sigma_(weight_perturb_sigma),
+      self_adaptive_(self_adaptive),
       rng_(seed == 0 ? std::random_device{}() : seed) {}
+
+float ProtagonistEvolution::adaptSigma(float sigma) {
+    std::normal_distribution<float> standard_normal(0.0f, 1.0f);
+    const float mutated = sigma * std::exp(static_cast<float>(self_adaptive_.learning_rate) * standard_normal(rng_));
+    return std::clamp(mutated,
+                      static_cast<float>(self_adaptive_.sigma_min),
+                      static_cast<float>(self_adaptive_.sigma_max));
+}
 
 std::vector<std::unique_ptr<IGenome>> ProtagonistEvolution::reproduce(
     const std::vector<EvaluatedIndividual>& evaluated,
@@ -121,6 +133,9 @@ ProtagonistGenome ProtagonistEvolution::crossover(const ProtagonistGenome& a,
     blend(a.actionBias(), b.actionBias(), child.actionBias());
     blend(a.hiddenInterfaceWeights(), b.hiddenInterfaceWeights(), child.hiddenInterfaceWeights());
     blend(a.interfaceBias(), b.interfaceBias(), child.interfaceBias());
+    // Offspring inherit the averaged self-adaptive sigma of their parents
+    // (no-op for the legacy path, where sigma is never read).
+    child.setMutationSigma(0.5f * (a.mutationSigma() + b.mutationSigma()));
     return child;
 }
 
@@ -132,6 +147,30 @@ void ProtagonistEvolution::mutate(ProtagonistGenome& genome) {
 // sigma_multiplier. Used on the archive-breeding path so v15 can apply
 // extra exploration noise without affecting v8-v13 reproduce path.
 void ProtagonistEvolution::mutateBoosted(ProtagonistGenome& genome, double sigma_multiplier) {
+    if (self_adaptive_.enabled) {
+        // P0 self-adaptive ES: evolve this genome's own step-size, then perturb
+        // every weight with N(0, sigma). The fixed weight_perturb_rate /
+        // weight_reset_rate and the mutation_boost multiplier are deliberately
+        // bypassed -- step-size control is now fully endogenous, so those knobs
+        // no longer exist for the agent to tune.
+        (void)sigma_multiplier;
+        const float sigma = adaptSigma(genome.mutationSigma());
+        genome.setMutationSigma(sigma);
+        std::normal_distribution<float> perturb_dist(0.0f, sigma);
+        auto adapt_weights = [&](std::vector<float>& values) {
+            for (float& value : values) {
+                value += perturb_dist(rng_);
+            }
+        };
+        adapt_weights(genome.inputHiddenWeights());
+        adapt_weights(genome.hiddenBias());
+        adapt_weights(genome.hiddenActionWeights());
+        adapt_weights(genome.actionBias());
+        adapt_weights(genome.hiddenInterfaceWeights());
+        adapt_weights(genome.interfaceBias());
+        return;
+    }
+
     std::bernoulli_distribution perturb(weight_perturb_rate_);
     std::bernoulli_distribution reset(weight_reset_rate_);
     const float boosted_sigma = static_cast<float>(weight_perturb_sigma_ * sigma_multiplier);
@@ -175,7 +214,12 @@ ProtagonistGenome ProtagonistEvolution::crossoverLine(const ProtagonistGenome& a
     }
 
     ProtagonistGenome child(child_id, a.inputDim(), a.hiddenDim(), a.memoryCells(), a.memorySlots(), a.readHeads(), a.actionDim());
-    std::normal_distribution<float> alpha_dist(0.0f, static_cast<float>(line_sigma));
+    // In self-adaptive mode the line-crossover spread is driven by the parents'
+    // own evolved sigma rather than the external line_sigma knob.
+    const double effective_line_sigma = self_adaptive_.enabled
+        ? 0.5 * (static_cast<double>(a.mutationSigma()) + static_cast<double>(b.mutationSigma()))
+        : line_sigma;
+    std::normal_distribution<float> alpha_dist(0.0f, static_cast<float>(effective_line_sigma));
     const float alpha = alpha_dist(rng_);
 
     auto blend = [&](const std::vector<float>& lhs, const std::vector<float>& rhs, std::vector<float>& out) {
@@ -190,6 +234,7 @@ ProtagonistGenome ProtagonistEvolution::crossoverLine(const ProtagonistGenome& a
     blend(a.actionBias(), b.actionBias(), child.actionBias());
     blend(a.hiddenInterfaceWeights(), b.hiddenInterfaceWeights(), child.hiddenInterfaceWeights());
     blend(a.interfaceBias(), b.interfaceBias(), child.interfaceBias());
+    child.setMutationSigma(0.5f * (a.mutationSigma() + b.mutationSigma()));
     return child;
 }
 
@@ -259,7 +304,10 @@ std::vector<std::unique_ptr<IGenome>> ProtagonistEvolution::reproduceFromArchive
             // population is short, which will be regrown next gen.
             break;
         }
-        ProtagonistGenome child = (line_sigma > 0.0)
+        // In self-adaptive mode always use line crossover -- its spread comes
+        // from the parents' evolved sigma (see crossoverLine), so it no longer
+        // depends on the external line_sigma knob being > 0.
+        ProtagonistGenome child = (self_adaptive_.enabled || line_sigma > 0.0)
             ? crossoverLine(*parent_a, *parent_b, GenomeId{++max_id.value}, line_sigma)
             : crossover(*parent_a, *parent_b, GenomeId{++max_id.value});
         mutateBoosted(child, mutation_boost);
@@ -330,7 +378,7 @@ std::vector<std::unique_ptr<IGenome>> ProtagonistEvolution::reproduceFromArchive
         if (parent_a == nullptr || parent_b == nullptr) {
             break;
         }
-        ProtagonistGenome child = (line_sigma > 0.0)
+        ProtagonistGenome child = (self_adaptive_.enabled || line_sigma > 0.0)
             ? crossoverLine(*parent_a, *parent_b, GenomeId{++max_id.value}, line_sigma)
             : crossover(*parent_a, *parent_b, GenomeId{++max_id.value});
         mutateBoosted(child, mutation_boost);

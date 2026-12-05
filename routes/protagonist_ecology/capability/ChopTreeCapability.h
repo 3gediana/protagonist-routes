@@ -20,7 +20,11 @@ namespace neuro::routes::protagonist {
 // how long.
 class ChopTreeCapability final : public IAgentCapability {
 public:
-    ChopTreeCapability(float chop_radius, float damage, float energy_cost, float activation_threshold = 0.5f);
+    // progress_reward: D-136 audit dense chop shaping. Fitness paid per
+    // point of tree integrity actually removed this tick (see
+    // ProtagonistEcologyConfig::protagonist.chop_progress_reward). 0 = off.
+    ChopTreeCapability(float chop_radius, float damage, float energy_cost, float activation_threshold = 0.5f,
+                       float progress_reward = 0.0f);
 
     std::size_t consumedOutputs() const override { return 1; }
     void apply(IAgent& agent, IWorld& world, std::span<const float> outputs, float dt) override;
@@ -45,6 +49,7 @@ private:
     float damage_;
     float energy_cost_;
     float activation_threshold_;
+    float progress_reward_;
 
     // Per-agent session state.
     std::size_t session_tree_id_ = 0;            // 0 means: no active session

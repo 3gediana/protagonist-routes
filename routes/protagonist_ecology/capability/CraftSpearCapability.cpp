@@ -11,8 +11,12 @@
 
 namespace neuro::routes::protagonist {
 
-CraftSpearCapability::CraftSpearCapability(float energy_cost, float activation_threshold)
-    : energy_cost_(energy_cost), activation_threshold_(activation_threshold) {}
+CraftSpearCapability::CraftSpearCapability(float energy_cost, float activation_threshold,
+                                           bool require_in_base, bool require_stone,
+                                           bool respect_worksite_reservation)
+    : energy_cost_(energy_cost), activation_threshold_(activation_threshold),
+      require_in_base_(require_in_base), require_stone_(require_stone),
+      respect_worksite_reservation_(respect_worksite_reservation) {}
 
 void CraftSpearCapability::apply(IAgent& agent, IWorld& world, std::span<const float> outputs, float dt) {
     if (outputs.empty() || outputs[0] < activation_threshold_) {
@@ -28,7 +32,7 @@ void CraftSpearCapability::apply(IAgent& agent, IWorld& world, std::span<const f
     if (concrete == nullptr || base == nullptr || objects == nullptr || logistics == nullptr) {
         return;
     }
-    if (!base->inBase(concrete->position())) {
+    if (require_in_base_ && !base->inBase(concrete->position())) {
         return;
     }
 
@@ -37,7 +41,10 @@ void CraftSpearCapability::apply(IAgent& agent, IWorld& world, std::span<const f
             if (object.carried || object.type != type) {
                 continue;
             }
-            if (!base->inBase(object.pos) || Vec2::distanceSquared(object.pos, concrete->position()) > 8.0f * 8.0f) {
+            if (require_in_base_ && !base->inBase(object.pos)) {
+                continue;
+            }
+            if (Vec2::distanceSquared(object.pos, concrete->position()) > 8.0f * 8.0f) {
                 continue;
             }
             return &object;
@@ -50,46 +57,51 @@ void CraftSpearCapability::apply(IAgent& agent, IWorld& world, std::span<const f
         return;
     }
 
-    std::size_t loose_stone_count = 0;
-    for (const auto& object : objects->objects()) {
-        if (!object.carried && object.type == ObjectType::Stone) {
-            ++loose_stone_count;
-        }
-    }
-    std::size_t reserved_worksite_stones = 0;
-    if (worksites != nullptr) {
-        for (const auto& site : worksites->sites()) {
-            if (!site.active || site.completed || site.stored_stones >= site.required_stones) {
-                continue;
+    if (require_stone_) {
+        std::size_t loose_stone_count = 0;
+        for (const auto& object : objects->objects()) {
+            if (!object.carried && object.type == ObjectType::Stone) {
+                ++loose_stone_count;
             }
-            reserved_worksite_stones += site.required_stones - site.stored_stones;
         }
-    }
-    const std::size_t total_available_stones = logistics->stockpiledCount(ObjectType::Stone) + loose_stone_count;
-    if (reserved_worksite_stones > 0 && total_available_stones <= reserved_worksite_stones) {
-        return;
+        std::size_t reserved_worksite_stones = 0;
+        if (respect_worksite_reservation_ && worksites != nullptr) {
+            for (const auto& site : worksites->sites()) {
+                if (!site.active || site.completed || site.stored_stones >= site.required_stones) {
+                    continue;
+                }
+                reserved_worksite_stones += site.required_stones - site.stored_stones;
+            }
+        }
+        const std::size_t total_available_stones = logistics->stockpiledCount(ObjectType::Stone) + loose_stone_count;
+        if (reserved_worksite_stones > 0 && total_available_stones <= reserved_worksite_stones) {
+            return;
+        }
     }
 
     const bool have_stick_source = (carried != nullptr && carried->type == ObjectType::Stick)
                                 || (find_loose_base_material(ObjectType::Stick) != nullptr)
                                 || (logistics->stockpiledCount(ObjectType::Stick) > 0);
-    const bool have_stone_source = (find_loose_base_material(ObjectType::Stone) != nullptr)
+    const bool have_stone_source = !require_stone_
+                                || (find_loose_base_material(ObjectType::Stone) != nullptr)
                                 || (logistics->stockpiledCount(ObjectType::Stone) > 0);
     if (!have_stick_source || !have_stone_source) {
         return;
     }
 
-    bool consumed_stone = logistics->consumeStockpiledObject(ObjectType::Stone);
-    if (!consumed_stone) {
-        if (auto* object = find_loose_base_material(ObjectType::Stone); object != nullptr) {
-            object->carried = true;
-            object->velocity = kZeroVec2;
-            object->pos = Vec2{-1024.0f, -1024.0f};
-            consumed_stone = true;
+    if (require_stone_) {
+        bool consumed_stone = logistics->consumeStockpiledObject(ObjectType::Stone);
+        if (!consumed_stone) {
+            if (auto* object = find_loose_base_material(ObjectType::Stone); object != nullptr) {
+                object->carried = true;
+                object->velocity = kZeroVec2;
+                object->pos = Vec2{-1024.0f, -1024.0f};
+                consumed_stone = true;
+            }
         }
-    }
-    if (!consumed_stone) {
-        return;
+        if (!consumed_stone) {
+            return;
+        }
     }
 
     if (carried != nullptr && carried->type == ObjectType::Stick) {

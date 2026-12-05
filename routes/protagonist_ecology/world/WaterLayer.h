@@ -11,6 +11,7 @@
 
 namespace neuro {
 class IWorld;
+class TerrainLayer;
 }
 
 namespace neuro::routes::protagonist {
@@ -50,6 +51,7 @@ private:
     void seedSources(Vec2 world_size);
 
     BaseLayer* base_ = nullptr;
+    const TerrainLayer* terrain_ = nullptr;
     std::size_t source_count_;
     float spawn_radius_min_;
     float spawn_radius_max_;

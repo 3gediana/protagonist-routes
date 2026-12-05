@@ -1,6 +1,7 @@
 #include "world/WaterLayer.h"
 
 #include "core/interfaces/IWorld.h"
+#include "core/world/layers/terrain/TerrainLayer.h"
 #include "world/BaseLayer.h"
 
 #include <algorithm>
@@ -35,6 +36,7 @@ WaterLayer::WaterLayer(std::size_t source_count,
 
 void WaterLayer::onAttach(IWorld& world) {
     base_ = world.getLayer<BaseLayer>();
+    terrain_ = world.getLayer<TerrainLayer>();
     seedSources(world.size());
 }
 
@@ -81,8 +83,33 @@ void WaterLayer::seedSources(Vec2 world_size) {
     std::uniform_real_distribution<float> x_dist(0.0f, world_size.x);
     std::uniform_real_distribution<float> y_dist(0.0f, world_size.y);
 
-    const Vec2 anchor = base_ != nullptr ? base_->baseCenter() : Vec2{x_dist(rng_), y_dist(rng_)};
+    auto clearOfBase = [&](Vec2 p) {
+        return base_ == nullptr || (!base_->inStockpile(p) && !base_->inNest(p));
+    };
+
     sources_.reserve(source_count_);
+
+    // Biome-driven placement: scatter water sources across the WHOLE map
+    // weighted toward river/swamp/low-basin ecology (rejection sampling), so
+    // water follows the terrain instead of ringing the base. Falls back to the
+    // legacy radial band when there is no terrain (smoke / unit worlds).
+    if (terrain_ != nullptr && terrain_->biomeMap().valid()) {
+        std::uniform_real_distribution<float> accept_dist(0.0f, 1.0f);
+        for (std::size_t i = 0; i < source_count_; ++i) {
+            Vec2 candidate{x_dist(rng_), y_dist(rng_)};
+            for (std::size_t attempt = 0; attempt < 64; ++attempt) {
+                candidate = Vec2{x_dist(rng_), y_dist(rng_)};
+                const float w = terrain_->biomeMap().waterSuitability(candidate.x, candidate.y);
+                if (accept_dist(rng_) <= w && clearOfBase(candidate)) {
+                    break;
+                }
+            }
+            sources_.push_back(WaterSource{i + 1u, candidate, source_radius_});
+        }
+        return;
+    }
+
+    const Vec2 anchor = base_ != nullptr ? base_->baseCenter() : Vec2{x_dist(rng_), y_dist(rng_)};
     for (std::size_t i = 0; i < source_count_; ++i) {
         const float angle = angle_dist(rng_);
         const float radius = radial_dist(rng_);

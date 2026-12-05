@@ -13,6 +13,7 @@
 namespace neuro {
 class IWorld;
 class ObjectLayer;
+class TerrainLayer;
 }
 
 namespace neuro::routes::protagonist {
@@ -73,6 +74,7 @@ private:
 
     BaseLayer* base_ = nullptr;
     ObjectLayer* objects_ = nullptr;
+    const TerrainLayer* terrain_ = nullptr;
     std::size_t tree_count_;
     float spawn_radius_min_;
     float spawn_radius_max_;
