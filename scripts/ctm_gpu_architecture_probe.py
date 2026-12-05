@@ -149,6 +149,7 @@ def main():
             started = time.time()
             result = probe_config(config, seq, cue, weight_cache, delays)
             result["trial"] = index
+            result["input_seed"] = args.seed
             result["wall_seconds"] = time.time() - started
             f.write(json.dumps(result) + "\n")
             f.flush()
