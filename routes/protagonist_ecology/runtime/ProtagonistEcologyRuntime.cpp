@@ -1871,7 +1871,7 @@ void evaluatePopulation(World2D& world,
     // Anti-camping dwell accounting (seconds of *paid* proximity dwell per
     // agent this episode). Once an agent hits the cap, further dwell pays 0.
     std::unordered_map<AgentId, float> worksite_dwell_paid_seconds;
-    std::unordered_map<AgentId, float> shelter_approach_baseline;
+    std::unordered_map<AgentId, std::pair<std::size_t, float>> shelter_approach_baseline;
     std::unordered_map<AgentId, float> social_dwell_paid_seconds;
     // D-136 audit (approach-tree PBRS): last tick's distance to the nearest
     // available tree per protagonist. Used to pay a dense "got closer"
@@ -2938,13 +2938,18 @@ void evaluatePopulation(World2D& world,
                     bool any_completed_shelter = false;
                     bool inside_completed_shelter = false;
                     float nearest_completed_shelter_dist = std::numeric_limits<float>::infinity();
+                    std::size_t nearest_completed_shelter_id = 0;
                     for (const auto& site : worksite_layer->sites()) {
                         if (!site.completed) {
                             continue;
                         }
                         any_completed_shelter = true;
                         const float site_dist_sq = Vec2::distanceSquared(concrete->position(), site.position);
-                        nearest_completed_shelter_dist = std::min(nearest_completed_shelter_dist, std::sqrt(site_dist_sq));
+                        const float site_dist = std::sqrt(site_dist_sq);
+                        if (site_dist < nearest_completed_shelter_dist) {
+                            nearest_completed_shelter_dist = site_dist;
+                            nearest_completed_shelter_id = site.id;
+                        }
                         if (site_dist_sq <= site.radius * site.radius) {
                             inside_completed_shelter = true;
                         }
@@ -2953,14 +2958,16 @@ void evaluatePopulation(World2D& world,
                         behavior.threat_shelter_available_seconds += dt_seconds;
                         if (params.shelter_approach_reward > 0.0f) {
                             const auto baseline_it = shelter_approach_baseline.find(agent->id());
-                            if (baseline_it != shelter_approach_baseline.end()) {
-                                const float approach_delta = baseline_it->second - nearest_completed_shelter_dist;
-                                if (approach_delta > 0.0f) {
-                                    reward += static_cast<double>(params.shelter_approach_reward)
-                                            * static_cast<double>(approach_delta);
-                                }
+                            if (baseline_it != shelter_approach_baseline.end()
+                                && baseline_it->second.first == nearest_completed_shelter_id) {
+                                const float approach_delta = baseline_it->second.second - nearest_completed_shelter_dist;
+                                reward += static_cast<double>(params.shelter_approach_reward)
+                                        * static_cast<double>(approach_delta);
                             }
-                            shelter_approach_baseline[agent->id()] = nearest_completed_shelter_dist;
+                            shelter_approach_baseline[agent->id()] = {
+                                nearest_completed_shelter_id,
+                                nearest_completed_shelter_dist
+                            };
                         }
                     } else {
                         shelter_approach_baseline.erase(agent->id());
