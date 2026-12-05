@@ -70,6 +70,7 @@ def summarize(run_dir, run_name, logs_dir):
         "run": run_name,
         "run_dir": run_dir,
         "generations": len(fit),
+        "highest_generation": int(fit[-1]["generation"]),
         "best_max": max(f(r, "best_fitness") for r in fit),
         "best_final": f(fit[-1], "best_fitness"),
         "avg_final": f(fit[-1], "avg_fitness"),
@@ -126,7 +127,7 @@ def main():
         dense = by_seed_arch.get((seed, "dense", phase))
         gru = by_seed_arch.get((seed, "gru", phase))
         expected_generations = 60 if phase == "long" else 20
-        if dense and gru and dense["generations"] >= expected_generations and gru["generations"] >= expected_generations:
+        if dense and gru and dense["highest_generation"] + 1 >= expected_generations and gru["highest_generation"] + 1 >= expected_generations:
             pairs.append({
                 "seed": seed,
                 "phase": phase,
