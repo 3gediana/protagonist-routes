@@ -89,8 +89,9 @@ __global__ void cfcHiddenKernel(const float* __restrict__ backbone,
         tb += backbone_value * gate_weights[row + 3 * hidden_dim + h];
     }
     const float interpolation = sigmoidValue(ta * dt + tb);
-    hidden_io[a * hidden_dim + h] = (1.0f - interpolation) * tanhf(ff1)
-                                  + interpolation * tanhf(ff2);
+    const float candidate = (1.0f - interpolation) * tanhf(ff1)
+                          + interpolation * tanhf(ff2);
+    hidden_io[a * hidden_dim + h] += interpolation * (candidate - hidden_io[a * hidden_dim + h]);
 }
 
 __global__ void cfcActionKernel(const float* __restrict__ hidden,

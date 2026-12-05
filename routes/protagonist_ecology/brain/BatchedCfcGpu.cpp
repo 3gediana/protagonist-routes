@@ -237,8 +237,9 @@ void BatchedCfcGpu::forwardCpu(std::size_t batch_size,
                 tb += backbone * wg[row + 3 * hidden_dim + h];
             }
             const float interpolation = sigmoidStable(ta * dt + tb);
-            hidden[h] = (1.0f - interpolation) * activate(ff1)
-                      + interpolation * activate(ff2);
+            const float candidate = (1.0f - interpolation) * activate(ff1)
+                                  + interpolation * activate(ff2);
+            hidden[h] += interpolation * (candidate - hidden[h]);
         }
 
         for (std::size_t o = 0; o < action_dim; ++o) {

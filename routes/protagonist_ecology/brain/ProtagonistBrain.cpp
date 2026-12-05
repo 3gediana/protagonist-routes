@@ -422,8 +422,9 @@ std::span<const float> ProtagonistBrain::forward(std::span<const float> inputs, 
             const float ta = cfc_gate_state_[2 * hidden_dim_ + h];
             const float tb = cfc_gate_state_[3 * hidden_dim_ + h];
             const float interpolation = sigmoid(ta * dt + tb);
-            cfc_hidden_state_[h] = (1.0f - interpolation) * std::tanh(ff1)
-                                 + interpolation * std::tanh(ff2);
+            const float candidate = (1.0f - interpolation) * std::tanh(ff1)
+                                  + interpolation * std::tanh(ff2);
+            cfc_hidden_state_[h] += interpolation * (candidate - cfc_hidden_state_[h]);
         }
 
         return action_heads_.forward(cfc_hidden_state_, cfc_action_weights_, cfc_action_bias_, dt);
