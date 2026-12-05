@@ -1028,7 +1028,7 @@ function updateFrame(fi, alpha) {
   for (let i = 0; i < f.F.length; i++) {
     const fr = f.F[i], cf = fireSprites[i], lt = fireLights[i];
     if (!cf || !lt) continue;
-    const inten = fr[2];
+    const inten = fr[3] === 1 ? fr[2] : 0;
     if (inten > 0.08) {
       const v = place(fr[0], fr[1], 0);
       cf.position.copy(v); cf.visible = true;
@@ -1054,7 +1054,7 @@ function updateFrame(fi, alpha) {
   setText('popV', alive);
   let nBld = 0; for (let i = 0; i < f.W.length; i++) if (f.W[i][6] === 1) nBld++;
   setText('bldV', nBld);
-  let nFire = 0; for (let i = 0; i < f.F.length; i++) if (f.F[i][2] > 0.08) nFire++;
+  let nFire = 0; for (let i = 0; i < f.F.length; i++) if (f.F[i][3] === 1 && f.F[i][2] > 0.08) nFire++;
   setText('fireV', nFire);
   setText('tickV', f.tick ?? '—');
   pushEvents(f);
