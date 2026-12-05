@@ -3668,7 +3668,7 @@ void evaluatePopulation(World2D& world,
         std::size_t penalised = 0;
         for (auto* agent : agent_layer->agents()) {
             if (agent == nullptr) continue;
-            if (!protagonist_ids.contains(agent->genomeId())) continue;
+            if (!is_protagonist_agent(agent)) continue;
             auto* concrete = dynamic_cast<Agent*>(agent);
             if (concrete == nullptr) continue;
             if (concrete->goalCompletionTotal(build_goal) > 0) continue;
@@ -5127,6 +5127,15 @@ int ProtagonistEcologyRuntime::runTraining() {
                     used_genome_ids.insert(genome->id());
                 }
             }
+            for (const auto archive_id : me_archive.eliteIdSet()) {
+                used_genome_ids.insert(archive_id);
+            }
+            for (const auto& [cell_key, genome] : me_archive_genomes) {
+                (void)cell_key;
+                if (genome != nullptr) {
+                    used_genome_ids.insert(genome->id());
+                }
+            }
             for (auto& r : episode_results) {
                 for (auto& eb : r.protagonist_born) {
                     if (eb.genome == nullptr) continue;
@@ -5147,8 +5156,9 @@ int ProtagonistEcologyRuntime::runTraining() {
                     used_genome_ids.insert(gid);
                     fitness_sum[gid] += eb.fitness * static_cast<double>(episodes_per_generation);
                     if (auto bd_it = r.behavior_per_genome.find(old_gid); bd_it != r.behavior_per_genome.end()) {
-                        r.behavior_per_genome[gid] = bd_it->second;
+                        auto bd = std::move(bd_it->second);
                         r.behavior_per_genome.erase(bd_it);
+                        r.behavior_per_genome[gid] = std::move(bd);
                     }
                     population.push_back(std::move(eb.genome));
                     ++injected_protagonist_offspring;
