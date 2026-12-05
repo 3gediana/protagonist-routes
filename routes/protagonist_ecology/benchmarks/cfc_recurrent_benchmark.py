@@ -578,7 +578,8 @@ def main() -> None:
                     if device.type == "cuda":
                         torch.cuda.empty_cache()
 
-    print_table([r for r in rows if "error" not in r])
+    successful_rows = [r for r in rows if "error" not in r]
+    print_table(successful_rows)
     if args.json_out:
         args.json_out.parent.mkdir(parents=True, exist_ok=True)
         args.json_out.write_text(json.dumps(rows, indent=2), encoding="utf-8")
@@ -589,6 +590,8 @@ def main() -> None:
             writer = csv.DictWriter(stream, fieldnames=fieldnames, lineterminator="\n")
             writer.writeheader()
             writer.writerows(rows)
+    if not successful_rows:
+        raise SystemExit(1)
 
 
 if __name__ == "__main__":
