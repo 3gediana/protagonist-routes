@@ -546,8 +546,8 @@ struct ScriptedSettler {
     static constexpr int OBS_ANIM_STRIDE  = 8;
     // decision_blueprint_nutrition §3a: dual nutrition bars appended at the
     // tail (normalised /100). OFF -> read 1.0 so nutrition branches stay dark.
-    static constexpr int OBS_PROTEIN      = 567;
-    static constexpr int OBS_VITAMIN      = 568;
+    static constexpr int OBS_PROTEIN      = 164;
+    static constexpr int OBS_VITAMIN      = 165;
     static constexpr float VISION_RANGE   = 60.0f;
 
     explicit ScriptedSettler(uint64_t seed) : rng(seed ? seed : 1) {}
@@ -914,8 +914,8 @@ struct ScriptedSettler {
         }
 
         // ---------- Layer 3N: NUTRITION MAINTENANCE ----------
-        // decision_blueprint_world_coherence §4/§5a: protein (obs 567) and
-        // vitamin (obs 568) decay independently of hunger/thirst. The caveman
+        // decision_blueprint_world_coherence §4/§5a: protein (obs 164) and
+        // vitamin (obs 165) decay independently of hunger/thirst. The caveman
         // must seek the RIGHT food for the RIGHT deficiency: forage ripe plants
         // -> vitamin, hunt prey (rabbit/deer/fish) -> protein. This is the demo
         // behaviour the new BC base learns; it also makes the §4 survivability
@@ -1556,9 +1556,6 @@ int main(int argc, char** argv) {
     // D7 forced deep-chain practice + random experience injection.
     int         teleport_force_steps = 0;   // K forced decisions after restore
     float       inject_disc_prob     = 0.0f; // p random discrete action swap
-    // D9 architecture screens (fresh-init experiments).
-    int         ctm_ticks            = 0;    // internal thinking ticks (0=off)
-    bool        use_cfc              = false; // CfC cell instead of GRU
     // decision_blueprint_nutrition (round_21): dual nutrition bars + hunting.
     bool        nutrition_enabled = false; // master switch (default off = old world)
     float       nutri_protein_decay = 20.0f;
@@ -1661,8 +1658,6 @@ int main(int argc, char** argv) {
         else if (a == "--teleport-selftest")      teleport_selftest_mode = true;
         else if (a == "--teleport-force")         teleport_force_steps   = std::stoi(next());
         else if (a == "--inject-disc-prob")       inject_disc_prob       = std::stof(next());
-        else if (a == "--ctm-ticks")              ctm_ticks              = std::stoi(next());
-        else if (a == "--cfc")                    use_cfc                = true;
         else if (a == "--nutrition")            nutrition_enabled  = true;
         else if (a == "--nutri-protein-decay") nutri_protein_decay = std::stof(next());
         else if (a == "--nutri-vitamin-decay") nutri_vitamin_decay = std::stof(next());
@@ -1778,7 +1773,7 @@ int main(int argc, char** argv) {
     if (ppo_allow_cook)
         spdlog::info("D-122 RUNG 1 cook+light ON: prey drop RawMeat, cook@fire "
                      "-> CookedMeat (burns fuel), eat cooked = +hunger/protein, "
-                     "lit fire = night foraging. obs 573..575 live.");
+                     "lit fire = night foraging. obs 170..172 live.");
     // D-122 RUNG 2: --allow-mine unlocks BOTH the mine categorical class in PPO
     // (pcfg.allow_mine below) AND the world-side ore/mining economy here.
     // Default off => world byte-identical to v7.
@@ -1786,7 +1781,7 @@ int main(int argc, char** argv) {
     if (ppo_allow_mine)
         spdlog::info("D-122 RUNG 2 cave mining ON: ore nodes scattered in caves, "
                      "mine action chips ore underground (costs stamina). "
-                     "obs 576..577 live.");
+                     "obs 173..174 live.");
     // D-122 RUNG 3: --allow-craft-axe/--allow-craft-pickaxe unlock BOTH their
     // PPO classes (pcfg.allow_* below) AND the world-side stone-tool economy
     // (1 Wood + 1 ore -> axe/pickaxe; axe speeds wood gather, pickaxe speeds
@@ -1794,7 +1789,7 @@ int main(int argc, char** argv) {
     ecfg.tools_enabled = ppo_allow_craft_axe || ppo_allow_craft_pick;
     if (ecfg.tools_enabled)
         spdlog::info("D-122 RUNG 3 stone tools ON: 1 Wood + 1 ore -> axe (bonus "
-                     "log/chop) / pickaxe (cheaper+richer mine). obs 578..579 live.");
+                     "log/chop) / pickaxe (cheaper+richer mine). obs 175..176 live.");
     // D-122 RUNG 4: --tier-gate makes advanced building tiers cost tools
     // (StoneHouse needs a pickaxe, BigHouse needs axe+pickaxe). Reuses the
     // existing building actions; basic Shed/WoodHouse stay free.
@@ -1805,12 +1800,12 @@ int main(int argc, char** argv) {
     // D-122 RUNG 5: --allow-monument unlocks the build_monument PPO class
     // (pcfg.allow_monument below) AND the world-side capstone: a great-furnace
     // site near spawn, ore-hauling to build it, its warmth aura, and the boss
-    // cold-snap ordeal it arms. obs 580..581 live.
+    // cold-snap ordeal it arms. obs 177..178 live.
     ecfg.monument_enabled = ppo_allow_monument;
     if (ppo_allow_monument)
         spdlog::info("D-122 RUNG 5 capstone ON: haul ore (needs tool) to build "
                      "the monument -> warmth aura + ARMS the boss cold-snap. "
-                     "Survive it = endgame milestone. obs 580..581 live.");
+                     "Survive it = endgame milestone. obs 177..178 live.");
     // Stage W1 world coherence: plumb weather CLI into env. Default off keeps
     // the sky permanently clear so old-world runs are byte-identical.
     ecfg.weather_enabled    = weather_enabled;
@@ -1961,8 +1956,6 @@ int main(int argc, char** argv) {
         pcfg.tech_adv_weight      = ppo_tech_adv_weight;
         pcfg.vf_tech_coef         = ppo_vf_tech_coef;
         pcfg.inject_disc_prob     = inject_disc_prob;
-        pcfg.ctm_ticks            = ctm_ticks;
-        pcfg.use_cfc              = use_cfc;
         pcfg.kl_ref_coef    = ppo_kl_coef;
         pcfg.target_kl      = ppo_target_kl;
         // D-122 one-pot tech-tree curriculum gates.
@@ -2160,6 +2153,7 @@ int main(int argc, char** argv) {
         std::vector<int>                         v_disc(n_envs);
         std::vector<float>                       v_lp(n_envs), v_val(n_envs);
         std::vector<std::vector<float>>          v_hin(n_envs);
+        std::vector<std::vector<float>>          v_ctm(n_envs);
         std::vector<dp::env::StepResult>         v_sr(n_envs);
         // D-136: per-env distinct-mechanism count snapshot taken BEFORE each
         // step, so Phi_rep(s) for the PBRS shaping below uses the pre-step state.
@@ -2168,8 +2162,10 @@ int main(int argc, char** argv) {
         long long                                forced_pending = 0;
 
         while (steps_done < max_steps) {
-            // Snapshot per-env GRU hiddens BEFORE the batched sample.
-            for (int i = 0; i < n_envs; ++i) v_hin[i] = ppo->current_hidden_at(i);
+            // Snapshot per-env representation caches and complete CTM states
+            // BEFORE the batched sample. Batch the copies to avoid per-env syncs.
+            v_hin = ppo->current_hiddens();
+            v_ctm = ppo->current_ctm_states();
 
             // Batched policy forward (single GPU call for N envs).
             ppo->sample_actions_batch(obs_batch, v_actions, v_conts,
@@ -2210,6 +2206,7 @@ int main(int argc, char** argv) {
                     tr.cont_act = std::move(v_conts[i]);
                     tr.disc_act = v_disc[i];
                     tr.h_in     = std::move(v_hin[i]);
+                    tr.ctm_state = std::move(v_ctm[i]);
                     // D7: random-injection flag -> update() excludes the step
                     // from the policy minibatches (rewards still flow).
                     tr.injected = ppo->last_inject_flags()[i] != 0;
@@ -2305,16 +2302,9 @@ int main(int argc, char** argv) {
             if (!no_update &&
                 static_cast<int>(rollouts[0].size()) >= pcfg.rollout_steps)
             {
-                // Compute bootstrap V(s_T+1) for each env via a fresh
-                // batched forward on the CURRENT obs_batch. This advances
-                // hidden_ by one step in all rows, which is fine because
-                // we are about to clear all rollouts.
-                std::vector<dp::agent::AgentAction>  bs_a(n_envs);
-                std::vector<std::vector<float>>      bs_c(n_envs);
-                std::vector<int>                     bs_d(n_envs);
-                std::vector<float>                   bs_lp(n_envs), bs_v(n_envs);
-                ppo->sample_actions_batch(obs_batch, bs_a, bs_c, bs_d,
-                                          bs_lp, bs_v);
+                // Compute bootstrap V(s_T+1) without advancing the CTM state:
+                // no action from this evaluation is ever applied to the envs.
+                std::vector<float> bs_v = ppo->bootstrap_values_batch(obs_batch);
 
                 for (int i = 0; i < n_envs; ++i) {
                     float last_v = rollouts[i].back().done ? 0.0f : bs_v[i];
@@ -2370,7 +2360,8 @@ int main(int argc, char** argv) {
     }
 
     // Main loop. Two policy paths share the same step/done plumbing.
-    std::vector<float> ppo_h_in_snapshot;   // h_in for current step
+    std::vector<float> ppo_h_in_snapshot;   // h_repr cache for current step
+    std::vector<float> ppo_ctm_snapshot;    // complete z/A/Z input state
     while (steps_done < max_steps) {
         dp::agent::AgentAction action;
         std::vector<float> cont_act;
@@ -2385,11 +2376,10 @@ int main(int argc, char** argv) {
         } else if (policy == "settler") {
             action = settler.sample(obs, ecfg.fixed_dt);
         } else if (policy == "ppo") {
-            // Snapshot the GRU hidden BEFORE sample_action mutates it.
-            // h_in is the value PPO::update replays during the recurrent
-            // forward pass, so it has to match the hidden the GRU saw
-            // on entry to this step.
+            // Snapshot the CTM state BEFORE sample_action advances it.
+            // update() replays from this exact z/A/Z input state.
             ppo_h_in_snapshot = ppo->current_hidden();
+            ppo_ctm_snapshot  = ppo->current_ctm_state();
             action = ppo->sample_action(obs, cont_act, disc_idx, lp, vv);
             // D7 forced deep-chain practice (single-env path): same contract
             // as the VecEnv path — re-price the stored log_prob at the forced
@@ -2444,6 +2434,7 @@ int main(int argc, char** argv) {
             tr.cont_act = std::move(cont_act);
             tr.disc_act = disc_idx;
             tr.h_in     = std::move(ppo_h_in_snapshot);
+            tr.ctm_state = std::move(ppo_ctm_snapshot);
             // D7: random-injection flag -> update() excludes the step from
             // the policy minibatches (rewards still flow).
             tr.injected = ppo->last_inject_flag();
@@ -2496,13 +2487,8 @@ int main(int argc, char** argv) {
             if (static_cast<int>(rollout.size()) >= pcfg.rollout_steps) {
                 // Bootstrap value for last state if it didn't end in done.
                 float last_v = 0.0f;
-                if (!rollout.back().done) {
-                    std::vector<float> dummy_c;
-                    int   dummy_idx = 0;
-                    float dummy_lp;
-                    ppo->sample_action(sr.obs, dummy_c, dummy_idx,
-                                       dummy_lp, last_v);
-                }
+                if (!rollout.back().done)
+                    last_v = ppo->bootstrap_value(sr.obs);
                 bool warming = total_updates < ppo_critic_warmup;
                 auto stats = ppo->update(rollout, last_v, warming);
                 ++total_updates;
@@ -2542,7 +2528,7 @@ int main(int argc, char** argv) {
             ++episodes_done;
             if (max_episodes > 0 && episodes_done >= max_episodes) break;
             env.reset(obs);
-            // New life -> reset GRU hidden so memory doesn't bleed across
+            // New life -> reset CTM state so memory doesn't bleed across
             // episodes (matches reset of SpatialMemory inside Environment).
             if (policy == "ppo") ppo->reset_hidden();
         }

@@ -8,6 +8,7 @@
 #include <filesystem>
 #include <numeric>
 #include <random>
+#include <stdexcept>
 
 #ifndef M_PI
 #define M_PI 3.14159265358979323846
@@ -16,92 +17,80 @@
 namespace dp::policy {
 
 namespace {
-// decision_blueprint_nutrition §3a — first-layer warm-start surgery.
-//
-// torch::load(module, path) ADOPTS the checkpoint's tensor shapes (set_data)
-// and so loads every bc_v9 weight correctly — including encoder.weight, which
-// comes back at the OLD input width [HIDDEN, 567]. Every other tensor (GRU,
-// heads, log_std) is dimension-unchanged and already correct. The only fix
-// needed is to widen that first layer to the new obs width: copy the old
-// columns into the leading slots and zero-init the trailing nutrition columns,
-// so the warm-started policy is mathematically identical to bc_v9 until PPO
-// learns to use the 2 new inputs. Returns true iff an expansion was applied.
-bool expand_encoder_if_needed(ActorCritic& module) {
-    torch::NoGradGuard ng;
-    auto enc_w = module->encoder->weight;          // [HIDDEN, in]
-    const int64_t cur_in = enc_w.size(1);
-    const int64_t want_in = ActorCriticImpl::OBS_DIM;
-    if (cur_in == want_in) return false;           // already correct width
-    auto padded = torch::zeros({enc_w.size(0), want_in}, enc_w.options());
-    const int64_t keep = std::min(cur_in, want_in);
-    padded.narrow(1, 0, keep).copy_(enc_w.narrow(1, 0, keep));
-    module->encoder->weight.set_data(padded);      // adopt widened [HIDDEN, 569]
-    spdlog::info("warmstart surgery: encoder.weight [{}x{}] -> [{}x{}], "
-                 "cols {}..{} zero-init (nutrition)",
-                 enc_w.size(0), cur_in, enc_w.size(0), want_in,
-                 keep, want_in - 1);
-    return true;
+
+// Append one activation frame to a [B,D,M] ring trace and drop the oldest
+// frame. narrow+cat keeps this as one functional GPU kernel path (no per-neuron
+// or per-memory-slot loops, and no CPU synchronisation).
+inline torch::Tensor ring_push_ctm(const torch::Tensor& trace,
+                                   const torch::Tensor& x) {
+    constexpr int D = ActorCriticImpl::CTM_D;
+    constexpr int M = ActorCriticImpl::CTM_M;
+    TORCH_CHECK(trace.dim() == 3 && trace.size(1) == D && trace.size(2) == M,
+                "CTM trace must be [B,D,M]");
+    TORCH_CHECK(x.dim() == 2 && x.size(0) == trace.size(0) && x.size(1) == D,
+                "CTM activation must be [B,D]");
+    return torch::cat({trace.narrow(2, 1, M - 1), x.unsqueeze(2)}, /*dim=*/2);
 }
 
-// D-122 one-pot tech-tree — discrete-head warm-start surgery.
-//
-// torch::load adopts the checkpoint's disc_logits at its OLD class count
-// (e.g. 18). We widen the categorical head to DISC_CATS (23): copy the old
-// rows (weight) / entries (bias) into the leading slots and ZERO-init the 5
-// new tech-tree rows (18..22). Zero rows => logit 0 for the new classes; they
-// are ALSO masked to -inf by apply_disc_mask until their stage unlocks, so the
-// warm-started champion is byte-identical to the pre-tech-tree policy on day 1
-// and PPO grows the new rows from zero only after the stage opens. Returns
-// true iff an expansion was applied.
-bool expand_disc_logits_if_needed(ActorCritic& module) {
-    torch::NoGradGuard ng;
-    auto w = module->disc_logits->weight;          // [cats, HIDDEN]
-    auto b = module->disc_logits->bias;            // [cats]
-    const int64_t cur  = w.size(0);
-    const int64_t want = ActorCriticImpl::DISC_CATS;
-    if (cur == want) return false;                 // already correct height
-    auto nw = torch::zeros({want, w.size(1)}, w.options());
-    auto nb = torch::zeros({want}, b.options());
-    const int64_t keep = std::min(cur, want);
-    nw.narrow(0, 0, keep).copy_(w.narrow(0, 0, keep));
-    nb.narrow(0, 0, keep).copy_(b.narrow(0, 0, keep));
-    module->disc_logits->weight.set_data(nw);
-    module->disc_logits->bias.set_data(nb);
-    spdlog::info("warmstart surgery: disc_logits.weight [{}x{}] -> [{}x{}] "
-                 "+ bias [{}]->[{}], rows {}..{} zero-init (tech-tree)",
-                 cur, w.size(1), want, w.size(1), cur, want,
-                 keep, want - 1);
-    return true;
+// Rebuild (z,A,Z) from the flattened transition state z|A|Z. `flat` is a batch
+// of stale rollout snapshots and therefore an input constant, exactly like the
+// old recurrent h_in snapshot: PPO does not backpropagate through time here.
+inline CTMStateTuple unflatten_ctm_state(const torch::Tensor& flat) {
+    constexpr int D = ActorCriticImpl::CTM_D;
+    constexpr int M = ActorCriticImpl::CTM_M;
+    constexpr int A0 = ActorCriticImpl::CTM_A_OFFSET;
+    constexpr int Z0 = ActorCriticImpl::CTM_ZTRACE_OFFSET;
+    const int64_t B = flat.size(0);
+    TORCH_CHECK(flat.dim() == 2 && flat.size(1) == ActorCriticImpl::CTM_STATE_DIM,
+                "flattened CTM state must be [B,CTM_STATE_DIM]");
+    auto z = flat.narrow(1, 0, D);
+    auto a = flat.narrow(1, A0, D * M).reshape({B, D, M});
+    auto zt = flat.narrow(1, Z0, D * M).reshape({B, D, M});
+    return std::make_tuple(z, a, zt);
 }
 
-// D-123 SF: tolerant module loader. A pre-SF checkpoint has no `successor.*`
-// parameters; plain torch::load reads every module param by name and THROWS on
-// the first missing key, which would abort warm-starting an old champion (and
-// the bc_v9 KL reference). Try the proven happy path first; on failure fall
-// back to a selective archive read that adopts every key PRESENT (same set_data
-// shape-adoption torch::load uses, so encoder/disc surgery still applies) and
-// leaves missing ones (the ψ head) at their fresh init -- ψ is then converged
-// by an sf_warmup phase (mirrors the D-101 critic-only warmup).
-void load_module_tolerant(ActorCritic& module, const std::string& path) {
-    try {
-        torch::load(module, path);
-        return;
-    } catch (const std::exception& e) {
-        spdlog::warn("torch::load('{}') failed ({}); selective load "
-                     "(missing keys kept at fresh init)", path, e.what());
-    }
-    torch::serialize::InputArchive ar;
-    ar.load_from(path);
-    torch::NoGradGuard ng;
-    for (auto& p : module->named_parameters()) {
-        torch::Tensor t;
-        if (ar.try_read(p.key(), t, /*is_buffer=*/false)) p.value().set_data(t);
-    }
-    for (auto& b : module->named_buffers()) {
-        torch::Tensor t;
-        if (ar.try_read(b.key(), t, /*is_buffer=*/true)) b.value().set_data(t);
+void expect_shape(const torch::Tensor& t,
+                  std::initializer_list<int64_t> shape,
+                  const char* name) {
+    TORCH_CHECK(t.defined(), name, " is undefined");
+    TORCH_CHECK(static_cast<size_t>(t.dim()) == shape.size(), name,
+                " rank mismatch: got ", t.dim(), " want ", shape.size());
+    size_t i = 0;
+    for (int64_t want : shape) {
+        TORCH_CHECK(t.size(static_cast<int64_t>(i)) == want, name,
+                    " dim ", i, " mismatch: got ", t.size(static_cast<int64_t>(i)),
+                    " want ", want,
+                    ". This checkpoint is not a faithful-CTM checkpoint; GRU-era "
+                    "checkpoints are intentionally unsupported after the project restart.");
+        ++i;
     }
 }
+
+// Project restart: validate the loaded archive as a faithful-CTM network rather
+// than silently adopting GRU-era tensor shapes. torch::load otherwise uses
+// set_data and can make a module internally inconsistent without raising.
+void validate_ctm_architecture(const ActorCritic& module) {
+    using A = ActorCriticImpl;
+    expect_shape(module->encoder->weight,      {A::CTM_D, A::OBS_DIM},        "encoder.weight");
+    expect_shape(module->synapse->weight,      {A::CTM_D, 2 * A::CTM_D},      "synapse.weight");
+    expect_shape(module->cont_mean->weight,    {A::CONT_DIM, A::HIDDEN},      "cont_mean.weight");
+    expect_shape(module->disc_logits->weight,  {A::DISC_CATS, A::HIDDEN},     "disc_logits.weight");
+    expect_shape(module->value->weight,        {1, A::HIDDEN},                "value.weight");
+    expect_shape(module->successor->weight,    {A::SF_DIM, A::HIDDEN},        "successor.weight");
+    expect_shape(module->disc_trunk->weight,   {A::DISC_HID, A::OBS_DIM},     "disc_trunk.weight");
+    expect_shape(module->disc_trunk_mem->weight,
+                 {A::DISC_HID, A::OBS_DIM + A::HIDDEN},                       "disc_trunk_mem.weight");
+    expect_shape(module->disc_head2->weight,   {A::DISC_CATS, A::DISC_HID},   "disc_head2.weight");
+    expect_shape(module->value_tech->weight,   {1, A::HIDDEN},                "value_tech.weight");
+    expect_shape(module->nlm_w1, {A::CTM_D, A::CTM_P, A::CTM_M},              "nlm_w1");
+    expect_shape(module->nlm_b1, {A::CTM_D, A::CTM_P},                        "nlm_b1");
+    expect_shape(module->nlm_w2, {A::CTM_D, A::CTM_P},                        "nlm_w2");
+    expect_shape(module->nlm_b2, {A::CTM_D},                                  "nlm_b2");
+    expect_shape(module->sync_left,  {A::CTM_K},                              "sync_left");
+    expect_shape(module->sync_right, {A::CTM_K},                              "sync_right");
+    expect_shape(module->log_std, {A::CONT_DIM},                              "log_std");
+}
+
 }  // namespace
 
 // ============================================================================
@@ -109,52 +98,53 @@ void load_module_tolerant(ActorCritic& module, const std::string& path) {
 // ============================================================================
 ActorCriticImpl::ActorCriticImpl() {
     encoder     = register_module("encoder",
-                                  torch::nn::Linear(OBS_DIM, HIDDEN));
-    gru         = register_module("gru",
-                                  torch::nn::GRUCell(HIDDEN, HIDDEN));
+                                  torch::nn::Linear(OBS_DIM, CTM_D));
+    synapse     = register_module("synapse",
+                                  torch::nn::Linear(2 * CTM_D, CTM_D));
     cont_mean   = register_module("cont_mean",
                                   torch::nn::Linear(HIDDEN, CONT_DIM));
     disc_logits = register_module("disc_logits",
-                                  torch::nn::Linear(HIDDEN, DISC_CATS));  // 17-way categorical
+                                  torch::nn::Linear(HIDDEN, DISC_CATS));
     value       = register_module("value",
                                   torch::nn::Linear(HIDDEN, 1));
-    // D-123 SF: successor-feature head ψ (HIDDEN -> SF_DIM). Sibling of value.
     successor   = register_module("successor",
                                   torch::nn::Linear(HIDDEN, SF_DIM));
-    // D1 discrete-head decoupling: dedicated discrete trunk (raw obs -> DISC_HID)
-    // + a second discrete head (DISC_HID -> DISC_CATS). Registered ALWAYS so the
-    // modules serialize and warm-start tolerantly like the ψ head; only USED
-    // when decouple_disc is set (see forward_step).
     disc_trunk  = register_module("disc_trunk",
                                   torch::nn::Linear(OBS_DIM, DISC_HID));
-    // D1.5: memory-context trunk, input cat(obs, h.detach()) -> DISC_HID.
     disc_trunk_mem = register_module("disc_trunk_mem",
                                   torch::nn::Linear(OBS_DIM + HIDDEN, DISC_HID));
     disc_head2  = register_module("disc_head2",
                                   torch::nn::Linear(DISC_HID, DISC_CATS));
-    // D2 critic balancing: dedicated tech-stream value head (HIDDEN -> 1).
-    // Registered ALWAYS (serialize + tolerant warm-start); ZERO-init so the
-    // tech value starts at exactly V_tech(s)=0 (correct prior for a sparse
-    // stream) and enabling stream_split on an old checkpoint changes no
-    // existing output. Only READ when stream_split is ON.
     value_tech  = register_module("value_tech",
                                   torch::nn::Linear(HIDDEN, 1));
-    // D9 CTM-lite modules (see header comment): tick-state seed, one shared
-    // NLM step, and a ZERO-init read-out added to h (byte-identical at init).
-    ctm_in      = register_module("ctm_in",
-                                  torch::nn::Linear(HIDDEN, CTM_DIM));
-    ctm_nlm     = register_module("ctm_nlm",
-                                  torch::nn::Linear(HIDDEN + CTM_DIM, CTM_DIM));
-    ctm_out     = register_module("ctm_out",
-                                  torch::nn::Linear(CTM_DIM * 2, HIDDEN));
-    // D9 CfC v2 (faithful to official ncps cfc_cell default mode; see header
-    // comment and CTM_CFC_DEEP_STUDY §3): backbone MLP + ONE fused 4-projection
-    // GEMM. Registered ALWAYS so checkpoints serialize consistently, but only
-    // USED when use_cfc is set.
-    cfc_backbone = register_module("cfc_backbone",
-                     torch::nn::Linear(HIDDEN + HIDDEN, CFC_BACKBONE));
-    cfc_gates    = register_module("cfc_gates",
-                     torch::nn::Linear(CFC_BACKBONE, HIDDEN * 4));
+
+    // Per-neuron NLM parameters. Shapes follow the faithful equations exactly:
+    // w1[d,p,m] contracts A[b,d,m] into hidden channel p; w2[d,p] contracts the
+    // SiLU-activated hidden channel back to z[b,d].
+    nlm_w1 = register_parameter("nlm_w1", torch::empty({CTM_D, CTM_P, CTM_M}));
+    nlm_b1 = register_parameter("nlm_b1", torch::zeros({CTM_D, CTM_P}));
+    nlm_w2 = register_parameter("nlm_w2", torch::empty({CTM_D, CTM_P}));
+    nlm_b2 = register_parameter("nlm_b2", torch::zeros({CTM_D}));
+
+    // Fixed random synchronisation pairs. The RNG seed is architecture-fixed
+    // (not run-seed-dependent), so every checkpoint and eval process reads the
+    // same 32 neuron pairs.
+    {
+        std::mt19937 pair_rng(0x43544D31u);  // "CTM1"
+        std::uniform_int_distribution<int64_t> pick(0, CTM_D - 1);
+        std::vector<int64_t> li(CTM_K), ri(CTM_K);
+        for (int k = 0; k < CTM_K; ++k) {
+            li[k] = pick(pair_rng);
+            ri[k] = pick(pair_rng);
+        }
+        auto opts = torch::TensorOptions().dtype(torch::kLong);
+        auto lt = torch::empty({CTM_K}, opts);
+        auto rt = torch::empty({CTM_K}, opts);
+        std::copy(li.begin(), li.end(), lt.data_ptr<int64_t>());
+        std::copy(ri.begin(), ri.end(), rt.data_ptr<int64_t>());
+        sync_left  = register_buffer("ctm_sync_left", lt);
+        sync_right = register_buffer("ctm_sync_right", rt);
+    }
 
     // log_std initialised to log(0.5) ≈ -0.693 (moderate exploration).
     log_std = register_parameter(
@@ -168,92 +158,76 @@ ActorCriticImpl::ActorCriticImpl() {
         torch::nn::init::zeros_(l->bias);
     };
     orthogonal_(encoder,     std::sqrt(2.0f));
-    orthogonal_(cont_mean,   0.01f);   // small final-layer
+    orthogonal_(synapse,     std::sqrt(2.0f));
+    orthogonal_(cont_mean,   0.01f);
     orthogonal_(disc_logits, 0.01f);
     orthogonal_(value,       1.0f);
-    orthogonal_(successor,   1.0f);    // D-123 SF: same as value head
-    orthogonal_(disc_trunk,  std::sqrt(2.0f));  // D1: hidden trunk, ReLU gain
-    orthogonal_(disc_trunk_mem, std::sqrt(2.0f)); // D1.5: same ReLU-gain init
-    // D1: disc_head2 ZERO-init so the decoupled discrete contribution starts at
-    // exactly 0 -> the policy is byte-identical to the shared-trunk disc_logits(h)
-    // the moment decoupling is enabled; the dedicated path grows from zero.
+    orthogonal_(successor,   1.0f);
+    orthogonal_(disc_trunk,  std::sqrt(2.0f));
+    orthogonal_(disc_trunk_mem, std::sqrt(2.0f));
+
     {
         torch::NoGradGuard g;
         torch::nn::init::zeros_(disc_head2->weight);
         torch::nn::init::zeros_(disc_head2->bias);
-    }
-    // D2: value_tech ZERO-init for the same warm-start-equivalence reason.
-    {
-        torch::NoGradGuard g;
         torch::nn::init::zeros_(value_tech->weight);
         torch::nn::init::zeros_(value_tech->bias);
+
+        // Small-scale NLM init (~1/sqrt(M), per the faithful-port spec). This
+        // keeps the first z activations in a sane range while giving every
+        // neuron a distinct random temporal filter from step zero.
+        const float bound = 1.0f / std::sqrt(static_cast<float>(CTM_M));
+        torch::nn::init::uniform_(nlm_w1, -bound, bound);
+        torch::nn::init::uniform_(nlm_w2, -bound, bound);
     }
-    // D9: ctm_out ZERO-init (h_out unchanged the moment ctm ticks are enabled);
-    // CfC gets xavier_uniform on its 2D weights per the official ncps source
-    // (fresh-init arms only ever train with use_cfc, so no warm-start prior).
-    {
-        torch::NoGradGuard g;
-        torch::nn::init::zeros_(ctm_out->weight);
-        torch::nn::init::zeros_(ctm_out->bias);
-        torch::nn::init::xavier_uniform_(cfc_backbone->weight);
-        torch::nn::init::xavier_uniform_(cfc_gates->weight);
-    }
-    // GRUCell weights are initialised by libtorch with reasonable defaults
-    // (uniform Kaiming-ish). We leave them alone.
 }
 
-std::tuple<torch::Tensor, torch::Tensor, torch::Tensor,
-           torch::Tensor, torch::Tensor>
+CTMForwardResult
 ActorCriticImpl::forward_step(const torch::Tensor& obs,
-                              const torch::Tensor& h_in) {
-    auto enc = torch::relu(encoder(obs));               // [B, HIDDEN]
-    // D9 CfC v2 (official default mode; see header comment): backbone over
-    // cat(enc, h), then ONE fused GEMM producing ff1|ff2|ta|tb, sliced into
-    // the time-gated interpolation h' = tanh(ff1)*(1-t_i) + t_i*tanh(ff2),
-    // t_i = sigmoid(ta*ts + tb) with ts = 1 (uniform world ticks).
-    torch::Tensor h;
-    if (use_cfc) {
-        auto xb = torch::silu(cfc_backbone->forward(torch::cat({enc, h_in}, /*dim=*/1)));
-        auto g4 = cfc_gates->forward(xb);                            // [B, 4H]
-        auto H = h_in.size(1);
-        auto ff1 = torch::tanh(g4.narrow(1, 0, H));
-        auto ff2 = torch::tanh(g4.narrow(1, H, H));
-        auto ta  = g4.narrow(1, 2 * H, H);
-        auto tb  = g4.narrow(1, 3 * H, H);
-        auto ti  = torch::sigmoid(ta + tb);                          // ts = 1
-        h = ff1 * (1.0f - ti) + ti * ff2;                            // [B, HIDDEN]
-    } else {
-        h = gru(enc, h_in);                             // [B, HIDDEN]
-    }
-    // D9 CTM-lite: run ctm_ticks internal thinking ticks on an internal axis
-    // after the recurrent core, then fold a sync-feature proxy (last tick +
-    // mean over ticks) back into h through the ZERO-init ctm_out. With
-    // ctm_ticks == 0 (or ctm_out still at zero) h_out is unchanged, so the
-    // heads below read exactly the legacy values.
-    if (ctm_ticks > 0) {
-        auto s0 = torch::tanh(ctm_in->forward(h));                 // [B, CTM_DIM]
-        auto z  = s0;
-        std::vector<torch::Tensor> zs;
-        zs.reserve(static_cast<size_t>(ctm_ticks));
-        for (int t = 0; t < ctm_ticks; ++t) {
-            z  = torch::tanh(ctm_nlm->forward(torch::cat({h, z}, /*dim=*/1)));
-            zs.push_back(z);
-        }
-        auto zstack = torch::stack(zs, /*dim=*/0);                 // [T, B, CTM_DIM]
-        auto zmean  = zstack.mean(0);                              // [B, CTM_DIM]
-        auto feat   = torch::cat({z, zmean}, /*dim=*/1);           // [B, 2*CTM_DIM]
-        h = h + ctm_out->forward(feat);                            // zero-init -> identity at start
-    }
-    auto cm  = cont_mean(h);                            // [B, CONT_DIM]
-    auto cs  = log_std.expand({obs.size(0), CONT_DIM}); // [B, CONT_DIM]
+                              const CTMStateTuple& state_in) {
+    const auto& z_in = std::get<0>(state_in);
+    const auto& a_in = std::get<1>(state_in);
+    const auto& zt_in = std::get<2>(state_in);
+    TORCH_CHECK(z_in.dim() == 2 && z_in.size(1) == CTM_D,
+                "CTM z state must be [B,D]");
+    TORCH_CHECK(a_in.dim() == 3 && a_in.size(1) == CTM_D && a_in.size(2) == CTM_M,
+                "CTM A trace must be [B,D,M]");
+    TORCH_CHECK(zt_in.dim() == 3 && zt_in.size(1) == CTM_D && zt_in.size(2) == CTM_M,
+                "CTM Z trace must be [B,D,M]");
+
+    // Observation backbone replacement for attention output o^t (TODO in the
+    // header): one ReLU encoder, as in the paper's RL configuration.
+    auto o_t = torch::relu(encoder(obs));                         // [B,D]
+
+    // synapse_depth=1: a^t = silu(Linear(cat(z^{t-1}, o^t))).
+    auto a_t = torch::silu(synapse(torch::cat({z_in, o_t}, /*dim=*/1))); // [B,D]
+    auto a_out = ring_push_ctm(a_in, a_t);                        // [B,D,M]
+
+    // Per-neuron NLM. The first contraction is exactly the required batched
+    // einsum 'bdm,dpm->bdp': every neuron's private [P,M] filter bank is applied
+    // in one strided-batched-GEMM-style operator, with no 256-iteration neuron
+    // loop. The output contraction is likewise one einsum ('bdp,dp->bd').
+    auto nlm_pre  = torch::einsum("bdm,dpm->bdp", {a_out, nlm_w1})
+                  + nlm_b1.unsqueeze(0);                          // [B,D,P]
+    auto nlm_act  = torch::silu(nlm_pre);                         // [B,D,P]
+    auto z_t      = torch::einsum("bdp,dp->bd", {nlm_act, nlm_w2})
+                  + nlm_b2;                                       // [B,D]
+    auto zt_out   = ring_push_ctm(zt_in, z_t);                    // [B,D,M]
+
+    // Synchronisation read-out: fixed random pairs, implemented as
+    // index_select + mul + sum over the memory axis. No pairwise DxD matrix is
+    // materialised; only the K sampled pairs are read.
+    auto zi   = zt_out.index_select(1, sync_left);                // [B,K,M]
+    auto zj   = zt_out.index_select(1, sync_right);               // [B,K,M]
+    auto sync = (zi * zj).sum(/*dim=*/2);                         // [B,K]
+
+    auto h = torch::cat({z_t, sync}, /*dim=*/1);                  // [B,HIDDEN=288]
+    auto cm  = cont_mean(h);                                      // [B,CONT_DIM]
+    auto cs  = log_std.expand({obs.size(0), CONT_DIM});           // [B,CONT_DIM]
     // D1: when decoupling, the discrete logits = stop-gradient shared-feature
-    // read-out (disc_logits on h.detach(), so the discrete gradient never
-    // reshapes the movement-dominated trunk) + a dedicated feed-forward trunk on
-    // raw obs. disc_head2 zero-init => identical VALUE to disc_logits(h) at
-    // warm-start (detach changes gradient flow only, not the forward value).
-    // D1.5: when disc_mem_ctx, the dedicated trunk reads cat(obs, h.detach())
-    // so its nonlinear path can use the shared GRU memory (still stop-grad, so
-    // it never reshapes the movement trunk); else legacy obs-only D1 path.
+    // read-out + a dedicated feed-forward trunk on raw obs. D1.5 lets that
+    // trunk read cat(obs, h.detach()) so it can use CTM memory without taking
+    // gradient back into the movement-dominated core.
     torch::Tensor dl;
     if (decouple_disc) {
         auto disc_feat = disc_mem_ctx
@@ -261,10 +235,12 @@ ActorCriticImpl::forward_step(const torch::Tensor& obs,
             : torch::relu(disc_trunk(obs));
         dl = disc_logits(h.detach()) + disc_head2(disc_feat);
     } else {
-        dl = disc_logits(h);                            // [B, DISC_CATS]
+        dl = disc_logits(h);                                      // [B,DISC_CATS]
     }
-    auto v   = value(h).squeeze(-1);                    // [B]
-    return {cm, cs, dl, v, h};
+    auto v = value(h).squeeze(-1);                                // [B]
+
+    CTMStateTuple state_out(z_t, a_out, zt_out);
+    return std::make_tuple(cm, cs, dl, v, h, state_out);
 }
 
 // D-123 SF: ψ(s) = linear read-out of the hidden state -> [B, SF_DIM].
@@ -329,17 +305,25 @@ PPO::PPO(const PPOConfig& cfg)
     torch::manual_seed(cfg.seed);
     net_->decouple_disc = cfg.decouple_disc;
     net_->disc_mem_ctx  = cfg.disc_mem_ctx;
-    net_->ctm_ticks     = cfg.ctm_ticks;
-    net_->use_cfc       = cfg.use_cfc;
     net_->to(device_);
 
     opt_ = std::make_shared<torch::optim::Adam>(
         net_->parameters(),
         torch::optim::AdamOptions(cfg.lr));
 
-    hidden_ = torch::zeros({cfg.n_envs, ActorCriticImpl::HIDDEN},
-                           torch::TensorOptions().dtype(torch::kFloat32)
-                                                 .device(device_));
+    const auto state_opts = torch::TensorOptions().dtype(torch::kFloat32)
+                                                  .device(device_);
+    hidden_      = torch::zeros({cfg.n_envs, ActorCriticImpl::HIDDEN}, state_opts);
+    ctm_z_       = torch::zeros({cfg.n_envs, ActorCriticImpl::CTM_D}, state_opts);
+    ctm_a_trace_ = torch::zeros({cfg.n_envs, ActorCriticImpl::CTM_D,
+                                 ActorCriticImpl::CTM_M}, state_opts);
+    ctm_z_trace_ = torch::zeros({cfg.n_envs, ActorCriticImpl::CTM_D,
+                                 ActorCriticImpl::CTM_M}, state_opts);
+    spdlog::info("faithful CTM core: D={} M={} P={} K={} iterations=1, "
+                 "repr_width={}, state_floats={}",
+                 ActorCriticImpl::CTM_D, ActorCriticImpl::CTM_M,
+                 ActorCriticImpl::CTM_P, ActorCriticImpl::CTM_K,
+                 ActorCriticImpl::HIDDEN, ActorCriticImpl::CTM_STATE_DIM);
 
     // decision_round_17 / decision_blueprint_nutrition: action masking.
     //   mask_atk_fire  -> mask BOTH idx2(attack) and idx17(fire)  (old world)
@@ -376,18 +360,9 @@ PPO::PPO(const PPOConfig& cfg)
     if (cfg_.decouple_disc && cfg_.disc_mem_ctx)
         spdlog::info("D1.5 disc-mem-ctx ON: dedicated discrete trunk reads "
                      "cat(obs, h.detach()) (input {}+{}={}) so its nonlinear "
-                     "path uses the shared GRU memory (stop-grad preserved)",
+                     "path uses the shared CTM memory (stop-grad preserved)",
                      ActorCriticImpl::OBS_DIM, ActorCriticImpl::HIDDEN,
                      ActorCriticImpl::OBS_DIM + ActorCriticImpl::HIDDEN);
-    if (cfg_.use_cfc)
-        spdlog::info("D9 CfC ON: recurrent core = closed-form continuous-time "
-                     "cell (learned per-unit time constants) instead of GRU; "
-                     "fresh-init training only (no warm-start path)");
-    if (cfg_.ctm_ticks > 0)
-        spdlog::info("D9 CTM-lite ON: {} internal thinking tick(s) after the "
-                     "recurrent core; sync-proxy read-out is zero-init so the "
-                     "policy starts byte-identical and grows from there",
-                     cfg_.ctm_ticks);
 
     survive_first_mask_   = cfg_.survive_first_mask;
     survive_first_thresh_ = cfg_.survive_first_thresh;
@@ -441,12 +416,90 @@ PPO::PPO(const PPOConfig& cfg)
 void PPO::reset_hidden() {
     torch::NoGradGuard ng;
     hidden_.zero_();
+    ctm_z_.zero_();
+    ctm_a_trace_.zero_();
+    ctm_z_trace_.zero_();
 }
 
 std::vector<float> PPO::current_hidden() const {
+    return current_hidden_at(0);
+}
+
+std::vector<std::vector<float>> PPO::current_hiddens() const {
     auto cpu = hidden_.detach().to(torch::kCPU).contiguous();
-    return std::vector<float>(cpu.data_ptr<float>(),
-                              cpu.data_ptr<float>() + ActorCriticImpl::HIDDEN);
+    const int n = static_cast<int>(cpu.size(0));
+    std::vector<std::vector<float>> out(n,
+        std::vector<float>(ActorCriticImpl::HIDDEN, 0.0f));
+    const float* p = cpu.data_ptr<float>();
+    for (int i = 0; i < n; ++i) {
+        std::copy_n(p + static_cast<size_t>(i) * ActorCriticImpl::HIDDEN,
+                    ActorCriticImpl::HIDDEN, out[i].begin());
+    }
+    return out;
+}
+
+std::vector<float> PPO::current_ctm_state() const {
+    return current_ctm_state_at(0);
+}
+
+std::vector<float> PPO::current_ctm_state_at(int env_idx) const {
+    constexpr int SD = ActorCriticImpl::CTM_STATE_DIM;
+    torch::NoGradGuard ng;
+    auto z  = ctm_z_.select(0, env_idx).reshape({ActorCriticImpl::CTM_D});
+    auto a  = ctm_a_trace_.select(0, env_idx).reshape(
+        {ActorCriticImpl::CTM_D * ActorCriticImpl::CTM_M});
+    auto zt = ctm_z_trace_.select(0, env_idx).reshape(
+        {ActorCriticImpl::CTM_D * ActorCriticImpl::CTM_M});
+    auto cpu = torch::cat({z, a, zt}, 0).detach().to(torch::kCPU).contiguous();
+    return std::vector<float>(cpu.data_ptr<float>(), cpu.data_ptr<float>() + SD);
+}
+
+std::vector<std::vector<float>> PPO::current_ctm_states() const {
+    constexpr int SD = ActorCriticImpl::CTM_STATE_DIM;
+    torch::NoGradGuard ng;
+    // One GPU->CPU transfer for the whole VecEnv batch. The rollout must store
+    // these snapshots for update(); batching the copy avoids per-env syncs.
+    auto flat = torch::cat({ctm_z_,
+                            ctm_a_trace_.flatten(1),
+                            ctm_z_trace_.flatten(1)}, 1)
+                    .detach().to(torch::kCPU).contiguous();
+    const int n = static_cast<int>(flat.size(0));
+    std::vector<std::vector<float>> out(n, std::vector<float>(SD, 0.0f));
+    const float* p = flat.data_ptr<float>();
+    for (int i = 0; i < n; ++i)
+        std::copy_n(p + static_cast<size_t>(i) * SD, SD, out[i].begin());
+    return out;
+}
+
+float PPO::bootstrap_value(const dp::agent::ObservationBuilder::Vector& obs) {
+    constexpr int O = ActorCriticImpl::OBS_DIM;
+    torch::NoGradGuard ng;
+    auto t_obs = torch::from_blob(
+        const_cast<float*>(obs.data()), {1, O}, torch::kFloat32)
+        .clone().to(device_);
+    net_->eval();
+    CTMStateTuple state_in(ctm_z_, ctm_a_trace_, ctm_z_trace_);
+    auto out = net_->forward_step(t_obs, state_in);
+    return std::get<3>(out).item<float>();
+}
+
+std::vector<float> PPO::bootstrap_values_batch(
+    const std::vector<dp::agent::ObservationBuilder::Vector>& obs_batch) {
+    constexpr int O = ActorCriticImpl::OBS_DIM;
+    const int n = static_cast<int>(obs_batch.size());
+    if (n == 0) return {};
+    std::vector<float> flat(static_cast<size_t>(n) * O);
+    for (int i = 0; i < n; ++i)
+        std::copy(obs_batch[i].begin(), obs_batch[i].end(),
+                  flat.data() + static_cast<size_t>(i) * O);
+    torch::NoGradGuard ng;
+    auto t_obs = torch::from_blob(flat.data(), {n, O}, torch::kFloat32)
+                     .clone().to(device_);
+    net_->eval();
+    CTMStateTuple state_in(ctm_z_, ctm_a_trace_, ctm_z_trace_);
+    auto out = net_->forward_step(t_obs, state_in);
+    auto vcpu = std::get<3>(out).to(torch::kCPU).contiguous();
+    return std::vector<float>(vcpu.data_ptr<float>(), vcpu.data_ptr<float>() + n);
 }
 
 dp::agent::AgentAction PPO::sample_action(
@@ -465,8 +518,12 @@ dp::agent::AgentAction PPO::sample_action(
         .clone()
         .to(device_);
     net_->eval();
-    auto [cm, cs, dl, v, h_out] = net_->forward_step(t_obs, hidden_);
-    hidden_ = h_out.detach();
+    CTMStateTuple state_in(ctm_z_, ctm_a_trace_, ctm_z_trace_);
+    auto [cm, cs, dl, v, h_out, state_out] = net_->forward_step(t_obs, state_in);
+    hidden_      = h_out.detach();
+    ctm_z_       = std::get<0>(state_out).detach();
+    ctm_a_trace_ = std::get<1>(state_out).detach();
+    ctm_z_trace_ = std::get<2>(state_out).detach();
 
     auto std_  = cs.exp();                       // [1, C]
     // D-101: deterministic eval uses the distribution mode (mean cont,
@@ -566,8 +623,12 @@ void PPO::sample_actions_batch(
     auto t_obs = torch::from_blob(flat.data(), {N, O}, torch::kFloat32)
                      .clone().to(device_);
     net_->eval();
-    auto [cm, cs, dl, v, h_out] = net_->forward_step(t_obs, hidden_);
-    hidden_ = h_out.detach();
+    CTMStateTuple state_in(ctm_z_, ctm_a_trace_, ctm_z_trace_);
+    auto [cm, cs, dl, v, h_out, state_out] = net_->forward_step(t_obs, state_in);
+    hidden_      = h_out.detach();
+    ctm_z_       = std::get<0>(state_out).detach();
+    ctm_a_trace_ = std::get<1>(state_out).detach();
+    ctm_z_trace_ = std::get<2>(state_out).detach();
 
     auto std_ = cs.exp();
     auto eps  = torch::randn_like(cm);
@@ -641,7 +702,10 @@ std::vector<float> PPO::current_hidden_at(int env_idx) const {
 
 void PPO::reset_hidden_at(int env_idx) {
     torch::NoGradGuard ng;
-    hidden_.index({env_idx}).zero_();
+    hidden_.select(0, env_idx).zero_();
+    ctm_z_.select(0, env_idx).zero_();
+    ctm_a_trace_.select(0, env_idx).zero_();
+    ctm_z_trace_.select(0, env_idx).zero_();
 }
 
 // D-122 early-warning helper. Pure arithmetic so it can be unit-tested without
@@ -672,21 +736,22 @@ PPO::UpdateStats PPO::update(const std::vector<Transition>& rollout,
                              float last_value, bool critic_only,
                              bool sf_warmup)
 {
-    constexpr int O = ActorCriticImpl::OBS_DIM;
-    constexpr int C = ActorCriticImpl::CONT_DIM;
-    constexpr int H = ActorCriticImpl::HIDDEN;
+    constexpr int O  = ActorCriticImpl::OBS_DIM;
+    constexpr int C  = ActorCriticImpl::CONT_DIM;
+    constexpr int SD = ActorCriticImpl::CTM_STATE_DIM;
 
     const int N = static_cast<int>(rollout.size());
     if (N == 0) return {};
 
     // ---------- pack rollout into flat host tensors ----------
-    // We use "stale-hidden" PPO (CleanRL-style): the hidden state passed
-    // to forward during update is the one cached at rollout time. This
-    // is slightly off-policy but is the simplest correct PPO+GRU.
+    // Stale-state PPO (the same off-policy approximation previously used for
+    // the recurrent hidden snapshot): each minibatch row restarts the CTM from
+    // the z/A/Z snapshot captured before that rollout step, rather than
+    // backpropagating through the whole episode.
     std::vector<float>   obs_flat;   obs_flat.reserve(N * O);
     std::vector<float>   cont_flat;  cont_flat.reserve(N * C);
     std::vector<int64_t> disc_idx(N);
-    std::vector<float>   hin_flat;   hin_flat.reserve(N * H);
+    std::vector<float>   ctm_flat;   ctm_flat.reserve(static_cast<size_t>(N) * SD);
     std::vector<float>   rew(N), val(N), lp(N);
     std::vector<float>   done(N);
     for (int i = 0; i < N; ++i) {
@@ -694,7 +759,9 @@ PPO::UpdateStats PPO::update(const std::vector<Transition>& rollout,
         obs_flat.insert(obs_flat.end(), tr.obs.begin(), tr.obs.end());
         cont_flat.insert(cont_flat.end(), tr.cont_act.begin(), tr.cont_act.end());
         disc_idx[i] = static_cast<int64_t>(tr.disc_act);
-        hin_flat.insert(hin_flat.end(), tr.h_in.begin(), tr.h_in.end());
+        if (static_cast<int>(tr.ctm_state.size()) != SD)
+            throw std::runtime_error("Transition missing complete CTM state snapshot");
+        ctm_flat.insert(ctm_flat.end(), tr.ctm_state.begin(), tr.ctm_state.end());
         rew[i]  = tr.reward;
         val[i]  = tr.value;
         lp[i]   = tr.log_prob;
@@ -733,10 +800,10 @@ PPO::UpdateStats PPO::update(const std::vector<Transition>& rollout,
     if (stream_split_) {
         auto t_obs0 = torch::from_blob(obs_flat.data(), {N, O},
                                        torch::kFloat32).clone().to(device_);
-        auto t_hin0 = torch::from_blob(hin_flat.data(), {N, H},
+        auto t_ctm0 = torch::from_blob(ctm_flat.data(), {N, SD},
                                        torch::kFloat32).clone().to(device_);
         torch::NoGradGuard ng;
-        auto fo2   = net_->forward_step(t_obs0, t_hin0);
+        auto fo2   = net_->forward_step(t_obs0, unflatten_ctm_state(t_ctm0));
         auto vt_n  = net_->value_tech(std::get<4>(fo2))
                          .squeeze(-1).to(torch::kCPU).contiguous();
         const float* vp = vt_n.data_ptr<float>();
@@ -842,7 +909,7 @@ PPO::UpdateStats PPO::update(const std::vector<Transition>& rollout,
     auto t_obs   = torch::from_blob(obs_flat.data(),  {N, O}, torch::kFloat32).clone().to(device_);
     auto t_cont  = torch::from_blob(cont_flat.data(), {N, C}, torch::kFloat32).clone().to(device_);
     auto t_disc  = torch::from_blob(disc_idx.data(),  {N},    torch::kInt64).clone().to(device_);
-    auto t_hin   = torch::from_blob(hin_flat.data(),  {N, H}, torch::kFloat32).clone().to(device_);
+    auto t_ctm   = torch::from_blob(ctm_flat.data(),  {N, SD}, torch::kFloat32).clone().to(device_);
     auto t_lpold = torch::from_blob(lp.data(),        {N},    torch::kFloat32).clone().to(device_);
     auto t_adv   = torch::from_blob(adv.data(),       {N},    torch::kFloat32).clone().to(device_);
     auto t_ret   = torch::from_blob(ret.data(),       {N},    torch::kFloat32).clone().to(device_);
@@ -882,7 +949,7 @@ PPO::UpdateStats PPO::update(const std::vector<Transition>& rollout,
             std::vector<float> psi_all(static_cast<size_t>(N) * F, 0.0f);
             {
                 torch::NoGradGuard ng;
-                auto fo    = net_->forward_step(t_obs, t_hin);
+                auto fo    = net_->forward_step(t_obs, unflatten_ctm_state(t_ctm));
                 auto h_all = std::get<4>(fo);
                 auto psi   = net_->psi(h_all).to(torch::kCPU).contiguous();  // [N,F]
                 std::copy(psi.data_ptr<float>(),
@@ -946,12 +1013,14 @@ PPO::UpdateStats PPO::update(const std::vector<Transition>& rollout,
             auto b_obs   = t_obs.index_select(0,   t_idx);
             auto b_cont  = t_cont.index_select(0,  t_idx);
             auto b_disc  = t_disc.index_select(0,  t_idx);
-            auto b_hin   = t_hin.index_select(0,   t_idx);
+            auto b_ctm   = t_ctm.index_select(0,   t_idx);
             auto b_lpold = t_lpold.index_select(0, t_idx);
             auto b_adv   = t_adv.index_select(0,   t_idx);
             auto b_ret   = t_ret.index_select(0,   t_idx);
 
-            auto [cm, cs, dl0, v, h_out] = net_->forward_step(b_obs, b_hin);
+            auto [cm, cs, dl0, v, h_out, state_out] =
+                net_->forward_step(b_obs, unflatten_ctm_state(b_ctm));
+            (void)state_out;  // update uses only this step's heads; input state is the stale snapshot
             auto dl_disc = apply_disc_mask(dl0);
             auto dl   = apply_afford_mask(apply_survive_first_mask(dl_disc, b_obs), b_obs);
             auto std_ = cs.exp();
@@ -990,7 +1059,7 @@ PPO::UpdateStats PPO::update(const std::vector<Transition>& rollout,
 
             // D-123 SF: ψ TD loss on the DETACHED trunk. Because h_out is
             // detached, this gradient updates ONLY the `successor` head -> the
-            // policy/value/encoder/GRU receive exactly zero ψ gradient (champion
+            // policy/value/encoder/CTM receive exactly zero ψ gradient (champion
             // is byte-stable). Target b_psiret is the fixed Bellman target above.
             torch::Tensor sf_loss;
             if (sf_enabled && t_psiret.defined()) {
@@ -1010,7 +1079,7 @@ PPO::UpdateStats PPO::update(const std::vector<Transition>& rollout,
                 torch::Tensor r_cm, r_cs, r_dl;
                 {
                     torch::NoGradGuard g;
-                    auto rt = ref_net_->forward_step(b_obs, b_hin);
+                    auto rt = ref_net_->forward_step(b_obs, unflatten_ctm_state(b_ctm));
                     r_cm = std::get<0>(rt);
                     r_cs = std::get<1>(rt);
                     r_dl = apply_afford_mask(apply_survive_first_mask(
@@ -1180,41 +1249,21 @@ void PPO::save(const std::string& path) const {
 }
 
 void PPO::load(const std::string& path) {
-    // torch::load adopts the checkpoint's shapes, so this fully loads bc_v9
-    // (encoder comes back at its 567 input width). §3a widens only that first
-    // layer to the current 569 obs width, zero-padding the new nutrition cols.
-    // D-123 SF: tolerant load so a pre-SF checkpoint (no `successor.*`) still
-    // warm-starts, with the ψ head left at fresh init for an sf_warmup phase.
-    load_module_tolerant(net_, path);
-    const bool enc_surgery  = expand_encoder_if_needed(net_);
-    const bool disc_surgery = expand_disc_logits_if_needed(net_);  // D-122 one-pot
-    const bool did_surgery  = enc_surgery || disc_surgery;
+    // Project restart: only faithful-CTM checkpoints are valid. There is no
+    // GRU-era warm-start surgery by design; validate shapes explicitly because
+    // torch::load would otherwise adopt incompatible tensor sizes silently.
+    torch::load(net_, path);
+    validate_ctm_architecture(net_);
     net_->to(device_);
-    if (did_surgery) {
-        // The first-layer tensor was replaced; rebuild Adam over the new
-        // parameter set (warm-start wants a fresh optimizer anyway).
-        opt_ = std::make_shared<torch::optim::Adam>(
-            net_->parameters(), torch::optim::AdamOptions(cfg_.lr));
-    }
-    // Optimizer file is optional - if missing we keep a fresh one (this is
-    // fine for evaluation-only loads). After surgery the saved Adam state is
-    // shape-incompatible, so we MUST keep the fresh optimizer just built.
     std::string opt_path = path + ".opt";
-    if (did_surgery) {
-        spdlog::info("PPO warm-started via surgery from {} (fresh optimizer)", path);
-    } else if (std::filesystem::exists(opt_path)) {
-        // D-123 SF: a pre-SF checkpoint's optimizer state has no entries for
-        // the new psi (successor) head, so the saved Adam state is param-set
-        // incompatible and torch::load throws. Fall back to a fresh optimizer
-        // (params were still warm-started above) instead of aborting.
+    if (std::filesystem::exists(opt_path)) {
         try {
             torch::load(*opt_, opt_path);
             spdlog::info("PPO checkpoint + optimizer loaded: {}", path);
         } catch (const std::exception& e) {
             opt_ = std::make_shared<torch::optim::Adam>(
                 net_->parameters(), torch::optim::AdamOptions(cfg_.lr));
-            spdlog::warn("optimizer load from {} failed ({}); using fresh "
-                         "optimizer (params warm-started, psi at fresh init)",
+            spdlog::warn("optimizer load from {} failed ({}); using fresh optimizer",
                          opt_path, e.what());
         }
     } else {
@@ -1223,12 +1272,9 @@ void PPO::load(const std::string& path) {
 }
 
 void PPO::load_reference(const std::string& path) {
-    // §3a: the KL anchor must be the SAME bc_v9 widened to 569 so its outputs
-    // match the warm-started policy exactly at step 0.
     ref_net_ = ActorCritic();
-    load_module_tolerant(ref_net_, path);   // D-123 SF: tolerant (bc_v9 lacks ψ)
-    expand_encoder_if_needed(ref_net_);
-    expand_disc_logits_if_needed(ref_net_);  // D-122 one-pot: match policy head width
+    torch::load(ref_net_, path);
+    validate_ctm_architecture(ref_net_);
     ref_net_->to(device_);
     ref_net_->eval();
     for (auto& p : ref_net_->parameters()) p.set_requires_grad(false);

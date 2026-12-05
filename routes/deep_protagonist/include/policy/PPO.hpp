@@ -1,4 +1,4 @@
-﻿#pragma once
+#pragma once
 
 #include "agent/AgentAction.hpp"
 #include "agent/Observation.hpp"
@@ -8,32 +8,47 @@
 
 #include <array>
 #include <cstdint>
+#include <tuple>
 #include <utility>
 #include <vector>
 
 namespace dp::policy {
 
 // =============================================================================
-// Network. obs -> MLP encoder -> GRU recurrent core -> three heads:
+// Network. obs -> observation encoder -> faithful Continuous Thought Machine
+// (CTM) recurrent core -> three heads:
 //   * cont mean      (3) for continuous actions (move_x, move_y, yaw_rate)
-//   * disc logits    (17) for discrete categorical action: index in
-//                    [0..15] picks one trigger from AgentAction; index
-//                    16 = NOOP (don't trigger anything this tick).
-//                    Multinomial / softmax replaces the older 16x
-//                    independent Bernoulli heads, which suffered from a
-//                    "every button half-pressed" collapse (see D-039).
+//   * disc logits    (23-way categorical; index 16 = NOOP)
 //   * value          (1) state-value baseline for advantage estimation
 //
-// log_std is a state-independent learnable parameter vector (3), the
-// usual PPO trick for continuous control.
+// Faithful CTM-RL design (CTM_CFC_DEEP_STUDY_2026-10-20 §2.4, updated to the
+// project restart dimensions): exactly ONE internal tick per environment step.
+// This is deliberately the paper's counter-intuitive RL recipe: temporal memory
+// is carried across environment steps by the pre/post-activation traces, not by
+// unrolling multiple thinking ticks inside one step.
 //
-// The GRU gives the policy short-term memory (~3-10s of effective recall
-// at our 30 Hz tick). Long-term spatial recall is supplied externally by
-// SpatialMemory (read out into obs).
+// Core dimensions:
+//   D=256 neurons, M=8 trace length, P=8 per-neuron NLM hidden width,
+//   K=32 randomly sampled fixed synchronisation pairs.
+// Per step:
+//   o^t = ReLU(Linear(obs))                       [B,D]
+//   a^t = SiLU(Linear(cat(z^{t-1}, o^t)))         [B,D]  (synapse_depth=1)
+//   A^t = ring_push(A^{t-1}, a^t)                 [B,D,M]
+//   z^t_i = sum_p w2[i,p] * silu(sum_m w1[i,p,m] A^t[i,m] + b1[i,p]) + b2[i]
+//   Z^t = ring_push(Z^{t-1}, z^t)                 [B,D,M]
+//   S_k = sum_m Z^t[i_k,m] * Z^t[j_k,m]           [B,K]
+// Head representation h_repr = cat(z^t, S) with width HIDDEN=288. Every policy
+// and value head reads this representation, so downstream head code only follows
+// the HIDDEN width and needs no CTM-specific branching.
 //
-// Recurrent state shape: [B, HIDDEN]. Persists across PPO steps within
-// an episode; reset to zero at episode boundary.
+// TODO(faithful-attention): the paper's attention-derived o^t is currently the
+// RL-style observation-backbone replacement specified for this port; real
+// attention can be added behind the encoder interface later.
 // =============================================================================
+using CTMStateTuple = std::tuple<torch::Tensor, torch::Tensor, torch::Tensor>; // z [B,D], A [B,D,M], Z [B,D,M]
+using CTMForwardResult = std::tuple<torch::Tensor, torch::Tensor, torch::Tensor,
+                                  torch::Tensor, torch::Tensor, CTMStateTuple>;
+
 struct ActorCriticImpl : torch::nn::Module {
     static constexpr int OBS_DIM   = dp::agent::ObservationBuilder::SIZE;
     static constexpr int CONT_DIM  = dp::agent::ACTION_CONTINUOUS_DIM;
@@ -44,118 +59,85 @@ struct ActorCriticImpl : torch::nn::Module {
     // NOOP=16) and previously recorded .bin demos stay valid without remap.
     // NOOP is therefore no longer the last index.
     static constexpr int TEND_FIRE_IDX = NOOP_IDX + 1;                 // 17
-    // D-122 one-pot tech-tree: 5 NEW categorical classes appended AFTER
-    // tend_fire (append-only, so ids 0..17 + every recorded demo stay valid).
-    // Each is zero-init by warm-start surgery AND masked to -inf until its
-    // curriculum stage flips the matching PPOConfig.allow_* gate true.
+    // D-122 one-pot tech-tree: 5 categorical classes after tend_fire. The
+    // architecture is no longer checkpoint-compatible with the GRU era, but
+    // the action ids remain stable so recorded demo semantics stay meaningful.
     static constexpr int COOK_IDX           = TEND_FIRE_IDX + 1;       // 18
     static constexpr int MINE_IDX           = COOK_IDX + 1;            // 19
     static constexpr int CRAFT_AXE_IDX      = MINE_IDX + 1;            // 20
     static constexpr int CRAFT_PICKAXE_IDX  = CRAFT_AXE_IDX + 1;       // 21
     static constexpr int BUILD_MONUMENT_IDX = CRAFT_PICKAXE_IDX + 1;   // 22
-    static constexpr int DISC_CATS          = BUILD_MONUMENT_IDX + 1;  // 23 = 16 triggers + NOOP + tend_fire + 5 tech-tree
-    // S5 FROZEN ARCHITECTURE (locked permanently, append-only obs):
-    //   OBS_DIM=582 (573 + 9 D-122 tech-tree reserved, append-only),
-    //   HIDDEN=1408, action=3 continuous + 23 categorical (18 + 5 D-122
-    //   tech-tree reserved). D-122 is the FINAL one-pot widening: all future
-    //   stages (cook/mine/tools/build-tier/capstone) reuse these slots, so the
-    //   net never resizes again — every checkpoint transfers forever.
-    //   Params = 6*H^2 (GRU) + (OBS+CONT+DISC_CATS+...+1)*H + biases
-    //          ~= 12.74M  ->  .pt (weights only) ~= 51MB  ~= user's "50兆".
-    // The recurrent GRU core dominates capacity (6*H^2), so width (not a
-    // 2048 feed-forward stack) is how we hit the 12.5M/50MB target without a
-    // 100MB GRU. From S5 onward EVERY checkpoint shares this shape so they
-    // accumulate/transfer forever (zero-pad only for any future obs append).
-    // NOTE: D-085's 6.9M expansion regressed on the OLD flat single-biome
-    // world; S5 pairs this larger brain with the realistic world (relief +
-    // diverse biomes + slope/temp coupling) it actually needs the capacity
-    // for, and trades sample-efficiency for ceiling per the owner's decision.
-    static constexpr int HIDDEN    = 1408;
+    static constexpr int DISC_CATS          = BUILD_MONUMENT_IDX + 1;  // 23
+
+    // Faithful CTM dimensions (project-restart architecture; no GRU-era
+    // checkpoint compatibility). CTM_STATE is serialised into transitions in
+    // the exact order z [D] | A [D*M] | Z [D*M].
+    static constexpr int CTM_D = 256;
+    static constexpr int CTM_M = 8;
+    static constexpr int CTM_P = 8;
+    static constexpr int CTM_K = 32;
+    static constexpr int CTM_A_OFFSET      = CTM_D;
+    static constexpr int CTM_ZTRACE_OFFSET = CTM_A_OFFSET + CTM_D * CTM_M;
+    static constexpr int CTM_STATE_DIM     = CTM_ZTRACE_OFFSET + CTM_D * CTM_M; // 4352
+
+    // Width of cat(z, sync), the representation consumed by every head.
+    static constexpr int HIDDEN    = CTM_D + CTM_K;  // 288
     // D1 (discrete-head decoupling): width of the dedicated discrete trunk used
-    // only when decouple_disc is ON (see forward_step). Append-only new module,
-    // so old checkpoints warm-start via the tolerant loader.
+    // only when decouple_disc is ON (see forward_step).
     static constexpr int DISC_HID  = 512;
-    // D-123 Successor-Features: ψ head width = number of reward feature
-    // channels φ. Tied to RewardSystem::F so dot(φ, w) stays consistent;
-    // a static_assert in main.cpp pins them equal.
+    // D-123 Successor-Features: psi head width = number of reward feature
+    // channels phi. Tied to RewardSystem::F so dot(phi, w) stays consistent.
     static constexpr int SF_DIM    = dp::agent::RewardSystem::F;   // 12
 
-    torch::nn::Linear   encoder{nullptr};
-    torch::nn::GRUCell  gru{nullptr};
-    torch::nn::Linear   cont_mean{nullptr};
-    torch::nn::Linear   disc_logits{nullptr};
-    torch::nn::Linear   value{nullptr};
-    // D-123 SF: successor-feature head. ψ(s) predicts the discounted future
-    // accumulation of each reward feature φ (length SF_DIM). It is a sibling
-    // of `value` reading the SAME hidden h; trained (detached, see psi()) so
-    // its gradient never perturbs the champion policy/value/trunk.
-    torch::nn::Linear   successor{nullptr};
+    torch::nn::Linear   encoder{nullptr};      // OBS_DIM -> CTM_D (observation backbone o^t)
+    torch::nn::Linear   synapse{nullptr};      // 2*CTM_D -> CTM_D (depth-1 synapse MLP)
+    torch::nn::Linear   cont_mean{nullptr};    // HIDDEN -> CONT_DIM
+    torch::nn::Linear   disc_logits{nullptr};  // HIDDEN -> DISC_CATS
+    torch::nn::Linear   value{nullptr};        // HIDDEN -> 1
+    // D-123 SF: successor-feature head. psi(s) predicts the discounted future
+    // accumulation of each reward feature phi (length SF_DIM). It is a sibling
+    // of `value` reading the SAME representation; trained detached so its
+    // gradient never perturbs the policy/value/trunk.
+    torch::nn::Linear   successor{nullptr};    // HIDDEN -> SF_DIM
     // D1 discrete-head decoupling. When decouple_disc is ON, the discrete policy
-    // reads (a) the shared trunk hidden as a STOP-GRADIENT feature (so the
-    // discrete gradient never reshapes the movement-dominated encoder+GRU, the
-    // diagnosed root cause of discrete-head collapse) plus (b) its OWN dedicated
-    // feed-forward trunk on raw obs. disc_head2 is zero-init so the net is
-    // byte-identical to the shared-trunk policy the moment decoupling is enabled;
-    // the dedicated path grows from zero (cf. the D-122 tech-tree rows). OFF
-    // (default) keeps the legacy disc_logits(h) path exactly.
-    torch::nn::Linear   disc_trunk{nullptr};   // OBS_DIM  -> DISC_HID
-    // D1.5: dedicated discrete trunk whose input is cat(obs, h.detach()) =
-    // OBS_DIM+HIDDEN -> DISC_HID. Used only when disc_mem_ctx is ON. Registered
-    // ALWAYS so it serializes / warm-starts tolerantly like disc_trunk.
-    torch::nn::Linear   disc_trunk_mem{nullptr}; // OBS_DIM+HIDDEN -> DISC_HID
-    torch::nn::Linear   disc_head2{nullptr};   // DISC_HID -> DISC_CATS (zero-init)
-    bool                decouple_disc = false; // set from PPOConfig in PPO ctor
-    bool                disc_mem_ctx  = false; // set from PPOConfig in PPO ctor
-    // D2 (critic balancing): second value head for the SPARSE tech reward
-    // stream. Registered ALWAYS (serialize + tolerant warm-start like
-    // disc_trunk); ZERO-init so, the moment stream_split is enabled on an old
-    // checkpoint, V_tech(s)=0 (the correct prior: tech events are rare) and the
-    // survival value path is untouched. Only READ when stream_split is ON.
-    torch::nn::Linear   value_tech{nullptr};   // HIDDEN -> 1 (zero-init)
-    // D9 CTM-lite (Sakana Continuous Thought Machine, simplified): an internal
-    // "thinking" loop that runs ctm_ticks extra ticks AFTER the recurrent core,
-    // letting deliberation unfold over an internal axis before the heads read
-    // out. Modules registered ALWAYS (tolerant warm-start); ctm_out is
-    // ZERO-init so h_out is byte-identical whether or not ticks ran, and the
-    // branch only READS when ctm_ticks > 0. Simplifications vs the paper
-    // (documented in RESEARCH_FRONTIER 2026-10 §3.1): per-tick history is
-    // aggregated by a mean over tick outputs (a sync-feature proxy) instead of
-    // the full pairwise correlation matrix, and the NLM is one shared linear
-    // (not per-neuron weights).
-    static constexpr int CTM_DIM = 128;
-    torch::nn::Linear   ctm_in{nullptr};    // HIDDEN -> CTM_DIM  (tick state seed)
-    torch::nn::Linear   ctm_nlm{nullptr};   // HIDDEN+CTM_DIM -> CTM_DIM (one shared NLM step)
-    torch::nn::Linear   ctm_out{nullptr};   // 2*CTM_DIM -> HIDDEN (zero-init read-out added to h)
-    // D9 CfC (closed-form continuous-time cell, faithful to the official
-    // ncps implementation, cfc_cell.py default mode): a backbone MLP over
-    // cat(enc, h) feeds FOUR projections fused into ONE GEMM (the cuDNN-LSTM
-    // gate-fusion practice; 4 small GEMMs at B=8 are pure launch overhead),
-    // then the state update is the time-gated interpolation
-    //   ff1/ff2/ta/tb = fused_gates(backbone(cat(enc, h)))
-    //   t_i = sigmoid(ta*ts + tb),  ts = 1 (uniform world ticks)
-    //   h'  = tanh(ff1)*(1 - t_i) + t_i*tanh(ff2)
-    // Xavier-uniform init per the official source. Registered ALWAYS; used
-    // INSTEAD of gru only when use_cfc is set. See CTM_CFC_DEEP_STUDY §3.
-    static constexpr int CFC_BACKBONE = 128;
-    torch::nn::Linear   cfc_backbone{nullptr}; // (HIDDEN+HIDDEN) -> CFC_BACKBONE
-    torch::nn::Linear   cfc_gates{nullptr};    // CFC_BACKBONE -> 4*HIDDEN (ff1|ff2|ta|tb)
-    bool                use_cfc = false;    // set from PPOConfig in PPO ctor
-    int                 ctm_ticks = 0;      // set from PPOConfig in PPO ctor
+    // reads (a) the shared representation as a STOP-GRADIENT feature plus (b)
+    // its OWN dedicated feed-forward trunk on raw obs. disc_head2 is zero-init
+    // so enabling the branch starts from the shared-head policy value.
+    torch::nn::Linear   disc_trunk{nullptr};      // OBS_DIM -> DISC_HID
+    torch::nn::Linear   disc_trunk_mem{nullptr};  // OBS_DIM+HIDDEN -> DISC_HID
+    torch::nn::Linear   disc_head2{nullptr};      // DISC_HID -> DISC_CATS (zero-init)
+    bool                decouple_disc = false;
+    bool                disc_mem_ctx  = false;
+    // D2 critic balancing: second value head for the SPARSE tech reward stream.
+    // Zero-init so the sparse stream starts at V_tech(s)=0.
+    torch::nn::Linear   value_tech{nullptr};      // HIDDEN -> 1 (zero-init)
+
+    // Per-neuron NLM parameters. w1[d,p,m] and b1[d,p] form the private hidden
+    // layer of neuron d; w2[d,p] and b2[d] form its output layer. These are
+    // plain tensors (not Linear modules) because every neuron owns different
+    // weights; forward_step contracts them with einsum in batched form.
+    torch::Tensor       nlm_w1;   // [CTM_D, CTM_P, CTM_M]
+    torch::Tensor       nlm_b1;   // [CTM_D, CTM_P]
+    torch::Tensor       nlm_w2;   // [CTM_D, CTM_P]
+    torch::Tensor       nlm_b2;   // [CTM_D]
+    // Fixed random neuron pairs for synchronisation read-out, registered as
+    // buffers so they move with the module and serialize with checkpoints.
+    torch::Tensor       sync_left;   // int64 [CTM_K]
+    torch::Tensor       sync_right;  // int64 [CTM_K]
+
     torch::Tensor       log_std;   // shape [CONT_DIM]
 
     ActorCriticImpl();
 
-    // Single-step forward. obs:[B, OBS_DIM], h_in:[B, HIDDEN].
-    // Returns (cont_mean[B,C], cont_log_std[B,C], disc_logits[B,D],
-    //          value[B], h_out[B,HIDDEN]).
-    std::tuple<torch::Tensor, torch::Tensor, torch::Tensor,
-               torch::Tensor, torch::Tensor>
-    forward_step(const torch::Tensor& obs, const torch::Tensor& h_in);
+    // Single-step CTM forward. obs:[B,OBS_DIM]; state_in=(z,A,Z) with shapes
+    // [B,D], [B,D,M], [B,D,M]. Returns cont_mean[B,C], cont_log_std[B,C],
+    // disc_logits[B,DISC_CATS], value[B], h_repr[B,HIDDEN], and the advanced
+    // CTM state tuple. The caller owns cross-step persistence and done resets.
+    CTMForwardResult forward_step(const torch::Tensor& obs,
+                                  const CTMStateTuple& state_in);
 
-    // D-123 SF: successor features ψ from a hidden state h:[B,HIDDEN] ->
-    // [B,SF_DIM]. Pure linear read-out; does NOT detach internally so callers
-    // choose: training detaches h (h.detach()) so only `successor` updates,
-    // self-tests may pass a grad-enabled h to check the head itself.
+    // D-123 SF: successor features psi from a representation h:[B,HIDDEN] ->
+    // [B,SF_DIM]. Pure linear read-out; callers choose whether to detach h.
     torch::Tensor psi(const torch::Tensor& h);
 };
 TORCH_MODULE(ActorCritic);
@@ -167,7 +149,12 @@ struct Transition {
     std::vector<float>  obs;        // OBS_DIM floats
     std::vector<float>  cont_act;   // CONT_DIM floats
     int                 disc_act = ActorCriticImpl::NOOP_IDX;  // category index in [0..DISC_CATS)
-    std::vector<float>  h_in;       // HIDDEN floats - GRU hidden BEFORE this step
+    std::vector<float>  h_in;       // HIDDEN floats - h_repr cache BEFORE this step (diagnostic; update uses ctm_state)
+    // Complete CTM state BEFORE this step, flattened in the order
+    // z [CTM_D] | A [CTM_D*CTM_M] | Z [CTM_D*CTM_M]. Length CTM_STATE_DIM
+    // (4352 floats, ~17 KiB/transition). update() replays from this snapshot
+    // with the same stale-state off-policy approximation previously used for h_in.
+    std::vector<float>  ctm_state;
     float               reward = 0.0f;
     float               value  = 0.0f;
     float               log_prob = 0.0f;
@@ -252,7 +239,7 @@ struct PPOConfig {
     // byte-identical to the shared-trunk policy. See ActorCriticImpl.
     bool   decouple_disc        = false;
     // D1.5: feed the dedicated discrete trunk cat(obs, h.detach()) instead of
-    // obs alone, giving its nonlinear path the shared GRU's recurrent memory
+    // obs alone, giving its nonlinear path the shared CTM recurrent memory
     // (still stop-grad). Only meaningful when decouple_disc is ON.
     bool   disc_mem_ctx         = false;
     // D7 experience injection: with this per-decision probability the sampled
@@ -261,13 +248,6 @@ struct PPOConfig {
     // injected and excluded from the policy update (rewards still flow).
     // Default 0 = byte-identical.
     float  inject_disc_prob     = 0.0f;
-    // D9 architecture screens (fresh-init experiments; both default OFF):
-    //   ctm_ticks > 0 runs that many internal "thinking" ticks after the
-    //   recurrent core (CTM-lite; see ActorCriticImpl comment);
-    //   use_cfc swaps the GRU for a closed-form continuous-time cell with
-    //   learned per-unit time constants (CfC; multi-timescale dynamics).
-    int    ctm_ticks            = 0;
-    bool   use_cfc              = false;
     float  kl_ref_coef   = 0.0f;   // beta for KL(pi||pi_ref=bc_v9) anchor (0=off)
     float  target_kl     = 0.0f;   // CleanRL-style early-stop threshold (0=off)
     // D-122 one-pot tech-tree curriculum gates. Each reserved categorical
@@ -316,15 +296,13 @@ class PPO {
 public:
     explicit PPO(const PPOConfig& cfg);
 
-    // Reset the policy's persistent hidden state to zeros (call at the
-    // start of every episode).
+    // Reset the policy's persistent CTM state (z/A/Z plus the h_repr cache)
+    // to zeros. Call at the start of every episode.
     void reset_hidden();
 
-    // Pick an action for one observation. Updates the policy's internal
-    // hidden state from h_in to h_out. The caller must:
-    //   * record h_in (via current_hidden() *before* this call) into the
-    //     Transition for replay during update.
-    //   * call reset_hidden() at every episode boundary.
+    // Pick an action for one observation. Advances the internal CTM state.
+    // The caller must snapshot current_hidden()/current_ctm_state() BEFORE
+    // this call into the Transition, and call reset_hidden() at episode end.
     dp::agent::AgentAction sample_action(
         const dp::agent::ObservationBuilder::Vector& obs,
         std::vector<float>&  out_cont,
@@ -332,14 +310,30 @@ public:
         float& out_log_prob,
         float& out_value);
 
-    // Read the current persistent hidden state (HIDDEN floats). Snapshot
-    // this before each sample_action so the Transition records what the
-    // GRU saw at that step.
+    // Read the latest head representation cache (HIDDEN floats). This is a
+    // real cat(z,S) summary of the current state, retained for diagnostics and
+    // legacy rollout plumbing; update() replays from ctm_state, not this cache.
     std::vector<float> current_hidden() const;
+    std::vector<std::vector<float>> current_hiddens() const;
+
+    // Flattened complete CTM input state z|A|Z (CTM_STATE_DIM floats per env).
+    // Snapshot BEFORE sample_*; this is the recurrent initial condition that
+    // update() uses for the stale-state off-policy PPO approximation.
+    std::vector<float> current_ctm_state() const;
+    std::vector<float> current_ctm_state_at(int env_idx) const;
+    std::vector<std::vector<float>> current_ctm_states() const;
+
+    // Value-only bootstrap helpers. They evaluate the current observation
+    // against a non-mutating copy of the persistent CTM state; unlike
+    // sample_action(s), they do not advance z/A/Z for an action that the env
+    // never takes.
+    float bootstrap_value(const dp::agent::ObservationBuilder::Vector& obs);
+    std::vector<float> bootstrap_values_batch(
+        const std::vector<dp::agent::ObservationBuilder::Vector>& obs_batch);
 
     // D-078 VecEnv API. Batched sampling for N parallel envs in one PPO
-    // forward call. Reuses the same network and hidden_ tensor (shape
-    // [N, HIDDEN]). Per-env hidden snapshots/resets via *_at(idx).
+    // forward call. The persistent state tensors have batch dimension N;
+    // per-env snapshots/resets are available via *_at(idx).
     //
     // out_*: each vector resized to N. cont_acts[i] has CONT_DIM floats.
     void sample_actions_batch(
@@ -350,11 +344,12 @@ public:
         std::vector<float>& log_probs_out,
         std::vector<float>& values_out);
 
-    // Snapshot one env's hidden row (HIDDEN floats). Use BEFORE the
-    // batched sample call so the Transition records the input state.
+    // Snapshot one env's h_repr cache row (HIDDEN floats). Use BEFORE the
+    // batched sample call; pair it with current_ctm_state_at/states for the
+    // recurrent initial condition consumed by update().
     std::vector<float> current_hidden_at(int env_idx) const;
 
-    // Zero a single env's hidden row (call on episode boundary for that env).
+    // Zero a single env's complete CTM state row (call on episode boundary).
     void reset_hidden_at(int env_idx);
 
     // Compute and apply a PPO update from the given rollout. last_value
@@ -473,8 +468,13 @@ private:
     torch::Device                            device_;
     ActorCritic                              net_;
     std::shared_ptr<torch::optim::Adam>      opt_;
-    // Persistent recurrent state. Shape [1, HIDDEN] on `device_`.
-    torch::Tensor                            hidden_;
+    // Persistent CTM state on `device_`, batch dimension n_envs. hidden_ is
+    // the latest cat(z,S) representation cache [N,HIDDEN]; ctm_z_/ctm_a_trace_/
+    // ctm_z_trace_ are the true recurrent inputs carried across env steps.
+    torch::Tensor                            hidden_;        // [N,HIDDEN]
+    torch::Tensor                            ctm_z_;         // [N,CTM_D]
+    torch::Tensor                            ctm_a_trace_;   // [N,CTM_D,CTM_M]
+    torch::Tensor                            ctm_z_trace_;   // [N,CTM_D,CTM_M]
     bool                                     deterministic_ = false;
     // D7 experience injection (see PPOConfig.inject_disc_prob) + per-sample
     // discrete log-prob read-out used to re-price forced actions.

@@ -25,9 +25,9 @@
 //   }
 //
 // The done flags delimit episodes so BC can replay each episode as a
-// sequence with the GRU hidden state carried forward (truncated BPTT),
-// matching exactly how the net is driven at inference / PPO time. This
-// avoids the train/test mismatch a memoryless (h=0) clone would create.
+// sequence with the CTM state carried forward (truncated BPTT),
+// matching exactly how the CTM net is driven at inference / PPO time. This
+// avoids the train/test mismatch a memoryless clone would create.
 
 #include "policy/PPO.hpp"
 
@@ -194,27 +194,27 @@ public:
                 auto t_disc = torch::from_blob(h_disc.data(), {maxT, B},    torch::kInt64).clone();
                 auto t_mask = torch::from_blob(h_mask.data(), {maxT, B},    torch::kFloat32).clone();
 
-                // Truncated BPTT over windows of cfg_.bptt steps. Hidden is
-                // carried across windows but detached at each boundary.
-                //
-                // D-103 throughput: move the whole length-padded group to the
-                // device ONCE (was: a host->device copy per window), then run
-                // the windows entirely on-device. Inside each window the
-                // non-recurrent encoder and the output heads are now computed
-                // for the ENTIRE window in single batched matmuls instead of
-                // W tiny per-timestep ones; only the GRUCell recurrence stays
-                // sequential (it inherently must). This is mathematically the
-                // same computation and the same per-window optimiser step as
-                // before -- identical gradients -- it just keeps the GPU fed
-                // (was 35-67% util, 2.9/8G VRAM). No change to the BC
-                // objective, the data, or any hyperparameter.
+                // Truncated BPTT over windows of cfg_.bptt steps. The complete
+                // CTM state is carried across windows but detached at each
+                // boundary. The whole length-padded group moves to the device
+                // once; the recurrence itself stays sequential by construction.
                 auto d_obs  = t_obs .to(device);
                 auto d_cont = t_cont.to(device);
                 auto d_disc = t_disc.to(device);
                 auto d_mask = t_mask.to(device);
 
-                auto h = torch::zeros({B, H},
-                                      torch::TensorOptions().dtype(torch::kFloat32).device(device));
+                // Faithful-CTM truncated BPTT. z/A/Z are carried across
+                // windows inside the episode batch and detached at each window
+                // boundary, matching the inference-time recurrence. Unlike the
+                // retired GRU there is no fused cuDNN multi-step form because
+                // the ring traces feed a per-neuron nonlinear model, so the W
+                // steps stay an explicit on-device recurrence.
+                auto z0 = torch::zeros({B, ActorCriticImpl::CTM_D},
+                    torch::TensorOptions().dtype(torch::kFloat32).device(device));
+                auto a0 = torch::zeros({B, ActorCriticImpl::CTM_D, ActorCriticImpl::CTM_M},
+                    torch::TensorOptions().dtype(torch::kFloat32).device(device));
+                auto zt0 = torch::zeros({B, ActorCriticImpl::CTM_D, ActorCriticImpl::CTM_M},
+                    torch::TensorOptions().dtype(torch::kFloat32).device(device));
                 net->train();
                 for (int w0 = 0; w0 < maxT; w0 += cfg_.bptt) {
                     int w1 = std::min(maxT, w0 + cfg_.bptt);
@@ -226,38 +226,26 @@ public:
                     auto win_mask = d_mask.slice(0, w0, w1);   // [W,B]
 
                     opt.zero_grad();
-
-                    // Non-recurrent encoder for the whole window at once.
-                    auto enc = torch::relu(net->encoder(win_obs));   // [W,B,H]
-
-                    // Recurrent core. D-103b throughput: replace the manual
-                    // per-step GRUCell loop (which fired W tiny, launch-bound
-                    // kernels per window -- the dominant remaining bottleneck)
-                    // with the fused multi-step GRU op run over the whole
-                    // window at once, reusing the SAME GRUCell weights. PyTorch
-                    // GRU and GRUCell share the identical gate formulation and
-                    // (r,z,n) weight ordering, so this is the same recurrence
-                    // and the same gradients -- no change to the model, the
-                    // saved checkpoint format, the data, or any hyperparameter;
-                    // it just lets one fused (cuDNN) kernel do the sequence
-                    // instead of W separate launches.
-                    auto hx = h.unsqueeze(0);                       // [1,B,H]
-                    auto gru_out = torch::gru(
-                        enc, hx,
-                        {net->gru->weight_ih, net->gru->weight_hh,
-                         net->gru->bias_ih,   net->gru->bias_hh},
-                        /*has_biases=*/true, /*num_layers=*/1,
-                        /*dropout=*/0.0, /*train=*/true,
-                        /*bidirectional=*/false, /*batch_first=*/false);
-                    auto h_seq = std::get<0>(gru_out);              // [W,B,H]
-                    h          = std::get<1>(gru_out).squeeze(0);   // [B,H]
+                    CTMStateTuple state(z0, a0, zt0);
+                    std::vector<torch::Tensor> cm_steps;
+                    std::vector<torch::Tensor> dl_steps;
+                    cm_steps.reserve(W);
+                    dl_steps.reserve(W);
+                    for (int t = 0; t < W; ++t) {
+                        auto fo = net->forward_step(win_obs.select(0, t), state);
+                        cm_steps.push_back(std::get<0>(fo));
+                        dl_steps.push_back(std::get<2>(fo));
+                        state = std::get<5>(fo);
+                    }
+                    z0  = std::get<0>(state).detach();
+                    a0  = std::get<1>(state).detach();
+                    zt0 = std::get<2>(state).detach();
 
                     // Heads + losses, batched across the window. (value /
                     // log_std heads are intentionally not touched here -- BC
-                    // only supervises cont_mean + disc_logits, exactly as the
-                    // old per-step loop did.)
-                    auto cm   = net->cont_mean(h_seq);              // [W,B,C]
-                    auto dl   = net->disc_logits(h_seq);            // [W,B,CATS]
+                    // only supervises cont_mean + disc_logits.)
+                    auto cm   = torch::stack(cm_steps, 0);        // [W,B,C]
+                    auto dl   = torch::stack(dl_steps, 0);        // [W,B,CATS]
                     auto cont_l = ((cm - win_cont).pow(2)).sum(-1); // [W,B]
                     auto logp   = torch::log_softmax(dl, -1);       // [W,B,CATS]
                     auto ce     = -logp.gather(-1, win_disc.unsqueeze(-1)).squeeze(-1); // [W,B]
@@ -272,8 +260,6 @@ public:
                     loss.backward();
                     torch::nn::utils::clip_grad_norm_(net->parameters(), 0.5);
                     opt.step();
-
-                    h = h.detach();
 
                     // Accumulate on-device; no per-window sync.
                     epoch_cont_t  += cont_loss_sum.detach();
@@ -392,8 +378,8 @@ private:
     // Scan [ep_start, ep_end) for non-NOOP (trigger) events and replicate a
     // short [t-trig_pre, t+trig_post) window around each, cfg_.trigger_oversample
     // times. The window starts mid-episode (Episode.start is a global index, so
-    // this is supported directly); the GRU just starts that window from h=0,
-    // the same as any truncated-BPTT boundary.
+    // this is supported directly); the CTM starts that window from zeroed
+    // traces, the same as any truncated-BPTT boundary.
     void add_trigger_windows(int ep_start, int ep_end) {
         if (eff_trig_os_ <= 0) return;
         for (int g = ep_start; g < ep_end; ++g) {

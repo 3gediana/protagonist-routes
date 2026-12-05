@@ -59,10 +59,9 @@ ObsAblationConfig parseObsAblation() {
         {"water",     145, 148},
         {"threat",    148, 151},   // nearest wolf (biggest hazard)
         {"biome",     151, 157},
-        {"lastact",   164, 183},
-        {"spatial",   183, 567},   // 8x8x6 cognitive map (internal world model)
-        {"nutrition", 567, 569},
-        {"weather",   569, 573},   // ambient/slope + rain/wetness direct sense
+        {"nutrition", 164, 166},
+        {"weather",   166, 170},   // ambient/slope + rain/wetness direct sense
+        {"tech",      170, 179},   // reserved tech-tree direct senses
     };
 
     std::string s(raw);
@@ -526,66 +525,28 @@ void ObservationBuilder::compose(const dp::world::World&         world,
         }
     }
 
-    // ---- SpatialMemory window (8x8x6 = 384) ----------------------------
-    // Cognitive map read-out, gives PPO the equivalent of "what I've seen
-    // within ~64 m of myself this life". Written into out at offset p
-    // first (we'll bump p afterwards) since SpatialMemory::read_window
-    // takes a plain float* and fills WINDOW_DIM consecutive floats.
-    spatial.read_window(s.pos_x, s.pos_y, out.data() + p + 19);
-    // Reserve the 384 slots; we still need to fill last_action *before*
-    // them (slots are contiguous in the layout). Do that now.
-    int spatial_offset_save = p + 19;
-    (void)spatial_offset_save;  // already written, p advances at the end
+    // The former last_action echo (19 slots) and SpatialMemory window (384
+    // slots) deliberately end at slot 163. CTM carries memory internally;
+    // feeding hand-written memory back through obs would duplicate and weaken
+    // that mechanism. `spatial` remains in the signature because Environment
+    // and the viewer still maintain/visualise the cognitive-map system, but
+    // it is no longer consumed here.
+    (void)spatial;
 
-    // ---- last_action (3 continuous + 16 discrete = 19) -----------------
-    // Standard RL trick: feed the previous action back into the obs so a
-    // recurrent or feed-forward policy can maintain intent / momentum.
-    {
-        const AgentAction& la = agent.last_action();
-        out[p++] = clamp_norm(la.move_x);
-        out[p++] = clamp_norm(la.move_y);
-        out[p++] = clamp_norm(la.yaw_rate / 3.14159265f);   // rad/s -> ~unit
-        // Discrete flags in the same order as ACTION_DISCRETE_DIM (16):
-        out[p++] = la.eat                  ? 1.0f : 0.0f;
-        out[p++] = la.drink                ? 1.0f : 0.0f;
-        out[p++] = la.attack               ? 1.0f : 0.0f;
-        out[p++] = la.collect              ? 1.0f : 0.0f;
-        out[p++] = la.place_shelter        ? 1.0f : 0.0f;
-        out[p++] = la.craft_spear          ? 1.0f : 0.0f;
-        out[p++] = la.sleep                ? 1.0f : 0.0f;
-        out[p++] = la.craft_grass_dress    ? 1.0f : 0.0f;
-        out[p++] = la.craft_fur_cloak      ? 1.0f : 0.0f;
-        out[p++] = la.wear_clothes         ? 1.0f : 0.0f;
-        out[p++] = la.place_blueprint      ? 1.0f : 0.0f;
-        out[p++] = la.cycle_building_type  ? 1.0f : 0.0f;
-        out[p++] = la.deposit_to_site      ? 1.0f : 0.0f;
-        out[p++] = la.plant_seed           ? 1.0f : 0.0f;
-        out[p++] = la.water_plot           ? 1.0f : 0.0f;
-        out[p++] = la.feed_tame            ? 1.0f : 0.0f;
-    }
-
-    // Advance p past the SpatialMemory window we already wrote above.
-    p += SpatialMemory::WINDOW_DIM;
-
-    // ---- nutrition bars (2) — decision_blueprint_nutrition §3a -----------
-    // protein/vitamin normalised /100, appended last (indices 567, 568).
-    // When nutrition is OFF the bars stay at 100 so these read 1.0/1.0 (a
-    // constant), and a warm-started bc_v9 (zero-padded encoder columns) is
-    // mathematically blind to them — behaviour identical to the old world.
+    // ---- nutrition bars (2) — indices 164,165 in the compact tail --------
+    // protein/vitamin normalised /100. When nutrition is OFF the bars stay at
+    // 100 so these read 1.0/1.0 (a constant).
     out[p++] = clamp01(vital_state.protein / 100.0f);
     out[p++] = clamp01(vital_state.vitamin / 100.0f);
 
-    // ---- S5 world realism: environment direct-sense (2) ------------------
-    // Appended at the VERY END (indices 569, 570) so 0..568 stay byte-stable
-    // and a 569-dim v6/BC first layer warm-starts by zero-padding these 2 new
-    // encoder columns (surgery). These let the protagonist FEEL the new world:
-    //   [569] ambient climate target /100 — the temperature its body is being
+    // ---- environment direct-sense (2), indices 166,167 -------------------
+    //   [166] ambient climate target /100 — the temperature its body is being
     //         pulled toward right now (0=cold: night/mountain, 1=hot: desert
     //         daytime, 0.5=mild). Lets the policy pre-empt freezing/overheating
-    //         (build fire / wear clothes) BEFORE temperature actually drops,
-    //         matching the VitalSystem drift target exactly.
-    //   [570] terrain slope under the feet = |grad h| (rise/run, capped 1.0),
-    //         the same quantity that now costs extra stamina + slows movement.
+    //         BEFORE temperature actually drops, matching the VitalSystem
+    //         drift target exactly.
+    //   [167] terrain slope under the feet = |grad h| (rise/run, capped 1.0),
+    //         the same quantity that costs extra stamina + slows movement.
     {
         float sun_h = day.sun_height_normalized();
         auto  bm    = world.biome_at(s.pos_x, s.pos_y);
@@ -603,23 +564,19 @@ void ObservationBuilder::compose(const dp::world::World&         world,
         out[p++] = sl > 1.0f ? 1.0f : sl;
     }
 
-    // ---- Stage W1 world coherence: weather direct-sense (2) --------------
-    // [571] global rain intensity (sky), [572] the agent's own wetness. Both
-    // 0 when weather is disabled, so a warm-started (zero-padded) first layer
-    // is blind to them and the old world behaves identically. Lets the policy
-    // FEEL a shower coming and that it is getting soaked, so it can re-light a
-    // fire / take cover / wear clothes before the cold drain bites.
+    // ---- weather direct-sense (2), indices 168,169 -----------------------
+    // [168] global rain intensity (sky), [169] the agent's own wetness. Both
+    // are 0 when weather is disabled. Lets the policy FEEL a shower coming and
+    // that it is getting soaked before the cold drain bites.
     out[p++] = clamp01(rain_intensity);
     out[p++] = clamp01(wetness);
 
-    // ---- D-122 one-pot tech-tree: reserved sense block (9 slots) ---------
-    // Locked in now; each reads 0 until its rung's system lands, so a
-    // warm-started champion (zero-padded encoder cols) is blind to them and
-    // the old world behaves byte-identically. RUNG code will replace these
-    // zeros with real signals (near_cookfire, ore_in_reach, has_axe, ...).
+    // ---- tech-tree reserved sense block (9 slots), indices 170..178 ------
+    // Environment::write_observation overwrites these zeros with the live
+    // rung signals (near_cookfire, ore_in_reach, has_axe, ...).
     for (int i = 0; i < OBS_TECH_RESERVED; ++i) out[p++] = 0.0f;
 
-    // p should equal SIZE here.
+    // p must equal SIZE (=179) here.
 
     // A3 counterfactual probe: zero any channel groups named in DP_OBS_ABLATE.
     // No-op unless the env var is set (i.e. only during diagnostic eval runs).
