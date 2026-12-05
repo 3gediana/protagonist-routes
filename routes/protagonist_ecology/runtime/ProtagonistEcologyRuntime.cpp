@@ -3581,6 +3581,18 @@ void accumulateGenomeBehavior(
     }
 }
 
+void assignPopulationGenomeId(IGenome& genome, GenomeId id) {
+    if (auto* protagonist_genome = dynamic_cast<ProtagonistGenome*>(&genome)) {
+        protagonist_genome->setId(id);
+        return;
+    }
+    if (auto* neat_genome = dynamic_cast<NeatGenome*>(&genome)) {
+        neat_genome->setId(id);
+        return;
+    }
+    throw std::runtime_error("unsupported population genome type");
+}
+
 std::vector<EvaluatedIndividual> collectEvaluated(const std::vector<std::unique_ptr<IGenome>>& population,
                                                   const std::unordered_map<GenomeId, double>& fitness_sum,
                                                   std::size_t episodes) {
@@ -5059,13 +5071,7 @@ int ProtagonistEcologyRuntime::runTraining() {
                 for (auto& eb : r.born_per_species[i]) {
                     if (eb.genome == nullptr) continue;
                     const GenomeId gid{next_born_id++};
-                    if (auto* protagonist_genome = dynamic_cast<ProtagonistGenome*>(eb.genome.get())) {
-                        protagonist_genome->setId(gid);
-                    } else if (auto* neat_genome = dynamic_cast<NeatGenome*>(eb.genome.get())) {
-                        neat_genome->setId(gid);
-                    } else {
-                        throw std::runtime_error("unsupported born-child genome type");
-                    }
+                    assignPopulationGenomeId(*eb.genome, gid);
                     species_fitness_sum[i][gid] += eb.fitness * static_cast<double>(episodes_per_generation);
                     species_contexts[i].population.push_back(std::move(eb.genome));
                     ++injected_total;
@@ -5693,6 +5699,43 @@ int ProtagonistEcologyRuntime::runTraining() {
                 auto raw_i = rawGenomePointers(species_contexts[i].population);
                 next_species_populations.push_back(
                     species_contexts[i].evolution->reproduce(species_evaluated[i], raw_i, nullptr));
+            }
+
+            std::uint64_t highest_genome_id = 0;
+            auto observe_next_id = [&highest_genome_id](const std::vector<std::unique_ptr<IGenome>>& genomes) {
+                for (const auto& genome : genomes) {
+                    if (genome != nullptr) {
+                        highest_genome_id = std::max(highest_genome_id, genome->id().value);
+                    }
+                }
+            };
+            observe_next_id(next_population);
+            for (const auto& species_population : next_species_populations) {
+                observe_next_id(species_population);
+            }
+
+            std::unordered_set<GenomeId> used_genome_ids;
+            std::size_t reassigned_genome_ids = 0;
+            auto ensure_unique_ids = [&](std::vector<std::unique_ptr<IGenome>>& genomes) {
+                for (const auto& genome : genomes) {
+                    if (genome == nullptr) continue;
+                    if (used_genome_ids.insert(genome->id()).second) continue;
+                    GenomeId replacement{++highest_genome_id};
+                    while (used_genome_ids.contains(replacement)) {
+                        replacement = GenomeId{++highest_genome_id};
+                    }
+                    assignPopulationGenomeId(*genome, replacement);
+                    used_genome_ids.insert(replacement);
+                    ++reassigned_genome_ids;
+                }
+            };
+            ensure_unique_ids(next_population);
+            for (auto& species_population : next_species_populations) {
+                ensure_unique_ids(species_population);
+            }
+            if (reassigned_genome_ids > 0) {
+                spdlog::warn("Gen {}: reassigned {} colliding genome ids across coexisting species",
+                             generation, reassigned_genome_ids);
             }
         }
 
