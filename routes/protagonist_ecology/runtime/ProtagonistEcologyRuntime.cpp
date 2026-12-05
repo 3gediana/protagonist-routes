@@ -1136,6 +1136,21 @@ void copyIfExists(const std::filesystem::path& from, const std::filesystem::path
     std::filesystem::copy_file(from, to, std::filesystem::copy_options::overwrite_existing, ec);
 }
 
+std::uint64_t checkpointGenomeFileId(const std::filesystem::path& path) {
+    const auto stem = path.stem().string();
+    constexpr std::string_view prefix = "genome_";
+    if (!stem.starts_with(prefix)) {
+        return 0;
+    }
+    return static_cast<std::uint64_t>(std::stoull(stem.substr(prefix.size())));
+}
+
+void sortCheckpointGenomePaths(std::vector<std::filesystem::path>& genome_paths) {
+    std::sort(genome_paths.begin(), genome_paths.end(), [](const auto& lhs, const auto& rhs) {
+        return checkpointGenomeFileId(lhs) < checkpointGenomeFileId(rhs);
+    });
+}
+
 std::size_t saveNeatCheckpointPopulation(const std::vector<std::unique_ptr<IGenome>>& population,
                                          const std::filesystem::path& checkpoint_dir,
                                          std::vector<std::string>& saved_files) {
@@ -1179,7 +1194,7 @@ std::vector<std::unique_ptr<IGenome>> loadBackgroundCheckpointPopulation(const P
             genome_paths.push_back(entry.path());
         }
     }
-    std::sort(genome_paths.begin(), genome_paths.end());
+    sortCheckpointGenomePaths(genome_paths);
 
     std::vector<std::unique_ptr<IGenome>> population;
     population.reserve(genome_paths.size());
@@ -1456,7 +1471,7 @@ std::vector<std::unique_ptr<IGenome>> loadProtagonistCheckpointPopulation(const 
             genome_paths.push_back(entry.path());
         }
     }
-    std::sort(genome_paths.begin(), genome_paths.end());
+    sortCheckpointGenomePaths(genome_paths);
 
     std::vector<std::unique_ptr<IGenome>> population;
     population.reserve(genome_paths.size());
@@ -5732,6 +5747,16 @@ int ProtagonistEcologyRuntime::runTraining() {
             ensure_unique_ids(next_population);
             for (auto& species_population : next_species_populations) {
                 ensure_unique_ids(species_population);
+            }
+            auto sort_population_by_id = [](std::vector<std::unique_ptr<IGenome>>& genomes) {
+                std::sort(genomes.begin(), genomes.end(), [](const auto& lhs, const auto& rhs) {
+                    if (lhs == nullptr || rhs == nullptr) return rhs != nullptr;
+                    return lhs->id().value < rhs->id().value;
+                });
+            };
+            sort_population_by_id(next_population);
+            for (auto& species_population : next_species_populations) {
+                sort_population_by_id(species_population);
             }
             if (reassigned_genome_ids > 0) {
                 spdlog::warn("Gen {}: reassigned {} colliding genome ids across coexisting species",
