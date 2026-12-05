@@ -262,6 +262,30 @@ GPU random-feature memory scan（约 944 条 trial 记录）显示：
 
 已启动 `balancedreward` seed108 15 代对照：`food_weight 10→2`、`survival_weight 1→100`、`intrinsic_weight 4→1`、`combat_weight 1→0.2`、raw death penalty `50`、`hunt=2`、`throw_attempt=-0.1`。目标是测试 reward scale 修正后，fitness 是否开始和建设/库存/生存对齐，而不是只奖励吃东西和动作垃圾。
 
+`balancedreward` seed108 结果：
+
+| 配置 | mean last5 fitness | deposits | craft | worksites | survivors | hunt | throw attempts |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| CTM h256 | 1183.7 | 46 | 20 | 1（gen12） | 151 | 105 | 17013 |
+| dense64 | 1551.8 | 19 | 3 | 2（gen3/5，last5 为 0） | 79 | 174 | 29664 |
+
+reward 分量（每 protagonist-evaluation）也确认 rescale 生效：
+
+| 配置 | survival | food | goal | combat | communication | construction |
+|---|---:|---:|---:|---:|---:|---:|
+| CTM h256 | 134.2 | 226.2 | 456.9 | 50.2 | 267.9 | 0.6 |
+| dense64 | 111.8 | 308.1 | 607.0 | 65.7 | 251.0 | 0.7 |
+
+解释：
+
+- food 不再统治 fitness；survival 从约 `1` 提升到 `112–134`，CTM 的总存活也几乎翻倍于 dense64。
+- CTM 在 deposits、craft、survival 上明显领先，且唯一 late worksite 是 CTM gen12；dense64 的两个 worksite 都在早期，last5 没有 completion。
+- dense64 仍靠更高的 food/goal reward 拿到更高 fitness，说明 fitness 仍未完全等于目标行为。
+- construction reward 平均仍不到 `1`，因为 completion 太稀疏；真正瓶颈前移到“材料送达 active worksite”的 dense gradient。
+- throw spam 没消失，但 CTM 明显少于 dense64（`17k vs 30k`）。
+
+下一步已启动 `deliveryreward`：在 balancedreward 基础上把 `approach_worksite_reward` 从默认 `0.01` 提高到 `1.0`。原默认值即使搬运 50 格也只给约 `0.5` reward，几乎等于没有；提高后测试材料配送是否能成为可学习梯度。
+
 ## 诚实结论
 
 本轮 CTM-lite 是成功的工程原型和失败的强性能声明：它证明了低成本 recurrent memory 可以接入 PE 并训练，但没有证明它在当前生态任务中比 dense 更能产生像样群体行为。当前最像瓶颈的不是脑容量，而是任务/奖励/世界执行层没有给记忆型行为足够的可学习回报。更强的建设 shaping 能让建设发生，但目前主要帮助 dense control；因此下一步应区分“奖励工程有效”和“记忆架构有优势”这两个问题。
