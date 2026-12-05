@@ -71,7 +71,7 @@ void NurseryPickUpCapability::apply(IAgent& agent, IWorld& world, std::span<cons
             continue;
         }
         const bool in_stockpile = base != nullptr && base->inStockpile(candidate->pos);
-        if (in_stockpile && !allow_stockpile_pickup) {
+        if (in_stockpile && !allow_stockpile_pickup && candidate->type != ObjectType::Spear) {
             continue;
         }
         if (candidate->heavy && canCoordinateHeavyPickup(concrete, *candidate, agent_layer, pick_radius_)) {
@@ -85,7 +85,7 @@ void NurseryPickUpCapability::apply(IAgent& agent, IWorld& world, std::span<cons
                 continue;
             }
             const bool in_stockpile = base != nullptr && base->inStockpile(candidate->pos);
-            if (in_stockpile && !allow_stockpile_pickup) {
+            if (in_stockpile && !allow_stockpile_pickup && candidate->type != ObjectType::Spear) {
                 continue;
             }
             selected = candidate;
