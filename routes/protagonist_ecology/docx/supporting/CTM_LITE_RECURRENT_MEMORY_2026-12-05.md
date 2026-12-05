@@ -200,6 +200,7 @@ GPU random-feature memory scan（约 944 条 trial 记录）显示：
 - 加强 deposit shaping（seed101）让 last5 deposits 从 0 升到 4，但仍无 worksite。
 - seed102 的 h256 CTM 在 generation 11 出现首个 `worksite_completion_events=1`；这证明机制可跑通，但不能证明自主建设已经涌现。
 - 同 seed102 dense64 对照 last5 avg fitness 更高（`4267.2` vs `1709.5`），但 deposits 为 0、worksite 为 0；CTM 组 deposits 为 9、worksite 为 1。这是首个“CTM 可能有行为生态位”的线索，但目前只是单 seed、强 scaffold、且 fitness 更低，不能当成结论。
+- seed103 复现推翻了这个线索：dense64 达到 deposits `29`、craft `2`、worksites `2`、last5 avg `4692.2`；CTM 为 deposits `19`、craft `8`、worksites `0`、last5 avg `2615.7`。因此 scaffold 确实能打开建设链，但结果强 seed-dependent，且 dense 在 fitness 上仍明显更强。
 
 ## 诚实结论
 
