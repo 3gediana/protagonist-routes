@@ -4069,6 +4069,18 @@ int ProtagonistEcologyRuntime::runTraining() {
                   params.substep_dt);
         return 1;
     }
+    if (route.memory_trial.enabled) {
+        const double required_episode_seconds = route.memory_trial.cue_duration_seconds
+            + route.memory_trial.hold_duration_seconds
+            + route.memory_trial.choice_deadline_seconds;
+        if (params.episode_duration_seconds < required_episode_seconds) {
+            LOG_ERROR("ProtagonistEcologyRuntime: memory_trial episode duration {} is shorter than cue + hold + choice deadline {}",
+                      params.episode_duration_seconds,
+                      required_episode_seconds);
+            return 1;
+        }
+    }
+
     const std::size_t episodes_per_generation = std::max<std::size_t>(params.episodes_per_generation, 1);
 
     const std::size_t requested_threads = params.num_threads;
