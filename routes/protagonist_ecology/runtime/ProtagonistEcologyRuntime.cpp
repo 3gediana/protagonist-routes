@@ -2192,7 +2192,7 @@ void evaluatePopulation(World2D& world,
         }
 
         for (auto* agent : agent_layer->agents()) {
-            if (agent == nullptr || !protagonist_ids.contains(agent->genomeId())) {
+            if (!is_protagonist_agent(agent)) {
                 continue;
             }
             auto* concrete = dynamic_cast<Agent*>(agent);
@@ -3717,7 +3717,8 @@ void accumulateGenomeFitness(World2D& world,
 void accumulateGenomeBehavior(
     World2D& world,
     const std::vector<std::unique_ptr<IGenome>>& population,
-    std::unordered_map<GenomeId, BehaviorDescriptor>& behavior_per_genome) {
+    std::unordered_map<GenomeId, BehaviorDescriptor>& behavior_per_genome,
+    bool include_inworld_protagonist_offspring = false) {
     auto* agent_layer = world.getLayer<AgentLayer>();
     if (agent_layer == nullptr) {
         return;
@@ -3730,12 +3731,14 @@ void accumulateGenomeBehavior(
         }
     }
     for (const auto* a : agent_layer->agents()) {
-        if (a == nullptr || !protagonist_ids.contains(a->genomeId())) {
+        const auto* concrete = dynamic_cast<const Agent*>(a);
+        if (a == nullptr || concrete == nullptr) {
             continue;
         }
-        const auto* concrete = dynamic_cast<const Agent*>(a);
-        if (concrete == nullptr) {
-            continue;
+        if (!protagonist_ids.contains(a->genomeId())) {
+            if (!include_inworld_protagonist_offspring || concrete->archetypeTag() != 0) {
+                continue;
+            }
         }
         auto& bd = behavior_per_genome[concrete->genomeId()];
         bd.chop_count    += concrete->goalCompletionTotal(static_cast<int>(GoalType::ChopTree));
@@ -5011,7 +5014,8 @@ int ProtagonistEcologyRuntime::runTraining() {
                 // throughout the episode (Agent::reset clears them on
                 // spawn). Run before world destruction; sums across
                 // episodes give a stable BD per genome.
-                accumulateGenomeBehavior(*world, population, result.behavior_per_genome);
+                accumulateGenomeBehavior(*world, population, result.behavior_per_genome,
+                                         generation_route.population.protagonist_offspring_evolution_enabled);
                 for (std::size_t i = 0; i < background_view.size(); ++i) {
                     if (background_view[i].population != nullptr) {
                         accumulateGenomeFitness(*world, *background_view[i].population, result.species_fitness_sum[i]);
@@ -5114,6 +5118,49 @@ int ProtagonistEcologyRuntime::runTraining() {
             }
         }
 
+        std::size_t injected_protagonist_offspring = 0;
+        if (route.population.protagonist_offspring_evolution_enabled) {
+            std::unordered_set<GenomeId> used_genome_ids;
+            used_genome_ids.reserve(population.size() * 2);
+            for (const auto& genome : population) {
+                if (genome != nullptr) {
+                    used_genome_ids.insert(genome->id());
+                }
+            }
+            for (auto& r : episode_results) {
+                for (auto& eb : r.protagonist_born) {
+                    if (eb.genome == nullptr) continue;
+                    // PopulationLayer id allocation restarts in each episode/world, so
+                    // in-world child ids are not unique across generations or episodes.
+                    // Reassign bridge genomes to a collision-checked runtime range
+                    // before they become training-population founders.
+                    const auto old_gid = eb.genome->id();
+                    GenomeId fresh_gid{next_injected_protagonist_genome_id};
+                    while (used_genome_ids.contains(fresh_gid)) {
+                        fresh_gid = GenomeId{++next_injected_protagonist_genome_id};
+                    }
+                    ++next_injected_protagonist_genome_id;
+                    if (auto* protagonist = dynamic_cast<ProtagonistGenome*>(eb.genome.get())) {
+                        protagonist->setId(fresh_gid);
+                    }
+                    const auto gid = eb.genome->id();
+                    used_genome_ids.insert(gid);
+                    fitness_sum[gid] += eb.fitness * static_cast<double>(episodes_per_generation);
+                    if (auto bd_it = r.behavior_per_genome.find(old_gid); bd_it != r.behavior_per_genome.end()) {
+                        r.behavior_per_genome[gid] = bd_it->second;
+                        r.behavior_per_genome.erase(bd_it);
+                    }
+                    population.push_back(std::move(eb.genome));
+                    ++injected_protagonist_offspring;
+                }
+                r.protagonist_born.clear();
+            }
+            if (injected_protagonist_offspring > 0) {
+                spdlog::info("PopulationLayer→protagonist bridge: injected {} in-world offspring into breeding candidates",
+                             injected_protagonist_offspring);
+            }
+        }
+
         // L2.8 v14 ME-NEAT: per-genome BD aggregated across episodes.
         // Built up alongside the existing per-genome fitness_sum, then
         // submitted to the QualityDiversityArchive after evaluated[] is
@@ -5192,31 +5239,6 @@ int ProtagonistEcologyRuntime::runTraining() {
         behavior.throw_hits = ThrowCarriedObjectCapability::throw_hits.load();
         behavior.hunt_attempts = ProtagonistHuntCapability::hunt_attempts.load();
         behavior.hunt_successes = ProtagonistHuntCapability::hunt_successes.load();
-
-        std::size_t injected_protagonist_offspring = 0;
-        if (route.population.protagonist_offspring_evolution_enabled) {
-            for (auto& r : episode_results) {
-                for (auto& eb : r.protagonist_born) {
-                    if (eb.genome == nullptr) continue;
-                    // PopulationLayer id allocation restarts in each episode/world, so
-                    // in-world child ids are not unique across generations. Reassign
-                    // bridge genomes to a runtime-monotonic range before they become
-                    // training-population founders.
-                    if (auto* protagonist = dynamic_cast<ProtagonistGenome*>(eb.genome.get())) {
-                        protagonist->setId(GenomeId{next_injected_protagonist_genome_id++});
-                    }
-                    const auto gid = eb.genome->id();
-                    fitness_sum[gid] += eb.fitness * static_cast<double>(episodes_per_generation);
-                    population.push_back(std::move(eb.genome));
-                    ++injected_protagonist_offspring;
-                }
-                r.protagonist_born.clear();
-            }
-            if (injected_protagonist_offspring > 0) {
-                spdlog::info("PopulationLayer→protagonist bridge: injected {} in-world offspring into breeding candidates",
-                             injected_protagonist_offspring);
-            }
-        }
 
         const auto evaluated = collectEvaluated(population, fitness_sum, episodes_per_generation);
         const auto stats = computeStats(evaluated);
