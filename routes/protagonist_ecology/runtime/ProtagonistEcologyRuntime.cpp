@@ -1801,6 +1801,19 @@ void evaluatePopulation(World2D& world,
     for (const auto& genome : population) {
         protagonist_ids.insert(genome->id());
     }
+    const auto is_protagonist_agent = [&](const IAgent* agent) {
+        if (agent == nullptr) {
+            return false;
+        }
+        if (protagonist_ids.contains(agent->genomeId())) {
+            return true;
+        }
+        if (!route.population.protagonist_reproduction_enabled) {
+            return false;
+        }
+        const auto* concrete = dynamic_cast<const Agent*>(agent);
+        return concrete != nullptr && concrete->archetypeTag() == 0;
+    };
     std::unordered_map<GenomeId, SpeciesArchetype> bg_archetype_by_id;
     for (const auto& species : background_species) {
         if (species.population == nullptr) continue;
@@ -2138,7 +2151,7 @@ void evaluatePopulation(World2D& world,
                 // skip them; protagonists are filtered by genome id.
                 for (auto* agent : agent_layer->agents()) {
                     if (agent == nullptr || !agent->alive()) continue;
-                    if (!protagonist_ids.contains(agent->genomeId())) continue;
+                    if (!is_protagonist_agent(agent)) continue;
                     auto* concrete = dynamic_cast<Agent*>(agent);
                     if (concrete == nullptr) continue;
                     bool near_any_site = false;
@@ -2169,7 +2182,7 @@ void evaluatePopulation(World2D& world,
         std::vector<Agent*> alive_protagonists;
         alive_protagonists.reserve(population.size());
         for (auto* agent : agent_layer->agents()) {
-            if (agent == nullptr || !protagonist_ids.contains(agent->genomeId())) {
+            if (!is_protagonist_agent(agent)) {
                 continue;
             }
             auto* concrete = dynamic_cast<Agent*>(agent);
@@ -4779,6 +4792,8 @@ int ProtagonistEcologyRuntime::runTraining() {
                            static_cast<std::uint32_t>(route.random_seed + 0x1A2B));
     }
 
+    std::uint64_t next_injected_protagonist_genome_id = 20'000'000;
+
     for (std::size_t generation = start_generation; generation < params.generations; ++generation) {
         if (stop_requested_.load()) {
             break;
@@ -4835,6 +4850,7 @@ int ProtagonistEcologyRuntime::runTraining() {
                 double fitness = 0.0;
             };
             std::vector<std::vector<EpisodeBorn>> born_per_species;
+            std::vector<EpisodeBorn> protagonist_born;
         };
         std::vector<EpisodeResult> episode_results(episodes_per_generation);
         for (auto& r : episode_results) {
@@ -5025,6 +5041,14 @@ int ProtagonistEcologyRuntime::runTraining() {
                             if (bc.genome_clone == nullptr) continue;
                             if (bc.archetype_tag == static_cast<std::uint8_t>(SpeciesArchetype::Protagonist)) {
                                 ++result.behavior.protagonist_births;
+                                if (generation_route.population.protagonist_offspring_evolution_enabled) {
+                                    const auto fit_it = fitness_by_aid.find(bc.agent_id.value);
+                                    EpisodeResult::EpisodeBorn eb;
+                                    eb.genome = std::move(bc.genome_clone);
+                                    eb.fitness = fit_it == fitness_by_aid.end() ? 0.0 : fit_it->second;
+                                    result.protagonist_born.push_back(std::move(eb));
+                                }
+                                continue;
                             }
                             // archetype_tag follows SpeciesArchetype enum (0=Protagonist).
                             // Background species slots in species_contexts are indexed
@@ -5168,6 +5192,31 @@ int ProtagonistEcologyRuntime::runTraining() {
         behavior.throw_hits = ThrowCarriedObjectCapability::throw_hits.load();
         behavior.hunt_attempts = ProtagonistHuntCapability::hunt_attempts.load();
         behavior.hunt_successes = ProtagonistHuntCapability::hunt_successes.load();
+
+        std::size_t injected_protagonist_offspring = 0;
+        if (route.population.protagonist_offspring_evolution_enabled) {
+            for (auto& r : episode_results) {
+                for (auto& eb : r.protagonist_born) {
+                    if (eb.genome == nullptr) continue;
+                    // PopulationLayer id allocation restarts in each episode/world, so
+                    // in-world child ids are not unique across generations. Reassign
+                    // bridge genomes to a runtime-monotonic range before they become
+                    // training-population founders.
+                    if (auto* protagonist = dynamic_cast<ProtagonistGenome*>(eb.genome.get())) {
+                        protagonist->setId(GenomeId{next_injected_protagonist_genome_id++});
+                    }
+                    const auto gid = eb.genome->id();
+                    fitness_sum[gid] += eb.fitness * static_cast<double>(episodes_per_generation);
+                    population.push_back(std::move(eb.genome));
+                    ++injected_protagonist_offspring;
+                }
+                r.protagonist_born.clear();
+            }
+            if (injected_protagonist_offspring > 0) {
+                spdlog::info("PopulationLayer→protagonist bridge: injected {} in-world offspring into breeding candidates",
+                             injected_protagonist_offspring);
+            }
+        }
 
         const auto evaluated = collectEvaluated(population, fitness_sum, episodes_per_generation);
         const auto stats = computeStats(evaluated);
@@ -5823,6 +5872,10 @@ int ProtagonistEcologyRuntime::runTraining() {
         std::vector<std::vector<std::unique_ptr<IGenome>>> next_species_populations;
         if (need_post_reproduction_state) {
             auto raw = rawGenomePointers(population);
+            const std::size_t protagonist_target_size =
+                route.population.protagonist_offspring_evolution_enabled
+                    ? route.protagonist.count
+                    : evaluated.size();
             // L2.9 v15: if archive_breeding is on, bypass EliteSelection +
             // Tournament entirely and breed by sampling parents uniformly
             // from filled archive cells (standard MAP-Elites). v14's
@@ -5845,7 +5898,7 @@ int ProtagonistEcologyRuntime::runTraining() {
                     next_population = protag_evolution->reproduceFromArchiveGenomes(
                         archive_genomes,
                         raw,
-                        evaluated.size(),
+                        protagonist_target_size,
                         generation,
                         route.me_neat_init_generations,
                         route.me_neat_line_sigma,
@@ -5855,7 +5908,7 @@ int ProtagonistEcologyRuntime::runTraining() {
                     next_population = protag_evolution->reproduceFromArchive(
                         archive_ids,
                         raw,
-                        evaluated.size(),
+                        protagonist_target_size,
                         generation,
                         route.me_neat_init_generations,
                         route.me_neat_line_sigma,
@@ -5877,7 +5930,9 @@ int ProtagonistEcologyRuntime::runTraining() {
                     }
                     breed_evaluated = &evaluated_for_breeding;
                 }
-                next_population = evolution.reproduce(*breed_evaluated, raw, nullptr);
+                next_population = route.population.protagonist_offspring_evolution_enabled
+                    ? evolution.reproduceWithPopulationSize(*breed_evaluated, raw, protagonist_target_size, nullptr)
+                    : evolution.reproduce(*breed_evaluated, raw, nullptr);
             }
             next_species_populations.reserve(species_contexts.size());
             for (std::size_t i = 0; i < species_contexts.size(); ++i) {

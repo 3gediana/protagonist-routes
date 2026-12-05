@@ -38,8 +38,16 @@ std::vector<std::unique_ptr<IGenome>> ProtagonistEvolution::reproduce(
     const std::vector<EvaluatedIndividual>& evaluated,
     const std::vector<IGenome*>& current_genomes,
     const std::vector<std::pair<GenomeId, GenomeId>>* mating_pairs) {
+    return reproduceWithPopulationSize(evaluated, current_genomes, evaluated.size(), mating_pairs);
+}
+
+std::vector<std::unique_ptr<IGenome>> ProtagonistEvolution::reproduceWithPopulationSize(
+    const std::vector<EvaluatedIndividual>& evaluated,
+    const std::vector<IGenome*>& current_genomes,
+    std::size_t population_size,
+    const std::vector<std::pair<GenomeId, GenomeId>>* mating_pairs) {
     (void)mating_pairs;
-    if (evaluated.empty() || current_genomes.empty()) {
+    if (evaluated.empty() || current_genomes.empty() || population_size == 0) {
         return {};
     }
 
@@ -54,10 +62,13 @@ std::vector<std::unique_ptr<IGenome>> ProtagonistEvolution::reproduce(
     TournamentSelection tournament_selector(tournament_size_, static_cast<std::uint32_t>(rng_()));
 
     std::vector<std::unique_ptr<IGenome>> next_generation;
-    next_generation.reserve(evaluated.size());
+    next_generation.reserve(population_size);
 
     const auto elites = elite_selector.select(evaluated);
     for (const auto& elite : elites) {
+        if (next_generation.size() >= population_size) {
+            break;
+        }
         const auto* elite_genome = findGenome(current_genomes, elite.genome_id);
         if (elite_genome == nullptr) {
             throw std::runtime_error("Elite protagonist genome not found");
@@ -68,7 +79,7 @@ std::vector<std::unique_ptr<IGenome>> ProtagonistEvolution::reproduce(
         next_generation.push_back(std::move(child));
     }
 
-    while (next_generation.size() < evaluated.size()) {
+    while (next_generation.size() < population_size) {
         const auto parent_a_eval = tournament_selector.selectOne(evaluated);
         const auto parent_b_eval = tournament_selector.selectOne(evaluated);
         const auto* parent_a = findGenome(current_genomes, parent_a_eval.genome_id);

@@ -293,6 +293,7 @@ struct DiseaseConfig {
 struct PopulationConfig {
     bool enabled{true};
     bool protagonist_reproduction_enabled{false};
+    bool protagonist_offspring_evolution_enabled{false};
     SimTimeSeconds reproduction_check_interval{5.0};
     float reproduction_radius{8.0f};
     float reproduction_min_energy{60.0f};

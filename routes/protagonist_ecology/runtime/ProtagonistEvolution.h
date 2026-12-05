@@ -43,6 +43,14 @@ public:
         const std::vector<IGenome*>& current_genomes,
         const std::vector<std::pair<GenomeId, GenomeId>>* mating_pairs = nullptr) override;
 
+    // Explicit-size variant used when in-world offspring are injected as
+    // breeding candidates without allowing the training population to grow.
+    std::vector<std::unique_ptr<IGenome>> reproduceWithPopulationSize(
+        const std::vector<EvaluatedIndividual>& evaluated,
+        const std::vector<IGenome*>& current_genomes,
+        std::size_t population_size,
+        const std::vector<std::pair<GenomeId, GenomeId>>* mating_pairs = nullptr);
+
     // L2.9 v15 "real" ME-NEAT path. Replaces EliteSelection + Tournament
     // with archive-uniform parent sampling (Mouret 2015 Tutorial step
     // "Pick two elites from the Archive"). Behaviour:
