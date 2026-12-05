@@ -46,8 +46,14 @@ def parse_log_seconds(log_path):
 
 
 def summarize(run_dir, run_name, logs_dir):
-    fit = unique_by_generation(read_rows(os.path.join(run_dir, "fitness.csv")))
-    beh = unique_by_generation(read_rows(os.path.join(run_dir, "protagonist_behaviors.csv")))
+    fitness_path = os.path.join(run_dir, "fitness.csv")
+    behavior_path = os.path.join(run_dir, "protagonist_behaviors.csv")
+    if not os.path.exists(fitness_path) or not os.path.exists(behavior_path):
+        return None
+    fit = unique_by_generation(read_rows(fitness_path))
+    beh = unique_by_generation(read_rows(behavior_path))
+    if not fit or not beh:
+        return None
     last5 = beh[-5:]
     total_survivors = sum(f(r, "survived_protagonists") for r in beh)
     total_possible = sum(f(r, "total_protagonists") for r in beh)
@@ -95,6 +101,8 @@ def main():
         if not match or not os.path.exists(os.path.join(run_dir, "fitness.csv")):
             continue
         row = summarize(run_dir, run_name, logs_dir)
+        if row is None:
+            continue
         row["architecture"] = "dense" if match.group(1) == "dense_control" else "gru"
         row["seed"] = int(match.group(2))
         rows.append(row)
