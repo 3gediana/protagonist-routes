@@ -227,6 +227,9 @@ set_target_properties(neural-eco-protagonist-rhythm PROPERTIES
 # (CPU reference + analytical traffic only); full parity runs on the CUDA box.
 add_executable(neural-eco-resident-parity runtime/test_resident_parity.cpp)
 target_link_libraries(neural-eco-resident-parity PRIVATE neural_eco::route_protagonist)
+
+add_executable(neural-eco-recurrent-cfc-prototype runtime/test_recurrent_cfc.cpp)
+target_link_libraries(neural-eco-recurrent-cfc-prototype PRIVATE neural_eco::route_protagonist)
 set_target_properties(neural-eco-resident-parity PROPERTIES
     RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bin
 )
