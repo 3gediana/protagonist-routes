@@ -2819,6 +2819,7 @@ void evaluatePopulation(World2D& world,
                 }
 
                 bool inside_active_worksite = false;
+                bool assembly_ready_worksite = false;
                 if (worksite_layer != nullptr) {
                     for (const auto& site : worksite_layer->sites()) {
                         if (!site.active || site.completed) {
@@ -2826,20 +2827,19 @@ void evaluatePopulation(World2D& world,
                         }
                         if (Vec2::distanceSquared(concrete->position(), site.position) <= site.radius * site.radius) {
                             inside_active_worksite = true;
+                            assembly_ready_worksite = site.stored_sticks >= site.required_sticks
+                                && site.stored_stones >= site.required_stones;
                             break;
                         }
                     }
                 }
                 if (inside_active_worksite) {
-                    // D-136 audit: dwell shaping is gated on isCarrying().
-                    // Paying for bare presence let "stand next to the
-                    // worksite all day" out-earn actual building work even
-                    // with the 120s cap. Requiring carried material aligns
-                    // the dense signal with the intended behaviour (bring
-                    // sticks/stones to the site); empty-handed dwell pays 0
-                    // and does not consume the cap.
+                    // Dwell shaping covers both material delivery and the later
+                    // assembly phase. Empty-handed presence only pays once the
+                    // site has all required materials, when nearby agents directly
+                    // advance construction; before that it remains a camping exploit.
                     float& ws_paid = worksite_dwell_paid_seconds[agent->id()];
-                    if (concrete->isCarrying()
+                    if ((concrete->isCarrying() || assembly_ready_worksite)
                         && (params.worksite_proximity_cap_seconds <= 0.0f
                             || ws_paid < params.worksite_proximity_cap_seconds)) {
                         reward += params.cooperation_weight * static_cast<double>(params.worksite_proximity_reward) * static_cast<double>(dt_seconds);
