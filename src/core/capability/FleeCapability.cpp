@@ -13,16 +13,18 @@
 namespace neuro {
 
 FleeCapability::FleeCapability(float flee_radius, float flee_speed_boost, float flee_cost)
-    : FleeCapability(flee_radius, flee_speed_boost, flee_cost, TwoStageFleeParams{}, {}) {}
+    : FleeCapability(flee_radius, flee_speed_boost, flee_cost, TwoStageFleeParams{}, {}, false) {}
 
 FleeCapability::FleeCapability(float flee_radius, float flee_speed_boost, float flee_cost,
                                TwoStageFleeParams params,
-                               EscapeAnchorProvider escape_anchor_provider)
+                               EscapeAnchorProvider escape_anchor_provider,
+                               bool force_anchor_activation)
     : flee_radius_(flee_radius),
       flee_speed_boost_(flee_speed_boost),
       flee_cost_(flee_cost),
       params_(params),
-      escape_anchor_provider_(std::move(escape_anchor_provider)) {}
+      escape_anchor_provider_(std::move(escape_anchor_provider)),
+      force_anchor_activation_(force_anchor_activation) {}
 
 std::size_t FleeCapability::consumedOutputs() const {
     return 1;  // flee intensity [0,1]
@@ -32,7 +34,7 @@ void FleeCapability::apply(IAgent& agent, IWorld& world, std::span<const float> 
     if (outputs.empty()) return;
     // Diagnostic escape-anchor mode tests the physical ceiling of shelter use;
     // bypass the learned output threshold so predator proximity always actuates it.
-    if (outputs[0] < 0.3f && !escape_anchor_provider_) return;
+    if (outputs[0] < 0.3f && !force_anchor_activation_) return;
 
     auto* concrete = dynamic_cast<Agent*>(&agent);
     if (concrete == nullptr) return;
@@ -112,7 +114,7 @@ void FleeCapability::apply(IAgent& agent, IWorld& world, std::span<const float> 
     const float len = std::sqrt(nearest_dx * nearest_dx + nearest_dy * nearest_dy);
     if (len < 0.001f) return;
 
-    const float flee_intensity = escape_anchor_provider_ ? std::max(outputs[0], 0.7f) : outputs[0];
+    const float flee_intensity = force_anchor_activation_ ? std::max(outputs[0], 0.7f) : outputs[0];
     const float boost = flee_speed_boost_ * flee_intensity * time_mult;
     Vec2 flee_dir{nearest_dx / len, nearest_dy / len};
     bool anchor_available = false;

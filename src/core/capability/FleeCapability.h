@@ -29,7 +29,8 @@ public:
     FleeCapability(float flee_radius, float flee_speed_boost, float flee_cost);
     FleeCapability(float flee_radius, float flee_speed_boost, float flee_cost,
                    TwoStageFleeParams params,
-                   EscapeAnchorProvider escape_anchor_provider = {});
+                   EscapeAnchorProvider escape_anchor_provider = {},
+                   bool force_anchor_activation = false);
 
     std::size_t consumedOutputs() const override;
     void apply(IAgent& agent, IWorld& world, std::span<const float> outputs, float dt) override;
@@ -41,6 +42,7 @@ private:
     float flee_cost_;
     TwoStageFleeParams params_;
     EscapeAnchorProvider escape_anchor_provider_;
+    bool force_anchor_activation_ = false;
     // Burst/rest cycle state (two-stage mode only).
     bool cycle_active_ = false;
     bool resting_ = false;
