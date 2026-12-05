@@ -105,19 +105,16 @@ class PrototypeBrainBatch:
             self.weights["tau"] = torch.zeros((n, h), device=device)
         elif spec.kind == "cfc":
             k = i + h
-            # Canonical gate-major layout is [N,4,K,H]. Eager bmm wants
-            # [N,K,4H], while the Triton kernel reads the canonical layout
-            # directly. Keep only the layout used by this implementation so the
-            # memory-footprint metrics describe one deployable model, not both.
-            base = rand((n, 4, k, h), k)
-            bias_base = torch.zeros((n, 4, h), device=device)
+            # Eager bmm wants [N,K,4H], while the Triton kernel reads the
+            # gate-major layout [N,4,K,H]. Allocate only the layout being
+            # benchmarked; converting through a temporary copy can double the
+            # peak memory footprint for large populations.
             if impl == "triton":
-                self.weights["w4_master"] = base
-                self.weights["b4_master"] = bias_base
+                self.weights["w4_master"] = rand((n, 4, k, h), k)
+                self.weights["b4_master"] = torch.zeros((n, 4, h), device=device)
             else:
-                self.weights["w4"] = base.permute(0, 2, 1, 3).reshape(n, k, 4 * h).contiguous()
-                self.weights["b4"] = bias_base.reshape(n, 4 * h).contiguous()
-            del base, bias_base
+                self.weights["w4"] = rand((n, k, 4 * h), k)
+                self.weights["b4"] = torch.zeros((n, 4 * h), device=device)
         elif spec.kind == "cfc_backbone":
             k = i + h
             b = spec.backbone_dim
