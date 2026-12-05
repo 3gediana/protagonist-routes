@@ -154,6 +154,24 @@ ninja -C build_linux neural-eco-ctm-lite-prototype neural-eco-protagonist test_c
 5. 在改 brain 前先处理 throw spam / action cost / worksite 可达性，否则行为信号会被环境噪声淹没。
 6. 暂缓生产 CUDA CTM runner；等出现“记忆必要任务中 CTM 胜出”的行为证据后再投入 GPU kernel。
 
+## 后续 15 代 `ctm_t1_trace8` 单次 run
+
+在首轮收尾后，又利用空闲算力完成了一个 seed95、15 代、capped 的 `ctm_t1_trace8` followup：
+
+- run dir：`data/runs/protagonist_ctm_t1trace8_followup/20261205-152710`
+- 平均 generation time：`18.82s`
+- brain share：约 `1.9%`
+- world non-brain share：约 `74.5%`
+- 末代 avg/best fitness：`3089.81 / 4313.54`
+- last5 avg fitness mean：`3695.18`
+- 全程 best fitness max：`7252.24`
+- last5 行为合计：deposits `7`、chop `38`、hunt `89`、throw hits `4605`、co-presence `3000.3s`
+- craft success：`0`
+- worksite completion：`0`
+- 末期存活 protagonists：gen13/14 为 `0`
+
+这个结果不能解读为“行为变好了”。fitness 上升同时末期存活归零、throw hit 很高、craft/worksite 仍为 0，更像 reward/动作计数被噪声或非目标行为推高。它进一步支持本文结论：下一轮必须先修行为任务和指标可信度，再判断脑结构优劣。
+
 ## 诚实结论
 
 本轮 CTM-lite 是成功的工程原型和失败的强性能声明：它证明了低成本 recurrent memory 可以接入 PE 并训练，但没有证明它在当前生态任务中比 dense 更能产生像样群体行为。当前最像瓶颈的不是脑容量，而是任务/奖励/世界执行层没有给记忆型行为足够的可学习回报。
