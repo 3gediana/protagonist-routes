@@ -2822,7 +2822,11 @@ void evaluatePopulation(World2D& world,
                 bool assembly_ready_worksite = false;
                 if (worksite_layer != nullptr) {
                     for (const auto& site : worksite_layer->sites()) {
-                        if (!site.active || site.completed) {
+                        const bool completed_this_tick = std::any_of(
+                            tick_build_completed.begin(),
+                            tick_build_completed.end(),
+                            [&](const auto& build) { return build.worksite_id == site.id; });
+                        if (!site.active || (site.completed && !completed_this_tick)) {
                             continue;
                         }
                         if (Vec2::distanceSquared(concrete->position(), site.position) <= site.radius * site.radius) {
