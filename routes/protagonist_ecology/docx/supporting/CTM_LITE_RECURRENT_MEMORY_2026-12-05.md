@@ -202,6 +202,7 @@ GPU random-feature memory scan（约 944 条 trial 记录）显示：
 - 同 seed102 dense64 对照 last5 avg fitness 更高（`4267.2` vs `1709.5`），但 deposits 为 0、worksite 为 0；CTM 组 deposits 为 9、worksite 为 1。这是首个“CTM 可能有行为生态位”的线索，但目前只是单 seed、强 scaffold、且 fitness 更低，不能当成结论。
 - seed103 复现推翻了这个线索：dense64 达到 deposits `29`、craft `2`、worksites `2`、last5 avg `4692.2`；CTM 为 deposits `19`、craft `8`、worksites `0`、last5 avg `2615.7`。因此 scaffold 确实能打开建设链，但结果强 seed-dependent，且 dense 在 fitness 上仍明显更强。
 - 恢复 `required_stones=1` 后，seed104/105 出现更有意思的线索：CTM 合计 deposits `75`、craft `24`、worksites `5`；dense64 合计 deposits `45`、craft `14`、worksites `1`。seed105 中 CTM 在 gen6/7/10 完成 3 次 worksite，而 dense64 为 0。dense 的 raw fitness 仍经常更高，说明可能存在“fitness 高但建设少”的噪声行为路径。这个线索值得继续复现，但仍不能宣称 CTM 稳定胜出。
+- seed106 后三种子合计更能说明趋势：CTM deposits/craft/worksites 为 `143/55/5`，dense64 为 `53/14/2`；但 dense64 mean last5 avg fitness 更高（`3100.2` vs `2651.0`）。因此 CTM 的库存/制作行为优势开始显得可复现，但 worksite completion 不稳定，且 fitness 与目标行为明显错位。
 
 ## 诚实结论
 
