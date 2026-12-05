@@ -156,10 +156,6 @@ std::size_t protagonistSensoryDim(const ProtagonistEcologyConfig& config) {
     if (config.signal.enabled) {
         sensory_dim += SignalPerception::featureDim(config.signal.channels);
     }
-    if (config.memory_trial.enabled) {
-        sensory_dim += MemoryTrialPerception::kDim;
-    }
-
     // Memory V2 cognition input
     if (config.protagonist.memory_cognition_enabled) {
         sensory_dim += MemoryCognitionPerception::kDim;
@@ -234,6 +230,13 @@ std::size_t protagonistSensoryDim(const ProtagonistEcologyConfig& config) {
     // same trailing position.
     if (config.protagonist_cave_perception_enabled) {
         sensory_dim += CavePerception::kDim;
+    }
+
+    // Keep memory-trial cue channels trailing. BodyStateMemory only integrates
+    // the first 16 raw observation channels; placing the cue earlier would let
+    // that hardcoded leak solve the microtask without recurrent memory.
+    if (config.memory_trial.enabled) {
+        sensory_dim += MemoryTrialPerception::kDim;
     }
 
     return sensory_dim;
@@ -441,10 +444,6 @@ std::unique_ptr<Agent> makeProtagonistAgent(AgentId id,
     if (config.signal.enabled) {
         agent->addPerception(std::make_unique<SignalPerception>(config.signal.channels, kSignalRadius));
     }
-    if (config.memory_trial.enabled) {
-        agent->addPerception(std::make_unique<MemoryTrialPerception>());
-    }
-
     // Memory V2 Cognition Perception
     if (config.protagonist.memory_cognition_enabled) {
         agent->addPerception(std::make_unique<MemoryCognitionPerception>());
@@ -508,6 +507,11 @@ std::unique_ptr<Agent> makeProtagonistAgent(AgentId id,
     // trailing CavePerception::kDim term in protagonistSensoryDim.
     if (config.protagonist_cave_perception_enabled) {
         agent->addPerception(std::make_unique<CavePerception>());
+    }
+
+    // Must remain the final perception and match protagonistSensoryDim().
+    if (config.memory_trial.enabled) {
+        agent->addPerception(std::make_unique<MemoryTrialPerception>());
     }
 
     agent->addCapability(std::make_unique<MoveCapability>(2.2f, kMoveCost, kMovementFactor, 20));
