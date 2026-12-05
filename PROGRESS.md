@@ -5,11 +5,11 @@
 ## ⏱️ 顶部状态
 | 项 | 值 |
 |---|---|
-| **最后更新** | 2026-05-25 凌晨（**训练审计：3D BD 验证为负优化 → 改回 2D BD avg 5917 / me_cov 0.40 / build chain stone 真打通 + throw_penalty 机制就位**） |
-| **当前阶段** | 🟩 Layer 1-5 完整 + Layer 6 R2 stage 3 三件齐全 + Layer 7 R3 step 1 trace + Layer 8 R1 Lamarckian。**训练审计**：3D BD（hunt 第三轴, 192 cells）curse-of-dimensionality 验证为负优化（avg=2774, me_cov 4%, build chain 半死）；2D BD（25 cells）AB 通过验证：avg=5917 (gen 58 峰), me_cov=0.40, stone deposit 真正打通 (6-13/gen)。Throw_penalty toml gate 落地 (`reward.goal_completion.throw_attempt`)。**194/194 tests pass**。 |
-| **整体进度** | 蓝图驱动：Layer 1-5 完整，Layer 6 R2 完整，训练侧已找到合适 BD geometry（2D 5×5）。Layer 6 R3 + Layer 7 R3 stage 2 + throw_penalty AB 长跑仍待做。 |
-| **最近会话摘要** | **本会话主线：Layer 6 R2 stage 3 三件 (3 commits) + 训练审计 (1 commit)**。Stage 3：cull cap (`45f56a6`) + MainWorldPersistence (`2e24abf`) + extinction rescue (`39cd7da`)。训练审计：用户质疑训练闭环 → 跑 long_run #10 60-gen baseline (3D BD, 70 min, avg 1185→2774) + AB 2D BD (58 min, avg 1185→5917, me_cov 4%→40%, 第一次 stone deposit 6-13/gen 打通)。Throw_penalty 机制落地 (commit `da3fc4f`, +73 lines, 194/194 tests)。Stone deposit root-cause 调查：training role bootstrap zero stones, NurseryProgressionLayer 进度 gate 6 deposits → 10 stone scatter, 但每 episode 重置。 |
-| **下一步建议** | **训练侧**: (a) 跑 throw_penalty AB long_run (`tmp/layer1/long_run_60gen_2d_throw.toml` 已就位, ~60 min) 看 throws 能否压下来; (b) `long_run_60gen.toml` 默认应改回 2D BD geometry 或切 CVT 模式; (c) stone bootstrap 的进度 gate 重置问题需要架构级修复 (跨 episode 持久化 unlock 状态)。**架构侧**: (d) Layer 6 R3 - borderland 独立 World2D + full snapshot + 50 代物种延续考验 (~1000+ 行, 多会话); (e) Layer 7 R3 stage 2 viewer - 需要先有 stable training baseline 否则 viewer 看到的就是 throw-spamming agent。优先级以 user 决策为准。 |
+| **最后更新** | 2026-12-05（**PE 重启改造：bottleneck-CfC 原型 + T4 CUDA build + web3d viewer 现代化完成到 PR 阶段**） |
+| **当前阶段** | 🟩 PE 底层重构阶段：PR #2 已合并；#3 Linux/CUDA、#4 CfC benchmark、#5 stockpile、#6 CfC prototype、#8 viewer 待合并/收尾。CfC 已有吞吐与正确性证据，但还没有长跑行为优胜证据。 |
+| **整体进度** | T4 可用；CUDA build 与 dense resident parity 已验证；bottleneck-CfC T4 N512 Triton 约 117 万 agent·tick/s；viewer 资产/replay 修复完成。生产 CUDA CfC runner 与行为 AB 仍待做。 |
+| **最近会话摘要** | 用户在 2026-12-05 捡回 PE 并开放改造权限：纠正 PE/DP 边界后，主线完成 PE 基线同步、Linux/T4 构建修复、GPU recurrent benchmark、库存语义修复、bottleneck-CfC opt-in prototype、web3d viewer 资产与 replay 修复。子 agent 配额耗尽后由主线自行收尾。 |
+| **下一步建议** | 先按依赖合并开放 PR（#3/#5/#8 独立，#4 后再 #6）；然后做 CfC vs dense 的行为 AB 长跑；只有确认行为不退步后，再把 CUDA CfC batching 接入生产训练 runner。 |
 
 ---
 

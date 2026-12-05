@@ -6,6 +6,20 @@
 
 ---
 
+## 2026-12-05 PE 重启改造：CfC / GPU / viewer 三线阶段收口
+
+这次不是继续旧的 Layer 6/7 训练口径，而是按用户“捡回 PE、放开权限改造”的要求，先重做三个底层短板：原生记忆脑、GPU 算子/构建、3D viewer。当前结果都是 **PR 阶段成果，尚未全部合入 main**：
+
+- PE 本地已提交基线已通过 PR #2 合入 `main`。
+- PR #3：Linux/GCC 便携性修复；T4 + CUDA 11.5 下 `Protagonist CUDA=ON` 编译通过，合并验证树 229/229 tests pass，dense CUDA resident parity PASS，200 tick H2D 流量下降 96.8%。
+- PR #4：瓶颈 CfC / CTM proxy / dense benchmark。T4 N512 下 bottleneck-CfC 约 103 万 agent·tick/s，完整 CTM proxy 约 25 万，dense 参考约 18 万；结论是先做 bottleneck-CfC，不直接上完整 CTM。
+- PR #5：修复库存取出运输与重复入库计分冲突，保留“一次性 progression credit”，避免材料运输被系统自动吞回或重复刷进度。
+- PR #6：bottleneck-CfC 作为 **opt-in** PE runtime prototype；逐个体可进化权重、checkpoint v4、CPU reference、Triton batching 证据。T4 N512 CfC Triton 约 117 万 agent·tick/s，parity error 约 3e-07；合并验证树 229/229 tests pass。
+- PR #8：web3d viewer 现代化；修复 bundled compact replay 被 normalize 清空的问题，加入约 1.7 MB CC0 低多边形动物/树木 GLB，动物 bake 成 per-species InstancedMesh，浏览器验证 `Alive=100`、资产实际渲染、未点燃营火不再发光。
+
+**诚实边界**：CfC 目前只是可选原型和算子/吞吐证据，还不是行为优胜结论；生产 CUDA CfC runner 尚未接入训练循环；没有完成长跑行为验证。下一步应先按依赖顺序合并 PR（#3/#5/#8 独立，#4 后再 #6），然后做 CfC vs dense 的行为 AB，再决定是否把 CUDA CfC batching 接进生产 runner。
+
+
 ## 2026-05-31 detP2c gen→160 rise/plateau 终判（round_9）= PLATEAU
 
 把 round_6/7 的 6-run 确定性矩阵（`realism_detP2c_th22_{3seed}_{on,off}`, th22/dmg0.3, adt=1, gen→160）跑到 gen159，取 gen140-159 趋火"昼夜锁定"谐波判 RISE vs PLATEAU。5/6 run 到 gen159；50002_off 被用户中断在 gen141（adt=1 可日后等长复现）。
