@@ -79,7 +79,8 @@ void CraftSpearCapability::apply(IAgent& agent, IWorld& world, std::span<const f
         }
     }
 
-    const bool can_use_base_inventory = base->inBase(concrete->position());
+    const bool can_use_base_inventory = base->inBase(concrete->position())
+                                     || base->inStockpile(concrete->position());
     const bool have_stick_source = (carried != nullptr && carried->type == ObjectType::Stick)
                                 || (find_loose_base_material(ObjectType::Stick) != nullptr)
                                 || (can_use_base_inventory && logistics->stockpiledCount(ObjectType::Stick) > 0);
