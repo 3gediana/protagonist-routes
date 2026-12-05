@@ -387,13 +387,13 @@ std::span<const float> ProtagonistBrain::forward(std::span<const float> inputs, 
     goal_memory_.tick(dt);
 
     const auto encoded_observation = observation_encoder_.encode(inputs);
-    body_state_memory_.observe(encoded_observation, dt);
+    if (!recurrent_cfc_enabled_) {
+        body_state_memory_.observe(encoded_observation, dt);
+    }
 
     if (recurrent_cfc_enabled_) {
         std::vector<float> full_input(external_input_dim_, 0.0f);
         std::copy(encoded_observation.begin(), encoded_observation.end(), full_input.begin());
-        addWrapped(std::span<float>(full_input), body_state_memory_.summary(), 0.25f);
-        addWrapped(std::span<float>(full_input), working_memory_.summary(), 0.20f);
 
         for (std::size_t b = 0; b < cfc_backbone_dim_; ++b) {
             float sum = cfc_backbone_bias_[b];
@@ -426,7 +426,6 @@ std::span<const float> ProtagonistBrain::forward(std::span<const float> inputs, 
                                  + interpolation * std::tanh(ff2);
         }
 
-        working_memory_.observe(cfc_hidden_state_, dt);
         return action_heads_.forward(cfc_hidden_state_, cfc_action_weights_, cfc_action_bias_, dt);
     }
 
@@ -491,13 +490,13 @@ void ProtagonistBrain::prepareInputs(std::span<const float> external_inputs, flo
     goal_memory_.tick(dt);
 
     const auto encoded_observation = observation_encoder_.encode(external_inputs);
-    body_state_memory_.observe(encoded_observation, dt);
+    if (!recurrent_cfc_enabled_) {
+        body_state_memory_.observe(encoded_observation, dt);
+    }
 
     if (recurrent_cfc_enabled_) {
         pending_full_input_.assign(external_input_dim_, 0.0f);
         std::copy(encoded_observation.begin(), encoded_observation.end(), pending_full_input_.begin());
-        addWrapped(std::span<float>(pending_full_input_), body_state_memory_.summary(), 0.25f);
-        addWrapped(std::span<float>(pending_full_input_), working_memory_.summary(), 0.20f);
         return;
     }
 
@@ -586,7 +585,6 @@ BatchedCfcSlot ProtagonistBrain::cfcSlot() {
 std::span<const float> ProtagonistBrain::finalizeOutputs(float dt) {
     TrainingProfiler::Scope profile_scope(TrainingProfiler::Phase::kBrainForward);
     if (recurrent_cfc_enabled_) {
-        working_memory_.observe(cfc_hidden_state_, dt);
         return action_heads_.outputs();
     }
     working_memory_.observe(motor_core_.state(), dt);
