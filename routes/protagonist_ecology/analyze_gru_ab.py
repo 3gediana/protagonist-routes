@@ -45,6 +45,30 @@ def parse_log_seconds(log_path):
     return (datetime.strptime(last, fmt) - datetime.strptime(first, fmt)).total_seconds()
 
 
+def parse_profile_metrics(log_path):
+    if not os.path.exists(log_path):
+        return {}
+    pattern = re.compile(
+        r"gen_total=([0-9.]+)s \| brain=([0-9.]+)s \(([0-9]+)%\)"
+        r" \| world_non_brain=([0-9.]+)s \(([0-9]+)%\)"
+        r" \| reward_and_other=([0-9.]+)s \(([0-9]+)%\)"
+    )
+    rows = []
+    with open(log_path, errors="ignore") as handle:
+        for line in handle:
+            match = pattern.search(line)
+            if match:
+                rows.append(tuple(float(x) for x in match.groups()))
+    if not rows:
+        return {}
+    return {
+        "profile_gen_total_s": sum(r[0] for r in rows) / len(rows),
+        "profile_brain_s": sum(r[1] for r in rows) / len(rows),
+        "profile_world_s": sum(r[3] for r in rows) / len(rows),
+        "profile_reward_s": sum(r[5] for r in rows) / len(rows),
+    }
+
+
 def summarize(run_dir, run_name, logs_dir):
     fitness_path = os.path.join(run_dir, "fitness.csv")
     behavior_path = os.path.join(run_dir, "protagonist_behaviors.csv")
@@ -64,8 +88,10 @@ def summarize(run_dir, run_name, logs_dir):
         match = re.search(r"elapsed=([0-9.]+)", text)
         if match:
             wall_seconds = float(match.group(1))
+    log_path = os.path.join(logs_dir, f"{run_name}.log")
     if wall_seconds is None:
-        wall_seconds = parse_log_seconds(os.path.join(logs_dir, f"{run_name}.log"))
+        wall_seconds = parse_log_seconds(log_path)
+    profile_metrics = parse_profile_metrics(log_path)
     return {
         "run": run_name,
         "run_dir": run_dir,
@@ -88,6 +114,7 @@ def summarize(run_dir, run_name, logs_dir):
         "coop_last5": sum(f(r, "cooperative_co_presence_seconds") for r in last5) / len(last5),
         "signal_last5": sum(f(r, "signal_co_attendance") for r in last5) / len(last5),
         "wall_seconds": wall_seconds,
+        **profile_metrics,
     }
 
 
@@ -109,14 +136,16 @@ def main():
         row["seed"] = int(match.group(4))
         rows.append(row)
 
-    print("run arch seed gens best_max avg_final surv_rate surv_last5 deposits stone sites craft coop_last5 wall_s")
+    print("run arch seed gens best_max avg_final surv_rate surv_last5 deposits stone sites craft coop_last5 wall_s gen_s brain_s world_s reward_s")
     for r in sorted(rows, key=lambda x: (x["seed"], x["phase"], x["architecture"])):
         print(
             f"{r['run']} {r['architecture']} {r['seed']} {r['generations']} "
             f"{r['best_max']:.1f} {r['avg_final']:.1f} {r['survival_rate']:.3f} "
             f"{r['survival_last5']:.2f} {r['deposits']:.0f} {r['stone_deposits']:.0f} "
             f"{r['worksites']:.0f} {r['craft_successes']:.0f} {r['coop_last5']:.1f} "
-            f"{r['wall_seconds'] if r['wall_seconds'] is not None else -1:.1f}"
+            f"{r['wall_seconds'] if r['wall_seconds'] is not None else -1:.1f} "
+            f"{r.get('profile_gen_total_s', -1):.1f} {r.get('profile_brain_s', -1):.2f} "
+            f"{r.get('profile_world_s', -1):.1f} {r.get('profile_reward_s', -1):.1f}"
         )
 
     pairs = []
