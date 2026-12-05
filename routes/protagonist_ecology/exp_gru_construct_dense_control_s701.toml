@@ -149,6 +149,12 @@ unlock_radius_max = 42.0
 event_min_interval_ticks = 20
 event_max_interval_ticks = 80
 
+[world.population]
+enabled = true
+reproduction_check_interval = 10.0
+max_living_agents = 120
+max_spawns_per_tick = 1
+
 [population.protagonist]
 count = 12
 hidden_dim = 512
