@@ -320,6 +320,7 @@ struct PopulationConfig {
 
 struct MemoryTrialConfig {
     bool enabled{false};
+    bool leak_free_cue_channels{false};
     SimTimeSeconds cue_duration_seconds{2.0};
     float cue_radius{10.0f};
     SimTimeSeconds choice_deadline_seconds{18.0};
