@@ -125,30 +125,30 @@ def main():
     trace_choices = [2, 4, 8, 16]
     rec_scales = [0.3, 0.7, 1.0, 1.4]
     micro_dts = [0.04, 0.08, 0.16]
-    configs = []
+    controls = [{
+        "hidden_dim": hidden_dim,
+        "internal_ticks": 0,
+        "trace_length": 2,
+        "recurrent_scale": 0.7,
+        "micro_dt": 0.08,
+    } for hidden_dim in hidden_dims]
+    recurrent_configs = []
     for hidden_dim in hidden_dims:
-        configs.append({
-            "hidden_dim": hidden_dim,
-            "internal_ticks": 0,
-            "trace_length": 2,
-            "recurrent_scale": 0.7,
-            "micro_dt": 0.08,
-        })
         for ticks in tick_choices:
             if ticks == 0:
                 continue
             for trace in trace_choices:
                 for rec_scale in rec_scales:
                     for micro_dt in micro_dts:
-                        configs.append({
+                        recurrent_configs.append({
                             "hidden_dim": hidden_dim,
                             "internal_ticks": ticks,
                             "trace_length": trace,
                             "recurrent_scale": rec_scale,
                             "micro_dt": micro_dt,
                         })
-    random.shuffle(configs)
-    configs = configs[:args.trials]
+    random.shuffle(recurrent_configs)
+    configs = controls + recurrent_configs[:max(0, args.trials - len(controls))]
     delays = [1, 2, 4, 8, 16, 32]
     weight_cache = {}
     output = Path(args.output)
