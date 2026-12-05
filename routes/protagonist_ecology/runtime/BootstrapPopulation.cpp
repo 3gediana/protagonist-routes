@@ -382,6 +382,9 @@ std::unique_ptr<Agent> makeProtagonistAgent(AgentId id,
     std::unique_ptr<IBrain> brain;
     if (genome != nullptr) {
         brain = makeProtagonistBrain(*genome, config, id);
+    } else if (config.compute.protagonist_recurrent_cfc_enabled
+               && config.compute.protagonist_neuromodulated_recurrent_enabled) {
+        throw std::runtime_error("compute protagonist recurrent architecture flags are mutually exclusive");
     } else if (config.compute.protagonist_neuromodulated_recurrent_enabled) {
         std::mt19937 brain_rng(config.random_seed + static_cast<std::uint32_t>(id.value * 31));
         auto generated = ProtagonistGenome::random(
