@@ -274,13 +274,14 @@ void NeatEvolution::configureSpeciation(std::size_t target_species_count,
                                         double adjustment_step,
                                         double threshold_min,
                                         double threshold_max) {
-    if (target_species_count > 0) {
-        // Center a +/-10% band (at least +/-1) on the target so the controller
-        // nudges the threshold toward `target_species_count` species/gen.
-        const std::size_t band = std::max<std::size_t>(1, target_species_count / 10);
-        target_species_min_ = target_species_count > band ? target_species_count - band : 1;
-        target_species_max_ = target_species_count + band;
+    if (target_species_count == 0) {
+        return;
     }
+    // Center a +/-10% band (at least +/-1) on the target so the controller
+    // nudges the threshold toward `target_species_count` species/gen.
+    const std::size_t band = std::max<std::size_t>(1, target_species_count / 10);
+    target_species_min_ = target_species_count > band ? target_species_count - band : 1;
+    target_species_max_ = target_species_count + band;
     if (adjustment_step > 0.0) {
         compatibility_adjustment_step_ = adjustment_step;
     }
