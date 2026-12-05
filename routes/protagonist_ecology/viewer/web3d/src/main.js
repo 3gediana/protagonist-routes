@@ -44,6 +44,8 @@ const OBJECT = [
 let renderer, scene, camera, controls, clock;
 let world, frames, nFrames = 0;
 let maxAgents = 0, maxObjects = 0;   // upper bounds across all frames (births grow the population)
+let capAgents = 0, capObjects = 0;   // instanced-mesh capacities (with live headroom)
+let liveMeta = null, liveBusy = false;  // live-append streaming state
 let heightGrid, gridX, gridY, hMin = 0;
 let cursor = 0;            // fractional frame index
 let playing = true, speed = 1;
@@ -108,6 +110,8 @@ async function init() {
     setupUI();
     document.getElementById('loading').style.display = 'none';
     addEventListener('resize', onResize);
+    try { liveMeta = await fetchJSON('./data/live.json?t=' + Date.now()); } catch (e) { liveMeta = null; }
+    if (liveMeta) startLivePoll();
     animate();
   } catch (e) {
     setLoad(100, 'ERROR: ' + e.message);
@@ -125,16 +129,49 @@ async function init() {
 //   object O: [x, y, type, carried, vx, vy]
 //   site   W: [id, buildingType, x, y, progress, active, complete]
 //   fire   F: [x, y, intensity, active]
+function normalizeFrame(f) {
+  f.A = (f.agents    || []).map(a => [a.id|0, a.a|0, +a.x, +a.y, +a.e || 0, a.L|0, a.al|0]);
+  f.T = (f.trees     || []).map(t => [t.id|0, +t.x, +t.y, +t.iv || 0, t.av|0]);
+  f.O = (f.objects   || []).map(o => [+o.x, +o.y, o.t|0, o.c|0, +o.vx || 0, +o.vy || 0]);
+  f.W = (f.worksites || []).map(w => [w.id|0, w.bt|0, +w.x, +w.y, +w.p || 0, w.a|0, w.c|0]);
+  f.F = (f.fires     || []).map(fr => [+fr.x, +fr.y, +fr.i || 0, fr.a|0]);
+}
 function normalizeFrames() {
-  for (const f of frames) {
-    f.A = (f.agents    || []).map(a => [a.id|0, a.a|0, +a.x, +a.y, +a.e || 0, a.L|0, a.al|0]);
-    f.T = (f.trees     || []).map(t => [t.id|0, +t.x, +t.y, +t.iv || 0, t.av|0]);
-    f.O = (f.objects   || []).map(o => [+o.x, +o.y, o.t|0, o.c|0, +o.vx || 0, +o.vy || 0]);
-    f.W = (f.worksites || []).map(w => [w.id|0, w.bt|0, +w.x, +w.y, +w.p || 0, w.a|0, w.c|0]);
-    f.F = (f.fires     || []).map(fr => [+fr.x, +fr.y, +fr.i || 0, fr.a|0]);
-  }
+  for (const f of frames) normalizeFrame(f);
   maxAgents  = frames.reduce((m, f) => Math.max(m, f.A.length), 0);
   maxObjects = frames.reduce((m, f) => Math.max(m, f.O.length), 0);
+}
+
+// ---- live-stream append: poll the panel for frames written after our last
+// raw line; push them onto `frames` so playback continues seamlessly (no
+// iframe reload, no playhead reset).
+function startLivePoll() {
+  setInterval(async () => {
+    if (liveBusy || !liveMeta) return;
+    liveBusy = true;
+    try {
+      const r = await fetch('/api/replay/pe_append?start=' + (liveMeta.raw_count | 0))
+        .then(x => x.json());
+      if (r && r.ok && !r.reload && r.frames && r.frames.length) {
+        appendFrames(r.frames);
+        liveMeta.raw_count = r.raw_count;
+      } else if (r && r.raw_count != null && r.ok && !r.reload) {
+        liveMeta.raw_count = r.raw_count;
+      }
+      // r.reload => the panel will swap in the new world itself; do nothing.
+    } catch (e) { /* transient network error: retry next tick */ }
+    finally { liveBusy = false; }
+  }, 8000);
+}
+function appendFrames(newFrames) {
+  for (const f of newFrames) { normalizeFrame(f); frames.push(f); }
+  const mA = frames.reduce((m, f) => Math.max(m, f.A.length), 0);
+  const mO = frames.reduce((m, f) => Math.max(m, f.O.length), 0);
+  if (mA > capAgents || mO > capObjects) { location.reload(); return; }
+  maxAgents = mA; maxObjects = mO;
+  nFrames = frames.length;
+  const seek = document.getElementById('scrub');
+  if (seek) seek.max = nFrames - 1;
 }
 function fetchJSON(url) {
   return fetch(url).then(r => { if (!r.ok) throw new Error(url + ' ' + r.status); return r.json(); });
@@ -599,7 +636,7 @@ function buildWorld() {
     const wx = Math.random() * WORLD, wy = Math.random() * WORLD;
     const y = sampleY(wx, wy);
     const e = (y / VEXAG) / range;                 // normalized elevation
-    if (e < 0.14 || e > 0.50) continue;            // grassland band only
+    if (e < 0.10 || e > 0.66) continue;            // grassland band only
     let inPond = false;
     for (let p = 0; p < world.water.length; p++) {
       const dx = wx - world.water[p].x, dy = wy - world.water[p].y;
@@ -622,19 +659,26 @@ function buildWorld() {
 }
 
 function bandColor(e, out) {
-  // sand -> grass -> rock -> snow
-  const sand = new THREE.Color(0xcdb98a), grass = new THREE.Color(0x5f8f4a),
-        rock = new THREE.Color(0x7c7468), snow = new THREE.Color(0xf2f5fb);
-  if (e < 0.15) out.copy(sand).lerp(grass, e / 0.15);
-  else if (e < 0.55) out.copy(grass).lerp(rock, (e - 0.15) / 0.40);
-  else if (e < 0.80) out.copy(rock).lerp(snow, (e - 0.55) / 0.25);
-  else out.copy(snow);
+  // sand -> grass -> rock -> snow, tuned so the common mid-elevation band reads
+  // as green land instead of washing out to pale rock/snow.
+  const sand   = new THREE.Color(0xcdb98a),
+        grassL = new THREE.Color(0x6f9a52),   // low grassland (brighter green)
+        grassH = new THREE.Color(0x4d6e36),   // upland grass (deeper green)
+        rock   = new THREE.Color(0x6d6a5c),   // earthy rock
+        snow   = new THREE.Color(0xeef2f7);
+  if (e < 0.10) out.copy(sand).lerp(grassL, e / 0.10);
+  else if (e < 0.66) out.copy(grassL).lerp(grassH, (e - 0.10) / 0.56);
+  else if (e < 0.86) out.copy(grassH).lerp(rock, (e - 0.66) / 0.20);
+  else out.copy(rock).lerp(snow, Math.min(1, (e - 0.86) / 0.14));
   return out;
 }
 
 // ----------------------------------------------------------------------------- entities
 function buildEntities() {
   const f0 = frames[0];
+  // headroom so live-appended frames with population growth fit without rebuild
+  capAgents  = Math.ceil(maxAgents * 1.5) + 8;
+  capObjects = Math.max(1, Math.ceil(maxObjects * 1.5) + 8);
 
   // trees: real low-poly GLB models, one cloned node per tree (only 80 -> cheap).
   // Falls back to a cone mesh per tree if the GLB templates failed to load.
@@ -668,16 +712,16 @@ function buildEntities() {
   const shGeo = new THREE.PlaneGeometry(1, 1); shGeo.rotateX(-Math.PI / 2);
   const shMat = new THREE.MeshBasicMaterial({ color: 0x0a0d08, map: softTex,
     transparent: true, opacity: 0.34, depthWrite: false });
-  inst.shadows = new THREE.InstancedMesh(shGeo, shMat, maxAgents);
-  inst.shadows.count = maxAgents; inst.shadows.frustumCulled = false;
+  inst.shadows = new THREE.InstancedMesh(shGeo, shMat, capAgents);
+  inst.shadows.count = capAgents; inst.shadows.frustumCulled = false;
   inst.shadows.renderOrder = -1;
   layers.shadows.add(inst.shadows);
 
   layers.agents = group('agents');
   inst.species = SPECIES.map((s, si) => {
     const m = new THREE.MeshStandardMaterial({ color: s.color, roughness: 0.7, metalness: 0.03 });
-    const im = new THREE.InstancedMesh(SPECIES_GEO[si] || SPECIES_GEO[0], m, maxAgents);
-    im.count = maxAgents; im.frustumCulled = false;
+    const im = new THREE.InstancedMesh(SPECIES_GEO[si] || SPECIES_GEO[0], m, capAgents);
+    im.count = capAgents; im.frustumCulled = false;
     layers.agents.add(im);
     return im;
   });
@@ -695,8 +739,8 @@ function buildEntities() {
   ];
   inst.objects = objGeo.map((g, ti) => {
     const m = new THREE.MeshStandardMaterial({ color: OBJECT[ti] ? OBJECT[ti].color : 0x999999, roughness: 0.7 });
-    const im = new THREE.InstancedMesh(g, m, Math.max(1, maxObjects));
-    im.count = Math.max(1, maxObjects); im.frustumCulled = false;
+    const im = new THREE.InstancedMesh(g, m, capObjects);
+    im.count = capObjects; im.frustumCulled = false;
     layers.objects.add(im);
     return im;
   });
@@ -1113,7 +1157,9 @@ function animate() {
   const dt = Math.min(0.1, clock.getDelta());
   if (playing && nFrames > 1) {
     cursor += dt * BASE_FPS * speed;
-    if (cursor >= nFrames - 1) cursor = 0;       // loop
+    // live mode: hold at the newest frame and wait for appended ones (直播);
+    // replay mode: loop back to the start
+    if (cursor >= nFrames - 1) cursor = liveMeta ? nFrames - 1 : 0;
     document.getElementById('scrub').value = Math.floor(cursor);
   }
   const fi = Math.floor(cursor), alpha = cursor - fi;

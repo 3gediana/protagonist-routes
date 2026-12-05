@@ -1003,6 +1003,25 @@ void TraceRecorder::writeViewerWorld(World2D& world, const ProtagonistEcologyCon
     }
     vw << "]";
 
+    // Biome grid (2026-06): the ecology class per cell, sampled 1:1 with the
+    // height grid so the viewer can tint terrain by ecology (forest/plain/
+    // mountain/river/swamp/desert) instead of by raw elevation. Ints map to the
+    // Biome enum: 0=Plain 1=Forest 2=Mountain 3=River 4=Swamp 5=Desert.
+    vw << ",\"biome\":[";
+    if (terrain != nullptr) {
+        bool first = true;
+        for (int j = 0; j < kGY; ++j) {
+            const float y = (static_cast<float>(j) + 0.5f) / kGY * world_h;
+            for (int i = 0; i < kGX; ++i) {
+                const float x = (static_cast<float>(i) + 0.5f) / kGX * world_w;
+                if (!first) vw << ',';
+                first = false;
+                vw << static_cast<int>(terrain->biomeAt(x, y));
+            }
+        }
+    }
+    vw << "]";
+
     // Realism (2026-06): cave footprint. Caves are a thermal + predator refuge
     // in the sim (TerrainLayer cave mask) but were never exported, so the world
     // looked cave-less. Sampled once here on a coarse grid; "e":1 marks a cave

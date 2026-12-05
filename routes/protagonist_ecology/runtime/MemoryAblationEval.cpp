@@ -66,8 +66,18 @@ ProtagonistEcologyConfig configureMemoryAblationTask(const ProtagonistEcologyCon
     route.progression.enabled = false;
     route.nursery_supply.enabled = false;
     route.intervention.enabled = false;
-    route.day_night.enabled = false;
-    route.season.enabled = false;
+    // day_night / season feed TimeOfDayPerception / SeasonPerception into the
+    // protagonist input vector ONLY when environment perception is enabled
+    // (see protagonistSensoryDim in BootstrapPopulation.cpp). Disabling them in
+    // that case drops input dims, so the loaded checkpoint's input shape no
+    // longer matches the eval route and the ablation aborts with "changed
+    // protagonist shape". Keep them enabled whenever env perception is on so
+    // the eval shape matches the trained brain; only disable them (for a more
+    // deterministic probe) when they do NOT contribute to the input dim.
+    if (!route.protagonist_environment_perception_enabled) {
+        route.day_night.enabled = false;
+        route.season.enabled = false;
+    }
     route.disease.enabled = false;
     route.resources.dynamic = false;
     route.resources.regen_rate = 0.0f;

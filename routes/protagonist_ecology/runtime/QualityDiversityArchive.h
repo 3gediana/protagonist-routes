@@ -29,15 +29,17 @@
 // 100+ empty cells).
 //
 // This archive is rebuilt every generation from the freshly evaluated
-// population (per-generation MAP-Elites, not lifetime). It does not
-// serialise across checkpoints; the goal is to shape the next-gen breed
-// selection, not to persist a long-running QD run.
+// population (per-generation MAP-Elites, not lifetime). When
+// lifetime_archive_enabled is true the archive accumulates across
+// generations and is serialised into checkpoints (saveToFile/loadFromFile)
+// so warm-resume preserves diversity coverage.
 
 #include "core/types/Aliases.h"
 
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <filesystem>
 #include <map>
 #include <random>
 #include <unordered_set>
@@ -51,8 +53,20 @@ struct BehaviorDescriptor {
     int chop_count = 0;          // GoalType::ChopTree     (idx 5)
     int build_count = 0;         // GoalType::BuildWorksite (idx 6)
     int craft_count = 0;         // GoalType::CraftWeapon   (idx 7)
-    int hunt_count = 0;          // GoalType::Hunt          (idx 8)  [reserved for P2/P3]
-    int signal_emits = 0;        // GoalType::EmitSignal    (idx 11) [reserved for P3]
+    int hunt_count = 0;          // GoalType::Hunt          (idx 8)
+    int signal_emits = 0;        // GoalType::EmitSignal    (idx 11)
+    // A1 (v18 BD expansion): three extra behaviour axes so the blueprint's
+    // social / spatial-exploration / mainline-provisioning emergence becomes
+    // VISIBLE to the QD archive (and thus to the agent reading me_cov/qd).
+    // All sourced from Agent::goalCompletionTotal at episode end, exactly like
+    // the 5 fields above, so they sum cleanly across episodes. These axes
+    // ONLY contribute in CVT mode (initCvt); legacy grid mode keeps the 2D/3D
+    // chop x (build+craft) x hunt geometry untouched for backward-compat.
+    int respond_signals = 0;     // GoalType::RespondSignal (idx 10) -> social
+    int explore_count = 0;       // GoalType::Explore       (idx 0)  -> spatial
+    int find_water_count = 0;    // GoalType::FindWater     (idx 1)  -> provision
+    int find_food_count = 0;     // GoalType::FindFood      (idx 2)  -> provision
+    int rest_count = 0;          // GoalType::RestNearFire  (idx 12) -> provision
 };
 
 class QualityDiversityArchive {
@@ -62,6 +76,13 @@ public:
     // mode it's the index of the nearest centroid. The same downstream
     // code (eliteIds / pickParent / submit) works for both.
     using CellKey = int;
+
+    // A1 (v18): behaviour-descriptor dimensionality used by CVT mode. The
+    // first 3 axes are the legacy (chop, build+craft, hunt) features; axes
+    // 3..5 are the v18 social / explore / provision expansion. Grid mode
+    // ignores axes >= 3. Bump this + normaliseBd together to add axes.
+    static constexpr int kBdDims = 6;
+    using Feature = std::array<float, kBdDims>;
 
     struct Cell {
         GenomeId elite_id{kInvalidGenomeId};
@@ -129,15 +150,21 @@ public:
     bool cvtEnabled() const { return cvt_enabled_; }
     std::size_t numCentroids() const { return centroids_.size(); }
 
+    // Checkpoint serialisation (P0 fix: archive must survive warm-resume).
+    // Binary format: header (magic + version + flags) → centroids → cells.
+    bool saveToFile(const std::filesystem::path& path) const;
+    bool loadFromFile(const std::filesystem::path& path);
+
     // Read access (mainly for debug / metrics export).
     const std::map<CellKey, Cell>& cells() const { return cells_; }
 
 private:
     CellKey cellOf(const BehaviorDescriptor& bd) const;
-    // Normalise raw BD (ints) to [0, 1]^3 using bin_size * max_bins per
-    // axis. Used by both grid mode (for CVT compat in metrics) and CVT
-    // mode (for distance computation).
-    std::array<float, 3> normaliseBd(const BehaviorDescriptor& bd) const;
+    // Normalise raw BD (ints) to [0, 1]^kBdDims. Axes 0..2 use
+    // bin_size * max_bins per axis (matches grid mode); axes 3..5 (social /
+    // explore / provision) use the fixed ranges below. Used by CVT mode for
+    // distance computation.
+    Feature normaliseBd(const BehaviorDescriptor& bd) const;
 
     int chops_bin_size_;
     int workcraft_bin_size_;
@@ -145,7 +172,7 @@ private:
     int hunt_bin_size_;
     int hunt_max_bins_;
     bool cvt_enabled_{false};
-    std::vector<std::array<float, 3>> centroids_;
+    std::vector<Feature> centroids_;
     std::map<CellKey, Cell> cells_;
 };
 

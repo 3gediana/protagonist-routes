@@ -2,6 +2,7 @@
 
 #include "core/interfaces/IWorld.h"
 #include "core/world/layers/object/ObjectLayer.h"
+#include "core/world/layers/terrain/TerrainLayer.h"
 #include "world/BaseLayer.h"
 
 #include <algorithm>
@@ -38,6 +39,7 @@ TreeLayer::TreeLayer(std::size_t tree_count,
 void TreeLayer::onAttach(IWorld& world) {
     base_ = world.getLayer<BaseLayer>();
     objects_ = world.getLayer<ObjectLayer>();
+    terrain_ = world.getLayer<TerrainLayer>();
     rng_.seed(static_cast<std::uint32_t>(world.size().x * 17.0f + world.size().y * 31.0f + tree_count_ * 13u));
     seedTrees(world.size());
 }
@@ -165,15 +167,40 @@ void TreeLayer::seedTrees(Vec2 world_size) {
     std::uniform_real_distribution<float> x_dist(0.0f, world_size.x);
     std::uniform_real_distribution<float> y_dist(0.0f, world_size.y);
 
-    const Vec2 anchor = base_ != nullptr ? base_->baseCenter() : Vec2{x_dist(rng_), y_dist(rng_)};
+    auto clearOfBase = [&](Vec2 p) {
+        return base_ == nullptr || (!base_->inStockpile(p) && !base_->inNest(p));
+    };
+
     trees_.reserve(tree_count_);
+
+    // Biome-driven placement: when a terrain layer is present, scatter trees
+    // across the WHOLE map weighted by forest suitability (rejection sampling),
+    // so trees follow the ecology instead of ringing the base. Falls back to
+    // the legacy radial band when there is no terrain (smoke / unit worlds).
+    if (terrain_ != nullptr && terrain_->biomeMap().valid()) {
+        std::uniform_real_distribution<float> accept_dist(0.0f, 1.0f);
+        for (std::size_t i = 0; i < tree_count_; ++i) {
+            Vec2 candidate{x_dist(rng_), y_dist(rng_)};
+            for (std::size_t attempt = 0; attempt < 64; ++attempt) {
+                candidate = Vec2{x_dist(rng_), y_dist(rng_)};
+                const float w = terrain_->biomeMap().treeSuitability(candidate.x, candidate.y);
+                if (accept_dist(rng_) <= w && clearOfBase(candidate)) {
+                    break;
+                }
+            }
+            trees_.push_back(TreeResource{i + 1u, candidate, max_integrity_, max_integrity_, trunk_radius_, wood_yield_, true, 0u});
+        }
+        return;
+    }
+
+    const Vec2 anchor = base_ != nullptr ? base_->baseCenter() : Vec2{x_dist(rng_), y_dist(rng_)};
     for (std::size_t i = 0; i < tree_count_; ++i) {
         Vec2 candidate = anchor;
         for (std::size_t attempt = 0; attempt < 24; ++attempt) {
             const float angle = angle_dist(rng_);
             const float radius = radial_dist(rng_);
             candidate = clampToWorld(anchor + Vec2{std::cos(angle) * radius, std::sin(angle) * radius}, world_size);
-            if (base_ == nullptr || (!base_->inStockpile(candidate) && !base_->inNest(candidate))) {
+            if (clearOfBase(candidate)) {
                 break;
             }
         }

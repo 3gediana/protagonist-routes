@@ -143,7 +143,8 @@ void Speciation::adjustCompatibilityThreshold(std::size_t min_species,
                                               std::size_t max_species,
                                               std::size_t current_species,
                                               double step,
-                                              double minimum_threshold) {
+                                              double minimum_threshold,
+                                              double maximum_threshold) {
     if (step <= 0.0 || min_species > max_species) {
         return;
     }
@@ -152,6 +153,9 @@ void Speciation::adjustCompatibilityThreshold(std::size_t min_species,
         compatibility_threshold_ = std::max(minimum_threshold, compatibility_threshold_ - step);
     } else if (current_species > max_species) {
         compatibility_threshold_ += step;
+        if (maximum_threshold > 0.0) {
+            compatibility_threshold_ = std::min(compatibility_threshold_, maximum_threshold);
+        }
     }
 }
 

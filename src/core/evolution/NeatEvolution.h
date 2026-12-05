@@ -49,6 +49,17 @@ public:
 
     InnovationTracker& innovationTracker();
     std::vector<SpeciesGroup> assignSpecies(const std::vector<IGenome*>& current_genomes);
+
+    // P1 self-adaptive species threshold: drive the per-generation
+    // compatibility-threshold auto-adjustment toward target_species_count
+    // (a +/-10% band, at least +/-1) with the given step, and bound the
+    // threshold to [threshold_min, threshold_max]. Until this is called the
+    // legacy hardcoded band (3..10), step (0.25) and unbounded-upper behaviour
+    // are unchanged, so callers that don't opt in are unaffected.
+    void configureSpeciation(std::size_t target_species_count,
+                             double adjustment_step,
+                             double threshold_min,
+                             double threshold_max);
     const std::vector<SpeciesGroup>& lastSpeciesGroups() const;
     NeatEvolutionState exportState() const;
     void importState(const NeatEvolutionState& state);
@@ -96,6 +107,8 @@ private:
     std::size_t target_species_min_;
     std::size_t target_species_max_;
     double compatibility_adjustment_step_;
+    double compatibility_threshold_min_;
+    double compatibility_threshold_max_;
     float decision_interval_min_;
     float decision_interval_max_;
     std::mt19937 rng_;

@@ -114,9 +114,8 @@ void NurseryLogisticsLayer::refreshEligibility() {
             }
         }
 
-        if (!object.carried && !base_->inStockpile(object.pos)) {
-            deposit_eligible_[object.id] = true;
-        }
+        // Deposit credit is one-shot per object. Re-carrying the same item in
+        // and out of the stockpile must not mint additional progression credit.
     }
 }
 
@@ -136,26 +135,27 @@ void NurseryLogisticsLayer::processCarriedDeposits() {
         }
 
         auto it = deposit_eligible_.find(object->id);
-        if (it == deposit_eligible_.end() || !it->second) {
-            continue;
+        const bool award_credit = it == deposit_eligible_.end() || it->second;
+        depositObject(*agent, *object, award_credit);
+        if (it != deposit_eligible_.end()) {
+            it->second = false;
         }
-
-        depositObject(*agent, *object);
-        it->second = false;
     }
 }
 
-void NurseryLogisticsLayer::depositObject(Agent& agent, MovableObject& object) {
+void NurseryLogisticsLayer::depositObject(Agent& agent, MovableObject& object, bool award_credit) {
     object.carried = false;
     object.velocity = kZeroVec2;
     object.pos = base_->stockpileCenter() + radialOffset(rng_, stockpile_snap_radius_);
     agent.setCarriedObject(0);
-    agent.setEnergy(agent.energy() + deposit_energy_bonus_);
-    agent.addFitness(deposit_fitness_bonus_);
-    ++total_deposits_;
-    const auto index = typeIndex(object.type);
-    if (index < total_deposited_by_type_.size()) {
-        ++total_deposited_by_type_[index];
+    if (award_credit) {
+        agent.setEnergy(agent.energy() + deposit_energy_bonus_);
+        agent.addFitness(deposit_fitness_bonus_);
+        ++total_deposits_;
+        const auto index = typeIndex(object.type);
+        if (index < total_deposited_by_type_.size()) {
+            ++total_deposited_by_type_[index];
+        }
     }
 
     refreshEligibility();

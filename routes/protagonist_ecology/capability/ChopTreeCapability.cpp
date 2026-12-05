@@ -9,11 +9,13 @@
 
 namespace neuro::routes::protagonist {
 
-ChopTreeCapability::ChopTreeCapability(float chop_radius, float damage, float energy_cost, float activation_threshold)
+ChopTreeCapability::ChopTreeCapability(float chop_radius, float damage, float energy_cost, float activation_threshold,
+                                       float progress_reward)
     : chop_radius_(chop_radius),
       damage_(damage),
       energy_cost_(energy_cost),
-      activation_threshold_(activation_threshold) {}
+      activation_threshold_(activation_threshold),
+      progress_reward_(progress_reward) {}
 
 void ChopTreeCapability::closeSession(IAgent& agent, IWorld& world, float remaining_integrity) {
     if (session_tree_id_ == 0) {
@@ -47,14 +49,18 @@ void ChopTreeCapability::apply(IAgent& agent, IWorld& world, std::span<const flo
 
     auto* concrete = dynamic_cast<Agent*>(&agent);
     auto* trees = world.getLayer<TreeLayer>();
-    if (concrete == nullptr || trees == nullptr || concrete->isCarrying()) {
+    if (concrete == nullptr || trees == nullptr) {
         if (session_tree_id_ != 0) {
             closeSession(agent, world, /*remaining_integrity=*/0.0f);
         }
         return;
     }
 
-    const ChopHitResult hit = trees->chopNearest(agent.position(), chop_radius_, damage_ * dt, world);
+    // Carrying no longer hard-blocks chopping; one hand is busy so swings
+    // land at half strength. This keeps the chop->carry->build chain fluid
+    // instead of forcing a drop/pickup detour for every extra log.
+    const float carry_mult = concrete->isCarrying() ? 0.5f : 1.0f;
+    const ChopHitResult hit = trees->chopNearest(agent.position(), chop_radius_, damage_ * carry_mult * dt, world);
     if (hit.tree_id == 0) {
         // No tree in range this tick. If we had a session, the agent walked
         // away mid-chop -> abandon.
@@ -95,6 +101,16 @@ void ChopTreeCapability::apply(IAgent& agent, IWorld& world, std::span<const flo
     }
 
     concrete->setEnergy(concrete->energy() - energy_cost_ * dt);
+
+    // D-136 audit (chop progress PBRS): pay dense fitness per point of
+    // integrity actually removed, so every swing that lands on a real tree
+    // moves fitness, not just the final felling tick. Felling a tree takes
+    // tens of consecutive correct ticks; with reward only on `felled`, NEAT
+    // had no selection gradient on partial chops (0.18% success plateau).
+    if (progress_reward_ > 0.0f) {
+        concrete->addFitness(static_cast<double>(progress_reward_)
+                             * static_cast<double>(damage_ * carry_mult * dt));
+    }
 
     if (hit.felled) {
         chop_successes.fetch_add(1, std::memory_order_relaxed);

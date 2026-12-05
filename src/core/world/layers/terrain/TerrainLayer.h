@@ -4,6 +4,7 @@
 #include "core/world/layers/terrain/HeightField.h"
 #include "core/world/layers/terrain/CaveMask.h"
 #include "core/world/layers/terrain/TerrainGenerator.h"
+#include "core/world/layers/terrain/BiomeMap.h"
 #include "core/types/Vec2.h"
 
 namespace neuro {
@@ -30,6 +31,9 @@ public:
 
     const HeightField& heightField() const { return height_field_; }
     const CaveMask& caveMask() const { return cave_mask_; }
+    const BiomeMap& biomeMap() const { return biome_map_; }
+
+    Biome biomeAt(float x, float y) const { return biome_map_.sample(x, y); }
 
     // Non-const accessors for terrain modification (F-TOOL)
     HeightField& heightFieldMut() { return height_field_; }
@@ -39,6 +43,7 @@ private:
     TerrainParams params_;
     HeightField height_field_;
     CaveMask cave_mask_;
+    BiomeMap biome_map_;
 };
 
 }  // namespace neuro

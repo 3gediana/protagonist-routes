@@ -13,6 +13,7 @@ TerrainLayer::TerrainLayer(const Vec2& world_size, const TerrainParams& params)
                  std::max(world_size.x, world_size.y) / static_cast<float>(params.grid_resolution)) {
     TerrainGenerator::generateHeightField(height_field_, params_, params_.seed);
     TerrainGenerator::generateCaveMask(cave_mask_, params_, params_.seed);
+    biome_map_.build(height_field_, static_cast<std::uint64_t>(params_.seed));
 }
 
 void TerrainLayer::onAttach(IWorld& world) {

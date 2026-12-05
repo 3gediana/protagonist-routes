@@ -13,6 +13,21 @@ struct ProtagonistEvolutionState {
     std::string rng_state;
 };
 
+// P0 self-adaptive mutation (Schwefel/Beyer self-adaptive ES). When enabled,
+// each genome carries its own mutation step-size sigma which is itself mutated
+// log-normally (sigma' = sigma * exp(tau * N(0,1))) and clamped to
+// [sigma_min, sigma_max]; offspring inherit the parents' averaged sigma. This
+// removes the externally-tuned weight_perturb_sigma / line_sigma /
+// mutation_boost / weight_perturb_rate / weight_reset_rate knobs. When
+// disabled (default) the legacy fixed-sigma path runs unchanged.
+struct SelfAdaptiveSigma {
+    bool enabled = false;
+    double initial_sigma = 0.10;
+    double learning_rate = 0.05;  // tau in sigma' = sigma * exp(tau * N(0,1))
+    double sigma_min = 0.001;
+    double sigma_max = 2.0;
+};
+
 class ProtagonistEvolution final : public IEvolutionStrategy {
 public:
     ProtagonistEvolution(double elite_ratio,
@@ -20,7 +35,8 @@ public:
                          double weight_perturb_rate,
                          double weight_reset_rate,
                          double weight_perturb_sigma,
-                         std::uint32_t seed);
+                         std::uint32_t seed,
+                         SelfAdaptiveSigma self_adaptive = {});
 
     std::vector<std::unique_ptr<IGenome>> reproduce(
         const std::vector<EvaluatedIndividual>& evaluated,
@@ -89,7 +105,11 @@ private:
     double weight_perturb_rate_;
     double weight_reset_rate_;
     double weight_perturb_sigma_;
+    SelfAdaptiveSigma self_adaptive_;
     std::mt19937 rng_;
+
+    // Self-adapt a single genome's sigma in place (log-normal) and clamp it.
+    float adaptSigma(float sigma);
 };
 
 }  // namespace neuro::routes::protagonist
