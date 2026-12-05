@@ -232,7 +232,7 @@ public:
     // weight_vector) == last_step().total() exactly.
     static constexpr int F = 12;
 
-    explicit RewardSystem(const Weights& w = {}) : w_(w) {}
+    explicit RewardSystem(const Weights& w = Weights{}) : w_(w) {}
 
     void   begin_step();
 

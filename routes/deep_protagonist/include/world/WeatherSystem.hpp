@@ -35,7 +35,7 @@ public:
         float ramp_s            = 8.0f;
     };
 
-    explicit WeatherSystem(const Config& cfg = {}, uint64_t seed = 0x5EED5)
+    explicit WeatherSystem(const Config& cfg = Config{}, uint64_t seed = 0x5EED5)
         : cfg_(cfg), rng_(seed ? seed : 0x5EED5) {}
 
     // Advance the sky one frame. No-op (stays clear) when disabled.
