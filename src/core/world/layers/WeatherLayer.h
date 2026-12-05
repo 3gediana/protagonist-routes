@@ -77,8 +77,9 @@ public:
         float winter_rain_mult    = 0.5f;
     };
 
-    explicit WeatherLayer(Coefficients coeffs = {}, std::uint32_t seed = 0,
+    explicit WeatherLayer(Coefficients coeffs, std::uint32_t seed = 0,
                           WeatherType initial = WeatherType::Clear);
+    WeatherLayer();
 
     const char* layerName() const override { return kName; }
     void onAttach(IWorld& world) override;

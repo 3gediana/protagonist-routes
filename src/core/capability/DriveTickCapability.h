@@ -41,8 +41,10 @@ public:
     };
 
     explicit DriveTickCapability(float sense_radius = 24.0f,
-                                 float metabolism = 1.0f,
-                                 Coefficients coeffs = {});
+                                 float metabolism = 1.0f);
+    DriveTickCapability(float sense_radius,
+                        float metabolism,
+                        Coefficients coeffs);
 
     std::size_t consumedOutputs() const override { return 0; }
     void apply(IAgent& agent, IWorld& world, std::span<const float> outputs, float dt) override;

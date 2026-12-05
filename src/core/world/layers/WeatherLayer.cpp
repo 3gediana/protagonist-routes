@@ -24,6 +24,9 @@ const char* weatherTypeName(WeatherType type) {
     }
 }
 
+WeatherLayer::WeatherLayer()
+    : WeatherLayer(Coefficients{}, 0, WeatherType::Clear) {}
+
 WeatherLayer::WeatherLayer(Coefficients coeffs, std::uint32_t seed, WeatherType initial)
     : coeffs_(coeffs),
       rng_(seed == 0 ? 123456789u : seed),
