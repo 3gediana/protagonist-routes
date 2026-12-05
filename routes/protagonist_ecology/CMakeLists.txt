@@ -186,7 +186,10 @@ target_link_libraries(neural_eco_route_protagonist
 if(NEURAL_ECO_HAS_PROTAGONIST_CUDA)
     target_link_libraries(neural_eco_route_protagonist PRIVATE CUDA::cudart)
     target_compile_definitions(neural_eco_route_protagonist PRIVATE NEURAL_ECO_HAS_PROTAGONIST_CUDA=1)
-    set_target_properties(neural_eco_route_protagonist PROPERTIES CUDA_ARCHITECTURES native)
+    set_target_properties(neural_eco_route_protagonist PROPERTIES
+        CUDA_ARCHITECTURES native
+        CUDA_STANDARD 17
+        CUDA_STANDARD_REQUIRED ON)
 endif()
 
 target_compile_features(neural_eco_route_protagonist PUBLIC cxx_std_20)
