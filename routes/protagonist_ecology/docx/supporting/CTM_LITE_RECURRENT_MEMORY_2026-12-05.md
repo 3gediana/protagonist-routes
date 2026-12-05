@@ -1,0 +1,159 @@
+# CTM-lite recurrent memory 首轮研究记录（2026-12-05）
+
+## 结论先行
+
+CTM-lite 已经完成“能训练”的工程闭环，但首轮证据**不支持它已经优于 dense 控制组**。因此当前结论不是“记忆涌现成功”，而是：
+
+1. CTM-lite 可以序列化、进化、reset，并进入真实 protagonist ecology 训练。
+2. CTM-lite 参数量约 `24k`，明显小于 dense64 `46k`、dense96 `69k`、dense512 `367k`。
+3. 在 3 代短训 smoke 中，CTM 变体没有超过 dense64/dense512 的 raw fitness；`ctm_t1_trace8` 在 CTM 内部相对均衡，但优势很小且噪声大。
+4. 所有配置都几乎没有 worksite completion 和 craft success，说明当前主要瓶颈仍在世界任务、奖励/成本结构和动作执行，而不是单纯“脑子不够大”。
+5. 合成记忆探针显示 recurrent state 确实能保留过去信息，而 feedforward 不能；但 `internal_ticks=1` 的记忆保持反而优于 `3/5`，提示当前 micro-tick 积分方式可能过度混合/衰减信息。
+6. 下一步最值得做的是：建立真正需要延迟记忆的生态任务/评估，再用 `ctm_t1_trace8` 与参数相近 dense 控制组长训比较；同时处理 throw/action spam 与 worksite/craft 奖励可达性。
+
+## 代码与实验版本
+
+- 分支：`devin/1796482847-ctm-lite-recurrent-memory`
+- 最终记录 commit：`ce9a314`（`pe: share fixtures across CTM memory probes`）
+- PR：https://github.com/3gediana/protagonist-routes/pull/11 （按要求未 merge）
+- 基础分支：`devin/training-foundation-20261205`
+- 新增机制：`ProtagonistBrainArchitecture::CtmLite`
+  - input projection
+  - recurrent hidden state
+  - configurable internal micro-ticks
+  - short activation trace
+  - fixed-pair synchronization features
+- 新增实验脚本：`scripts/ctm_memory_capacity.py`
+- 示例配置：
+  - `configs/protagonist_ecology_train_ctm_lite_smoke.toml`
+  - `configs/protagonist_ecology_train_ctm_lite_30gen.toml`
+  - `configs/protagonist_ecology_train_dense_control_ctmsmoke.toml`
+  - `configs/protagonist_ecology_train_dense96_control_smoke.toml`
+  - `configs/protagonist_ecology_train_ctm_lite_t1_trace8_smoke.toml`
+
+## 构建与验证
+
+构建命令：
+
+```bash
+/home/ubuntu/venvs/pe-training/bin/cmake -S . -B build_linux -G Ninja \
+  -DCMAKE_BUILD_TYPE=Release \
+  -DNEURAL_ECO_BUILD_VIZ=OFF \
+  -DNEURAL_ECO_ENABLE_PROTAGONIST_CUDA=OFF
+ninja -C build_linux neural-eco-ctm-lite-prototype neural-eco-protagonist test_core
+```
+
+验证结果：
+
+- `neural-eco-ctm-lite-prototype`：`validation=ok`
+- CTM 参数量：`24016`
+- CPU reference 原型吞吐：约 `13.7k agent·tick/s`
+- persistent state：约 `480 floats/agent`（h96,ticks3,trace4）
+- targeted tests：`18/18` 通过
+- CfC prototype 回归仍可运行：`validation=ok`
+
+## 训练命令与运行目录
+
+代表性训练命令：
+
+```bash
+./build_linux/bin/neural-eco-protagonist --config configs/protagonist_ecology_train_ctm_lite_smoke.toml
+./build_linux/bin/neural-eco-protagonist --config configs/protagonist_ecology_train_dense_control_ctmsmoke.toml
+./build_linux/bin/neural-eco-protagonist --config configs/protagonist_ecology_train_ctm_lite_30gen.toml
+./build_linux/bin/neural-eco-protagonist --config configs/protagonist_ecology_train_dense_control_30gen.toml
+```
+
+代表性运行目录：
+
+- CTM smoke seed91：`data/runs/protagonist_ctm_lite/20261205-150848`
+- dense512 smoke seed91：`data/runs/protagonist_dense_control_ctmsmoke/20261205-151036`
+- CTM capped long run：`data/runs/protagonist_ctm_lite_30gen_capped/20261205-151313`
+- dense512 capped long run：`data/runs/protagonist_dense_control_30gen_capped/20261205-151313`
+- seed/ablation 批量运行：`data/runs/protagonist_seedctl_*`、`data/runs/protagonist_ablate_*`
+
+注意：长训在 generation 16 后主动停止，因为两侧已经同代可比，继续跑只会放大 population/world cost；这不是训练崩溃。
+
+## 3 代行为 smoke 汇总
+
+每个条目是多个 seed 的末代平均。`avg/best` 是 fitness；`surv` 是存活 protagonists；`dep/chop/hunt/throw/coop` 是行为计数；所有组的 worksite completion 都是 0。
+
+| 配置 | n | avg fitness | best | surv | deposits | chop | hunt | throw | coop |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| dense64 | 4 | 1512.08 | 2558.92 | 14.25 | 1.00 | 5.25 | 8.25 | 413.25 | 252.85 |
+| dense96 | 4 | 1257.70 | 2173.17 | 14.25 | 1.00 | 8.75 | 6.00 | 274.75 | 219.15 |
+| dense512 | 4 | 1450.37 | 2354.63 | 14.75 | 4.00 | 9.50 | 6.50 | 337.50 | 260.65 |
+| ctm_h96_t3 | 4 | 1225.09 | 1816.84 | 15.00 | 2.25 | 7.00 | 4.75 | 337.75 | 199.03 |
+| ctm_t1 | 4 | 1159.70 | 2008.57 | 14.75 | 0.50 | 6.25 | 4.50 | 352.50 | 253.75 |
+| ctm_t1_trace8 | 4 | 1259.85 | 1837.58 | 15.25 | 0.75 | 9.25 | 5.25 | 158.50 | 202.03 |
+| ctm_trace8 | 4 | 1247.01 | 2063.92 | 15.00 | 0.75 | 5.50 | 5.00 | 253.25 | 174.40 |
+| ctm_t5 | 2 | 1166.54 | 1799.45 | 15.50 | 1.00 | 7.50 | 3.50 | 138.50 | 180.15 |
+| ctm_h128 | 2 | 1102.55 | 1963.46 | 15.50 | 2.50 | 6.00 | 4.00 | 303.50 | 316.40 |
+
+解释：
+
+- dense64 的 raw fitness 最高，但它仍有 `46k` 参数，并且 smoke 只有 3 代，不能据此宣布 dense 最终更强。
+- CTM 组存活数不差，`ctm_t1_trace8` 存活最高（15.25），但 deposits/craft/worksite 没有形成可信优势。
+- `ctm_t1_trace8` 的 throw spam 较低且 chop 较高，是 CTM 内部最值得继续看的变体。
+- 由于行为计数方差很大，2 seed 的 `ctm_t5` / `ctm_h128` 只能当弱证据。
+
+## 17 代 capped 长训观察
+
+前 17 代平均 generation time：
+
+- CTM：`18.71s/generation`
+- dense512：`22.34s/generation`
+
+在共同停止的 generation 16：
+
+- CTM：generation `23.97s`，brain `0.31s`（约 `1.3%`），world non-brain `17.8s`（约 `74.3%`）
+- dense512：generation `30.71s`，brain `8.63s`（约 `28.1%`），world non-brain `15.64s`（约 `50.9%`）
+
+换算 protagonist-only end-to-end 吞吐（64 agents × 1000 ticks / generation time）：
+
+- CTM 约 `2670 protagonist·tick/s`
+- dense512 约 `2084 protagonist·tick/s`
+
+这说明 CTM 的 brain cost 明显更低，但总训练吞吐仍被 world/CPU 主导。GPU 空闲不是主要问题；没有生产级 CUDA CTM runner 也不是当前最大瓶颈。
+
+## 记忆容量合成探针
+
+脚本：`scripts/ctm_memory_capacity.py`。方法是构造随机输入序列，把第 0 维作为二值 cue，再用线性 readout 测试当前 feature 能重建多久之前的 cue。数值是 delay 0/1/2/4/8 的 \(R^2\)。
+
+| 配置 | delay0 | delay1 | delay2 | delay4 | delay8 |
+|---|---:|---:|---:|---:|---:|
+| ctm_h96_t1 | 0.980 | 0.927 | 0.787 | 0.455 | 0.020 |
+| ctm_h96_t3 | 0.986 | 0.770 | 0.357 | 0.099 | -0.000 |
+| ctm_h96_t5 | 0.983 | 0.718 | 0.326 | 0.098 | -0.004 |
+| ctm_h96_trace8 | 0.986 | 0.770 | 0.357 | 0.100 | -0.000 |
+| ctm_h128_t3 | 0.992 | 0.808 | 0.345 | 0.060 | -0.001 |
+| feedforward_h96 | 0.994 | -0.002 | -0.001 | -0.002 | -0.001 |
+
+解释：
+
+- feedforward 对 delay1 已经完全失败，证明这个探针确实能区分“有没有状态记忆”。
+- CTM recurrent state 能保留短期信息，但默认 `ticks=3` 的信息衰减比 `ticks=1` 快。
+- `trace8` 在该探针中几乎没有额外收益，可能因为 readout 已能直接从 hidden state 读取短期信息，sync trace 不是当前瓶颈。
+- 这只是合成探针，不等于生态行为提升；它只说明“机制有记忆能力”，不说明“生态任务用上了记忆”。
+
+## 当前瓶颈判断
+
+1. **world/CPU 是主要训练瓶颈**：CTM 长训 brain 只占约 `1.3%`，world non-brain 约 `74.3%`。
+2. **动作垃圾/spam 严重**：throw hit 计数很高但没有对应建设结果，说明动作成本、目标选择或奖励 shaping 可能让 noisy action 被过度计入。
+3. **worksite/craft 几乎没有成功**：所有架构 worksite completion 都是 0，craft 几乎也是 0；因此不能用这些指标证明任何架构优势。
+4. **GPU 不是短期主矛盾**：T4 可用于 torch probe，但 C++ runner 当前 CPU 执行；即使 GPU 化 brain，世界 CPU 仍限制总吞吐。
+5. **生态任务可能不强依赖记忆**：如果任务本身没有延迟后果/隐藏状态，recurrent memory 的优势不会显现。
+
+## 下一步建议
+
+按优先级：
+
+1. 做一个最小“记忆必要”生态评估：例如资源/危险信号出现后延迟生效，或 worksite 需要记住先前采集/位置；否则 dense 与 recurrent 的比较不公平。
+2. 用 `ctm_t1_trace8` 做下一轮 CTM 候选；它在 smoke 中存活/chop/throw 的综合表现最干净，合成记忆也支持少用 micro-tick。
+3. 参数更公平的 dense 控制：dense64 `46k` 仍约为 CTM `24k` 两倍，应增加 dense32/40 或减小 DNC 接口成本。
+4. 修正行为指标：分离 protagonist reproduction 与全物种 births/deaths；区分 action attempts、hits、meaningful success；记录 worksite failure reason。
+5. 在改 brain 前先处理 throw spam / action cost / worksite 可达性，否则行为信号会被环境噪声淹没。
+6. 暂缓生产 CUDA CTM runner；等出现“记忆必要任务中 CTM 胜出”的行为证据后再投入 GPU kernel。
+
+## 诚实结论
+
+本轮 CTM-lite 是成功的工程原型和失败的强性能声明：它证明了低成本 recurrent memory 可以接入 PE 并训练，但没有证明它在当前生态任务中比 dense 更能产生像样群体行为。当前最像瓶颈的不是脑容量，而是任务/奖励/世界执行层没有给记忆型行为足够的可学习回报。
