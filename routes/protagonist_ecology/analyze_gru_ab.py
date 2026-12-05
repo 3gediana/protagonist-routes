@@ -131,7 +131,8 @@ def main():
         row = summarize(run_dir, run_name, logs_dir)
         if row is None:
             continue
-        row["architecture"] = "dense" if match.group(2) == "dense_control" else match.group(2)
+        row["variant"] = match.group(2)
+        row["architecture"] = "dense" if match.group(2) == "dense_control" else "gru"
         row["phase"] = "construct" if match.group(1) else ("long" if match.group(3) else "short")
         row["seed"] = int(match.group(4))
         rows.append(row)
@@ -149,8 +150,9 @@ def main():
         )
 
     pairs = []
-    by_seed_arch = {(r["seed"], r["architecture"], r["phase"]): r for r in rows}
-    for seed, phase in sorted({(r["seed"], r["phase"]) for r in rows}):
+    pair_rows = [r for r in rows if r["variant"] in {"dense_control", "recurrent"}]
+    by_seed_arch = {(r["seed"], r["architecture"], r["phase"]): r for r in pair_rows}
+    for seed, phase in sorted({(r["seed"], r["phase"]) for r in pair_rows}):
         dense = by_seed_arch.get((seed, "dense", phase))
         gru = by_seed_arch.get((seed, "gru", phase))
         expected_generations = 60 if phase == "long" else 20
