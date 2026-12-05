@@ -204,6 +204,22 @@ GPU random-feature memory scan（约 944 条 trial 记录）显示：
 - 恢复 `required_stones=1` 后，seed104/105 出现更有意思的线索：CTM 合计 deposits `75`、craft `24`、worksites `5`；dense64 合计 deposits `45`、craft `14`、worksites `1`。seed105 中 CTM 在 gen6/7/10 完成 3 次 worksite，而 dense64 为 0。dense 的 raw fitness 仍经常更高，说明可能存在“fitness 高但建设少”的噪声行为路径。这个线索值得继续复现，但仍不能宣称 CTM 稳定胜出。
 - seed106 后三种子合计更能说明趋势：CTM deposits/craft/worksites 为 `143/55/5`，dense64 为 `53/14/2`；但 dense64 mean last5 avg fitness 更高（`3100.2` vs `2651.0`）。因此 CTM 的库存/制作行为优势开始显得可复现，但 worksite completion 不稳定，且 fitness 与目标行为明显错位。
 
+## Worksite proximity reward 强化实验（seed107）
+
+在 `required_stones=1` 的 scaffold 基础上，把 `worksite_proximity_reward` 从 `0.05` 提高到 `1.0`，测试“停留在 active worksite 附近”这一直接 shaping 是否能稳定建设完成。
+
+| 配置 | mean last5 avg fitness | best max | deposits | craft | worksites | 完成 generation |
+|---|---:|---:|---:|---:|---:|---|
+| CTM h256 t1 trace8 | 2469.0 | 7484.4 | 22 | 16 | 2 | 8, 14 |
+| dense64 | 3830.5 | 9350.3 | 37 | 16 | 4 | 11, 12, 13, 14 |
+
+解释：
+
+- proximity reward 确实能稳定建设链：dense64 从 gen11 起连续 4 代都有 worksite completion。
+- 但它没有放大 CTM 的库存/制作生态位，反而让 dense64 在 deposits、worksites 和 fitness 上同时领先。
+- 因此更强的人为 shaping 可以解决“建设机制跑不通”的工程问题，却不能作为 CTM 行为优势证据；它甚至可能奖励 dense 的局部 reactive 策略。
+- 已启动 seed108 同配置复现，用来判断 dense64 连续建设是稳定规律还是 seed107 偶然。
+
 ## 诚实结论
 
-本轮 CTM-lite 是成功的工程原型和失败的强性能声明：它证明了低成本 recurrent memory 可以接入 PE 并训练，但没有证明它在当前生态任务中比 dense 更能产生像样群体行为。当前最像瓶颈的不是脑容量，而是任务/奖励/世界执行层没有给记忆型行为足够的可学习回报。
+本轮 CTM-lite 是成功的工程原型和失败的强性能声明：它证明了低成本 recurrent memory 可以接入 PE 并训练，但没有证明它在当前生态任务中比 dense 更能产生像样群体行为。当前最像瓶颈的不是脑容量，而是任务/奖励/世界执行层没有给记忆型行为足够的可学习回报。更强的建设 shaping 能让建设发生，但目前主要帮助 dense control；因此下一步应区分“奖励工程有效”和“记忆架构有优势”这两个问题。
