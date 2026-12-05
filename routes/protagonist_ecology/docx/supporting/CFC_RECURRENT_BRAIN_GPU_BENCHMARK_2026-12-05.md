@@ -116,7 +116,7 @@ device-resident 表示输入、权重、循环状态都已经在 GPU 上；它�
 | 模型 | 参数/个体 | 持久状态 floats/个体 | T4 agent·tick/s | 2 核 CPU agent·tick/s | T4/CPU |
 |---|---:|---:|---:|---:|---:|
 | `current_dense` | 355k | 525 | 180k | 14.0k | 12.9× |
-| `ctrnn_h128` | 34.7k | 141 | 1.661M | 153k | 10.8× |
+| `ctrnn_h128` | 34.7k | 141 | 1.462M | 158k | 9.2× |
 | `cfc_backbone_h128` | 51.4k | 141 | **1.032M** | 86.3k | 12.0× |
 | `cfc_lite_h128` eager | 133k | 141 | 475k | 39.8k | 11.9× |
 | `cfc_lite_h128` Triton | 133k | 269 allocated / 141 logical | 482k | — | — |
@@ -136,7 +136,7 @@ T4 device-resident：
 | 模型 | N=32 | N=512 | N=2048 |
 |---|---:|---:|---:|
 | `current_dense` | 135k | 180k | 179k |
-| `ctrnn_h128` | 185k | 1.661M | 1.799M |
+| `ctrnn_h128` | 138k | 1.462M | 1.749M |
 | `cfc_backbone_h128` | 106k | 1.032M | 1.126M |
 | `cfc_lite_h128` Triton | 165k | 482k | 490k |
 | `ctm_proxy_d256` | 74k | 252k | 254k |
@@ -184,7 +184,7 @@ max action abs diff  = 1.19e-07
 | 模型 | device-resident | interactive | 保留比例 |
 |---|---:|---:|---:|
 | `current_dense` | 180k | 163k | 90% |
-| `ctrnn_h128` | 1.661M | 1.105M | 67% |
+| `ctrnn_h128` | 1.462M | 1.024M | 70% |
 | `cfc_backbone_h128` | 1.032M | **779k** | 75% |
 | `cfc_lite_h128` eager | 475k | 414k | 87% |
 
