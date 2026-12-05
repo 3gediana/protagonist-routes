@@ -293,3 +293,11 @@ PPO 端 8 次连续失败 (D-091..D-099) 验证: **不管怎么调环境压力 /
 - **D盘清理(释放 ~250MB)**：删 smoke 一次性临时(smoke_ew_DELETEME.pt/.opt~153MB)+294 个旧 console 日志/过期实验 jsonl(187.66MB)+跑 prune_runs.ps1 清过期 ppo_dXXX(62.7MB)。**金标全保**：r1_cook_s24/_e/_c2(+.opt) 核验 OK、本血脉 4 个 jsonl 留存、gold d061/d065/d076 留。新增维护脚本 scripts/cleanup_logs.ps1。
 - **Successor Features 设计稿(docs/Successor_Features_设计.md，未实现，留下一个号)**：φ=复用 12 个 StepReward 分项(存未乘权重值)、ψ 头=并排 value 的 Linear(1408→12，首版 detached 主干零扰动冠军)、TD 规则 ψ(s)←φ+γ(1-done)ψ(s′)、6 条自测(含 2 负例)、非线性烤进 φ、与仪表盘+探针配合做"换配方离线秒筛 hunt_adv 符号"。带 9 步实现清单。
 - **用户指示**：跑完这轮收手；本轮起不再起新训练活。
+
+## xiao 校服务器迁移验证通过 + 仓库大清理（2026-12-05）
+- **仓库清理**：隔离 147 个 bak/devinbak 备份文件 + nul/nul.obj/connected/composio 等 0 字节误重定向垃圾到仓外 `_repo_quarantine_20261205`（未删，可回滚）；.gitignore 补 bak 族模式+G盘 offload symlink 规则；全仓基线 commit 后工作树首次干净。
+- **迁移完成（全链验证 OK）**：DP 独立打包白名单源码（575KB）+ libtorch 2.11 cu128 Linux 版（6 路并行分块下载，单线 2.8MB/s→聚合 ~15MB/s）+ cmake 3.31 本地装 `/data/zht/neural_eco/tools`。关键补丁：①`DP_BUILD_VIEWER=OFF` 跳过 raylib（xiao 无 X11 dev）；②`DP_USE_BUNDLED_CUDART=ON` 预定义 torch::cudart 绕过系统 nvcc 11.5 检测（libtorch 自带 cudart）；③GCC 拒嵌套 Config 默认实参 → 委托构造函数模式修 5 个头文件；④GitHub 在 xiao 不可达 → tomlpp/spdlog 本地代下载+FETCHCONTENT_SOURCE_DIR。
+- **验证结果**：Linux 编译 0 错；`PPO init on device=CUDA params=15.9M`；Windows 存档跨平台 tolerant load 正常（d8 系→CTM 世代架构差异按设计 fresh init）；真训练 20000 步 7.77s（**2573 steps/s @ n_envs=4**），5 次 PPO 更新 kl/ent 健康，`xiao_traintest.pt`(63MB)+.opt 存档成功。GPU0 空闲可用（GPU1-3 被他人占满）。
+- **重要发现**：`d9_tp.pt` **原始文件本身损坏**（最后 save 中途被杀，zip 无 central directory，python zipfile 实证），与迁移无关。用任何存档前先用 zipfile 验证。d8_ss_tp_w05/d7_tp/bc_gen 等均完好。
+- **脚本已入库**：`scripts/xiao/`（build/smoke/traintest/pdl 下载+README 完整 runbook）。
+- **下一步**：xiao 上跑 D9 架构筛选（d9 系需重训因 ckpt 损坏）或从 d8_ss_tp_w05 续训；n_envs 扩展 benchmark（8/16/24/32）定长训配置。注意 CTM/CfC 训练重启前置清单要求用户批准。
