@@ -631,3 +631,11 @@ seed125 从 mixed colony `checkpoint_gen183` 恢复，worksite 槽位从 4 扩�
 gen203 ep0 trace 是清晰分工：protagonist `4` 先送 stick，protagonist `2` 接着送 stick+stone，protagonist `4` 补第三根 stick；随后 `2/4` 共同 assembly，tick2848 建成 Wall。建成后 protagonist `2` 立刻给下一个 Lookout 工地送 stone，protagonist `4` 又补 stick。也就是说多 agent 分工和“建成后转下一工地”在更大 colony 里仍保留。
 
 但这轮也暴露下一瓶颈：不是材料稀缺。gen203 ep0 后期 loose sticks 通常仍有 `11–20`、loose stones 增至 `10`；真正缺的是稳定库存缓冲。world trace 中 stockpiled_total 常常均值小于 1，仅少数 episode 短暂积累到 6–8。群体会建，但更像 just-in-time 直送，还没有形成“采集入库—库存缓冲—按需取出—连续施工”的稳定后勤体系。seed126 因此启动 inventory-shaping：base stockpile 的一次性 deposit fitness 从 `1` 提高到 `50`，仍远低于 worksite delivery/completion，且同一 object 不能重复拿入库奖励；因 reward 语义改变，archive 按要求显式重置。
+
+### seed126：库存塑形后，建设与仓储同时增强
+
+seed126 从 colonyexpand `checkpoint_gen203` 的无 archive 副本恢复，因 base stockpile deposit fitness 从 `1` 提高到 `50` 而显式重置 archive。同一 object 仍只能获得一次入库 credit，worksite delivery/completion 价值仍远高于入库。gen204–223 结果：`138` 次真实送料、`22` 次 strict completion、`34/40` 个 nonzero-delivery episodes、`324` 次入库、`441/480` survivor-episodes。最后 5 代仍有 `38` 送料、`7` completion、`106` 入库。
+
+库存证据不再只是计数：gen223 ep0 `stockpiled_total` 平均 `4.49`、峰值 `14`（stick 峰值 `14`、stone 峰值 `10`），而 seed125 后期多个 episode 的均值常低于 `1`。gen222 ep0 trace 里 protagonist `11/2/1` 分别补 stick/stone， protagonists `10/1/2` 共同 assembly 建成 Wall，随后 protagonist `10` 立刻给下一个 Shelter 工地送 stone。gen222 ep1 则是 protagonists `5/9` 共同建成后，`9` 马上转向下一工地。
+
+需要保留一个方法学 caveat：这轮同时提高入库 reward 并重置 archive，因此不能把全部提升单独归因于库存塑形；也可能包含 archive reset 后重新适应的成分。不过从目标导向看，结果第一次同时满足“更高 completion、更高 delivery、更高 survival、可见库存缓冲”，说明 inventory logistics 是 colony organization 的关键机制之一。下一步 seed127 已把材料需求升到 `4 stick + 2 stone`，测试这条 lineage 是否能承受接近原始规模的建设成本。
