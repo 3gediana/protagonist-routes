@@ -61,8 +61,21 @@ void WorksiteLayer::onAttach(IWorld& world) {
 
 void WorksiteLayer::tick(IWorld& world, float dt) {
     absorbCarriedMaterials(world);
-    absorbNearbyMaterials();
+    if (passive_absorption_enabled_) {
+        absorbNearbyMaterials();
+    }
     progressConstruction(world, dt);
+    bool has_active_incomplete = false;
+    bool has_unlocked_site = false;
+    for (const auto& site : sites_) {
+        has_unlocked_site = has_unlocked_site || site.active || site.completed;
+        if (site.active && !site.completed) {
+            has_active_incomplete = true;
+        }
+    }
+    if (has_unlocked_site && !has_active_incomplete) {
+        activateNextDormant();
+    }
     // Layer 5 R2: completed Storage buildings keep absorbing.
     absorbToCompletedStorages(world);
     // Layer 5 R3: update per-agent sense-radius scale based on Lookout proximity.
@@ -261,7 +274,7 @@ void WorksiteLayer::absorbToCompletedStorages(IWorld& world) {
 
             world.eventBus().publish(events::Event{
                 events::EventType::WorksiteMaterialDeposited,
-                events::WorksiteMaterialDeposited{depositor, site.id, material_type, now},
+                events::WorksiteMaterialDeposited{depositor, site.id, material_type, now, false},
                 now_tick,
                 now});
         }

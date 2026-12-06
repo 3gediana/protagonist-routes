@@ -137,6 +137,14 @@ void PopulationLayer::tick(IWorld& world, float dt) {
     // capabilities are rebuilt from parent_a.archetypeTag()'s wiring).
     // Archetype tag IS set per founder (stampLifecycleAndLineage), so it
     // is the authoritative same-species predicate here.
+    std::array<std::size_t, 16> living_by_archetype{};
+    for (const Agent* a : agents) {
+        if (a == nullptr || !a->alive()) continue;
+        if (a->archetypeTag() < living_by_archetype.size()) {
+            ++living_by_archetype[a->archetypeTag()];
+        }
+    }
+
     struct Candidate {
         Agent* agent;
         std::uint8_t archetype_tag;
@@ -149,6 +157,10 @@ void PopulationLayer::tick(IWorld& world, float dt) {
         if (a->lifecycleStage() != Agent::LifecycleStage::Adult) continue;
         if (a->energy() < coeffs_.reproduction_min_energy) continue;
         if (a->reproductionCooldown() > 0.0f) continue;
+        if (a->archetypeTag() < coeffs_.max_living_by_archetype.size()) {
+            const std::size_t cap = coeffs_.max_living_by_archetype[a->archetypeTag()];
+            if (cap > 0 && living_by_archetype[a->archetypeTag()] >= cap) continue;
+        }
         // Protagonist breeding goes through cross-episode evolution; we
         // never produce protagonist children here. Skipping protagonists
         // at the candidate-building stage keeps the O(N^2) pair search
