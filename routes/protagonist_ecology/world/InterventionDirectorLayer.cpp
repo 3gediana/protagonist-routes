@@ -307,6 +307,40 @@ bool InterventionDirectorLayer::execute(const Request& request, IWorld& world) {
                      return Vec2::distanceSquared(candidate, base_->stockpileCenter()) > pickup_safe_radius * pickup_safe_radius
                          && !overlaps_active_worksite(candidate);
                  };
+                 const auto push_outside_active_worksites = [&](Vec2 candidate) {
+                     if (worksite_ == nullptr) {
+                         return clampToWorld(candidate, world.size());
+                     }
+                     for (int iteration = 0; iteration < 4; ++iteration) {
+                         bool adjusted = false;
+                         for (const auto& site : worksite_->sites()) {
+                             if (!site.active || site.completed) {
+                                 continue;
+                             }
+                             const float safe_radius = site.radius + 6.0f;
+                             const float dist_sq = Vec2::distanceSquared(candidate, site.position);
+                             if (dist_sq >= safe_radius * safe_radius) {
+                                 continue;
+                             }
+                             Vec2 away = candidate - site.position;
+                             float length = away.length();
+                             if (length <= 0.0001f) {
+                                 away = site.position - base_->stockpileCenter();
+                                 length = away.length();
+                             }
+                             if (length <= 0.0001f) {
+                                 away = Vec2{1.0f, 0.0f};
+                                 length = 1.0f;
+                             }
+                             candidate = clampToWorld(site.position + (away / length) * safe_radius, world.size());
+                             adjusted = true;
+                         }
+                         if (!adjusted) {
+                             break;
+                         }
+                     }
+                     return clampToWorld(candidate, world.size());
+                 };
                  const Worksite* transport_target = nullptr;
                  float transport_target_dist_sq = 0.0f;
                  if (worksite_ != nullptr) {
@@ -365,9 +399,8 @@ bool InterventionDirectorLayer::execute(const Request& request, IWorld& world) {
                          }
                          std::uniform_real_distribution<float> jitter(-0.5f, 0.5f);
                          for (int attempt = 0; attempt < 12 && !found_transport_position; ++attempt) {
-                             const Vec2 candidate = clampToWorld(
-                                 best_midpoint + Vec2{jitter(rng_), jitter(rng_)},
-                                 world.size());
+                             const Vec2 candidate = push_outside_active_worksites(
+                                 best_midpoint + Vec2{jitter(rng_), jitter(rng_)});
                              if (valid_transport_position(candidate)) {
                                  spawn_position = candidate;
                                  found_transport_position = true;
