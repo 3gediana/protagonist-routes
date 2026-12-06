@@ -84,8 +84,8 @@ void MateSeekCapability::apply(IAgent& agent, IWorld& world, std::span<const flo
     const Vec2 delta = best_target->position() - self_pos;
     Vec2 next = self_pos + (delta / dist) * step;
     const Vec2 size = world.size();
-    next.x = std::clamp(next.x, 0.5f, std::max(0.5f, size.x - 0.5f));
-    next.y = std::clamp(next.y, 0.5f, std::max(0.5f, size.y - 0.5f));
+    next.x = std::clamp(next.x, 0.0f, size.x);
+    next.y = std::clamp(next.y, 0.0f, size.y);
     concrete->setPosition(next);
     if (dt > 0.0f) {
         concrete->setVelocity(concrete->velocity() + (next - self_pos) / dt);
