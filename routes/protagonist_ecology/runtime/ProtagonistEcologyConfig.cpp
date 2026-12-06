@@ -303,6 +303,7 @@ ProtagonistEcologyConfig ProtagonistEcologyConfig::fromConfig(const config::Conf
                                                           "world.intervention.cooldown_seconds",
                                                           "world.intervention.cooldown_ticks",
                                                           out.intervention.cooldown_seconds);
+    out.intervention.heavy_outward_bias = config.getOr<float>("world.intervention.heavy_outward_bias", out.intervention.heavy_outward_bias);
 
     out.progression.enabled = config.getOr<bool>("world.progression.enabled", out.progression.enabled);
     out.progression.first_fire_stick_threshold = config.getOr<std::size_t>("world.progression.first_fire_stick_threshold", out.progression.first_fire_stick_threshold);

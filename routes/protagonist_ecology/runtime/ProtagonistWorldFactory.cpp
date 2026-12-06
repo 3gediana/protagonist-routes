@@ -294,7 +294,8 @@ std::unique_ptr<World2D> createBootstrapWorld(const ProtagonistEcologyConfig& co
             config.intervention.stress_decay_per_second,
             config.intervention.max_stress,
             config.intervention.cooldown_seconds,
-            config.random_seed + 904));
+            config.random_seed + 904,
+            config.intervention.heavy_outward_bias));
     }
 
     if (enable_curriculum_supply) {

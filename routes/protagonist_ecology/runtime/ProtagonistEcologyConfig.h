@@ -278,6 +278,10 @@ struct InterventionConfig {
     float stress_decay_per_second{0.01f};
     float max_stress{0.85f};
     SimTimeSeconds cooldown_seconds{18.0};
+    // Optional probe bias for heavy-stone staging: prefer formable pairs on
+    // the outward side of the target worksite, so inherited homeward carry
+    // tendencies initially pass through the target instead of fighting them.
+    float heavy_outward_bias{0.0f};
 };
 
 struct DayNightConfig {

@@ -56,13 +56,15 @@ InterventionDirectorLayer::InterventionDirectorLayer(float initial_budget,
                                                      float stress_decay_per_second,
                                                      float max_stress,
                                                      SimTimeSeconds cooldown_seconds,
-                                                     std::uint32_t seed)
+                                                     std::uint32_t seed,
+                                                     float heavy_outward_bias)
     : budget_(initial_budget),
       max_budget_(max_budget),
       recharge_per_second_(recharge_per_second),
       stress_decay_per_second_(stress_decay_per_second),
       max_stress_(max_stress),
       cooldown_seconds_(std::max<SimTimeSeconds>(0.0, cooldown_seconds)),
+      heavy_outward_bias_(std::max(0.0f, heavy_outward_bias)),
       rng_(seed == 0 ? std::random_device{}() : seed) {}
 
 void InterventionDirectorLayer::onAttach(IWorld& world) {
@@ -103,8 +105,8 @@ void InterventionDirectorLayer::tick(IWorld& world, float dt) {
                                                    events::InterventionTriggered{executed.source, "director"},
                                                    world.currentTick(),
                                                    world.currentTimeSeconds()});
+            return;
         }
-        return;
     }
 }
 
@@ -396,10 +398,24 @@ bool InterventionDirectorLayer::execute(const Request& request, IWorld& world) {
                                  const float far_dist = std::max(first_dist, second_dist);
                                  // One carrier must be able to lift (5m) and the
                                  // other must remain inside the helper search radius.
-                                 if (near_dist <= 4.5f && far_dist <= 7.0f && far_dist < best_score) {
-                                     best_score = far_dist;
-                                     best_anchor = anchor;
-                                     found_pair = true;
+                                 if (near_dist <= 4.5f && far_dist <= 7.0f) {
+                                     float score = far_dist;
+                                     if (heavy_outward_bias_ > 0.0f && transport_target != nullptr) {
+                                         Vec2 outward = transport_target->position - base_->stockpileCenter();
+                                         const float outward_len = outward.length();
+                                         if (outward_len > 0.0001f) {
+                                             outward /= outward_len;
+                                             const Vec2 desired = transport_target->position
+                                                 + outward * (transport_target->radius + 8.0f);
+                                             const float outward_error = std::sqrt(Vec2::distanceSquared(anchor, desired));
+                                             score += heavy_outward_bias_ * outward_error;
+                                         }
+                                     }
+                                     if (score < best_score) {
+                                         best_score = score;
+                                         best_anchor = anchor;
+                                         found_pair = true;
+                                     }
                                  }
                              }
                          }
@@ -443,6 +459,15 @@ bool InterventionDirectorLayer::execute(const Request& request, IWorld& world) {
                      }
                      if (!found_transport_position) {
                          found_transport_position = stage_near_formable_pair(empty_protagonists);
+                     }
+                     if (!found_transport_position) {
+                         // A heavy opportunity that cannot be lifted by the
+                         // synchronized pair is not a transport curriculum
+                         // opportunity at all. Leave the request pending for
+                         // a later formation instead of spending it on a
+                         // distant/random stone that teaches long anti-target
+                         // dragging rather than cooperation.
+                         return false;
                      }
                      if (!found_transport_position) {
                          find_best_cluster(directional_protagonists);
