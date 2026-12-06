@@ -378,6 +378,8 @@ struct BehaviorAccumulator {
     double cooperative_target_inside_seconds{0.0};
     double cooperative_blocked_inside_seconds{0.0};
     double cooperative_no_valid_target_seconds{0.0};
+    double cooperative_transport_progress_distance{0.0};
+    std::size_t cooperative_transport_progress_events{0};
     std::size_t completed_worksites{0};
     std::size_t active_fires{0};
     std::size_t harvested_trees{0};
@@ -1100,6 +1102,8 @@ void mergeBehaviorAccumulator(BehaviorAccumulator& dst, const BehaviorAccumulato
     dst.cooperative_target_inside_seconds += src.cooperative_target_inside_seconds;
     dst.cooperative_blocked_inside_seconds += src.cooperative_blocked_inside_seconds;
     dst.cooperative_no_valid_target_seconds += src.cooperative_no_valid_target_seconds;
+    dst.cooperative_transport_progress_distance += src.cooperative_transport_progress_distance;
+    dst.cooperative_transport_progress_events += src.cooperative_transport_progress_events;
     dst.storage_forwarded_deposits_stick += src.storage_forwarded_deposits_stick;
     dst.storage_forwarded_deposits_stone += src.storage_forwarded_deposits_stone;
     dst.completed_worksites += src.completed_worksites;
@@ -3647,6 +3651,8 @@ void evaluatePopulation(World2D& world,
                         } else if (best_site_distance < best_it->second.second) {
                             const float improvement = best_it->second.second - best_site_distance;
                             best_it->second.second = best_site_distance;
+                            behavior.cooperative_transport_progress_distance += improvement;
+                            ++behavior.cooperative_transport_progress_events;
                             award_team(params.cooperation_weight
                                 * static_cast<double>(params.cooperative_transport_progress_reward)
                                 * static_cast<double>(improvement));
@@ -4697,6 +4703,7 @@ int ProtagonistEcologyRuntime::runTraining() {
                  << "storage_forwarded_deposits_total,storage_forwarded_deposits_stick,storage_forwarded_deposits_stone,"
                  << "cooperative_teams_formed_total,cooperative_worksite_deliveries_total,cooperative_delivery_participations_total,cooperative_team_seconds,"
                  << "cooperative_closest_worksite_distance,cooperative_target_inside_seconds,cooperative_blocked_inside_seconds,cooperative_no_valid_target_seconds,"
+                 << "cooperative_transport_progress_distance,cooperative_transport_progress_events,"
                  << "completed_worksites,worksite_completion_events,active_fires,chop_attempts,chop_successes,"
                  << "craft_attempts,craft_successes,throw_attempts,throw_hits,hunt_attempts,hunt_successes,"
                  << "drank_water_events,signal_emits,signal_response_events,signal_co_attendance,cooperative_co_presence_seconds,"
@@ -5391,6 +5398,8 @@ int ProtagonistEcologyRuntime::runTraining() {
             behavior.cooperative_target_inside_seconds += r.behavior.cooperative_target_inside_seconds;
             behavior.cooperative_blocked_inside_seconds += r.behavior.cooperative_blocked_inside_seconds;
             behavior.cooperative_no_valid_target_seconds += r.behavior.cooperative_no_valid_target_seconds;
+            behavior.cooperative_transport_progress_distance += r.behavior.cooperative_transport_progress_distance;
+            behavior.cooperative_transport_progress_events += r.behavior.cooperative_transport_progress_events;
             behavior.storage_forwarded_deposits_stick += r.behavior.storage_forwarded_deposits_stick;
             behavior.storage_forwarded_deposits_stone += r.behavior.storage_forwarded_deposits_stone;
             behavior.completed_worksites += r.behavior.completed_worksites;
@@ -5954,6 +5963,8 @@ int ProtagonistEcologyRuntime::runTraining() {
                      << behavior.cooperative_target_inside_seconds << ','
                      << behavior.cooperative_blocked_inside_seconds << ','
                      << behavior.cooperative_no_valid_target_seconds << ','
+                     << behavior.cooperative_transport_progress_distance << ','
+                     << behavior.cooperative_transport_progress_events << ','
                      << behavior.completed_worksites << ','
                      << behavior.worksite_completion_events << ','
                      << behavior.active_fires << ','
