@@ -344,6 +344,9 @@ std::vector<std::unique_ptr<IGenome>> ProtagonistEvolution::reproduceFromArchive
             if (elite == nullptr) continue;
             auto child = std::make_unique<ProtagonistGenome>(*elite);
             child->setId(GenomeId{++max_id.value});
+            if (mutate_elites_) {
+                mutateBoosted(*child, mutation_boost);
+            }
             next_generation.push_back(std::move(child));
             if (next_generation.size() >= population_size) {
                 return next_generation;
@@ -424,6 +427,9 @@ std::vector<std::unique_ptr<IGenome>> ProtagonistEvolution::reproduceFromArchive
         for (const ProtagonistGenome* elite : valid_archive_elites) {
             auto child = std::make_unique<ProtagonistGenome>(*elite);
             child->setId(GenomeId{++max_id.value});
+            if (mutate_elites_) {
+                mutateBoosted(*child, mutation_boost);
+            }
             next_generation.push_back(std::move(child));
             if (next_generation.size() >= population_size) {
                 return next_generation;
