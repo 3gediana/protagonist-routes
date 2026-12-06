@@ -320,10 +320,14 @@ bool QualityDiversityArchive::loadFromFile(const std::filesystem::path& path) {
     }
     std::uint32_t ver = 0;
     f.read(reinterpret_cast<char*>(&ver), 4);
-    if (ver != kVersion) return false;
+    if (ver != kVersion && ver != 1) return false;
 
     std::uint8_t cvt_flag = 0;
     f.read(reinterpret_cast<char*>(&cvt_flag), 1);
+    // v1 grid archives are still compatible because grid binning did not
+    // change. v1 CVT archives used the old behaviour scaling and must be
+    // rebuilt explicitly rather than mixed with v2 submissions.
+    if (ver == 1 && cvt_flag != 0) return false;
 
     std::int32_t bd_dims = 0;
     f.read(reinterpret_cast<char*>(&bd_dims), 4);
