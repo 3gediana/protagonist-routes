@@ -2331,6 +2331,12 @@ void evaluatePopulation(World2D& world,
                 if (params.repertoire_bonus > 0.0f) {
                     auto& paid = repertoire_paid_mask[agent->id()];
                     for (std::size_t g = 0; g < params.goal_completion_rewards.size(); ++g) {
+                        // Slots 14/15 are reserved synthetic completion signals
+                        // (currently fire maintenance). They must not earn the
+                        // automatic repertoire bonus while their explicit
+                        // reward weight is zero; otherwise a disabled reward
+                        // still changes fitness.
+                        if (g >= 14) continue;
                         const std::uint32_t bit = 1u << g;
                         if ((paid & bit) == 0u
                             && concrete->goalCompletionThisTick(static_cast<int>(g)) > 0) {
@@ -4358,6 +4364,7 @@ int ProtagonistEcologyRuntime::runTraining() {
     // its borderland/main pools below (empty otherwise = fresh start).
     std::filesystem::path resume_triple_world_dir;
     const auto checkpoint_path = config_.getOr<std::string>("runtime.resume_checkpoint_path", "");
+    const bool reset_best_on_resume = config_.getOr<bool>("runtime.reset_best_on_resume", false);
     if (checkpoint_path.empty()) {
         const auto protagonist_genome_path = config_.getOr<std::string>("runtime.protagonist_genome_path", "");
         const bool fresh_random_population = protagonist_genome_path.empty();
@@ -4390,7 +4397,9 @@ int ProtagonistEcologyRuntime::runTraining() {
             population = std::move(checkpoint->protagonist_population);
             evolution.importState(checkpoint->protagonist_evolution_state);
             start_generation = checkpoint->start_generation;
-            best_fitness_seen = checkpoint->best_fitness_seen;
+            best_fitness_seen = reset_best_on_resume
+                ? -std::numeric_limits<double>::infinity()
+                : checkpoint->best_fitness_seen;
             if (checkpoint->background_species.size() != species_contexts.size()) {
                 throw std::runtime_error("checkpoint background species count does not match initialized species contexts");
             }
@@ -4401,8 +4410,10 @@ int ProtagonistEcologyRuntime::runTraining() {
                 species_contexts[i].population = std::move(checkpoint->background_species[i].population);
                 species_contexts[i].evolution->importState(checkpoint->background_species[i].evolution_state);
             }
-            copyIfExists(checkpoint_dir / "best_genome_overall.bin", run_dir / "best_genome_overall.bin");
-            copyIfExists(checkpoint_dir / "best_genome_latest.bin", run_dir / "best_genome_latest.bin");
+            if (!reset_best_on_resume) {
+                copyIfExists(checkpoint_dir / "best_genome_overall.bin", run_dir / "best_genome_overall.bin");
+                copyIfExists(checkpoint_dir / "best_genome_latest.bin", run_dir / "best_genome_latest.bin");
+            }
             copyIfExists(checkpoint_dir / "best_constructor_overall.bin", run_dir / "best_constructor_overall.bin");
             copyIfExists(checkpoint_dir / "best_constructor_latest.bin", run_dir / "best_constructor_latest.bin");
             resume_triple_world_dir = checkpoint_dir / "triple_world";
