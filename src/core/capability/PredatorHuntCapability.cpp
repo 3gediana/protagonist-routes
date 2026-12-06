@@ -53,6 +53,9 @@ void PredatorHuntCapability::apply(IAgent& agent, IWorld& world, std::span<const
         time_damage_mult = 1.0f + 0.5f * crepuscular;
     }
 
+    const auto* terrain = world.getLayer<TerrainLayer>();
+    const bool predator_in_cave = concrete->isInCave();
+
     for (auto* other : agent_layer->agents()) {
         if (other == &agent || !other->alive()) continue;
 
@@ -60,6 +63,11 @@ void PredatorHuntCapability::apply(IAgent& agent, IWorld& world, std::span<const
         if (other_concrete == nullptr) continue;
 
         if (other_concrete->isPredator()) continue;
+
+        if (terrain != nullptr && other_concrete->isInCave()) {
+            if (!predator_in_cave) continue;
+            if (!terrain->sameCaveRegion(agent.position(), other->position())) continue;
+        }
 
         const float dx = agent.position().x - other->position().x;
         const float dy = agent.position().y - other->position().y;
@@ -72,7 +80,6 @@ void PredatorHuntCapability::apply(IAgent& agent, IWorld& world, std::span<const
 
             // Cave shelter: prey in caves take 70% less damage
             float shelter_mult = 1.0f;
-            const auto* terrain = world.getLayer<TerrainLayer>();
             if (terrain && terrain->inCave(other->position().x, other->position().y)) {
                 shelter_mult = 0.3f;
             }
