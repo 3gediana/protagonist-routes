@@ -302,7 +302,7 @@ reward 分量（每 protagonist-evaluation）也确认 rescale 生效：
 - commit `57d344a`：behavior CSV 新增 `worksite_material_deposits_*`，把“送入工地”与“库存点入库”分开。
 - commit `b8cfe5a`：新增 `world.worksite.passive_absorption_enabled`；strict construction 下关闭被动吸收，要求材料必须通过可归属的搬运交付进入工地。
 
-`strictbuild` seed108 CTM 15 代首个干净结果：stockpile deposits `36`，真实 worksite material deposits 只有 `1`（1 个 stone，gen9），worksite completion `0`。这说明真实建设链几乎不存在；之前看似发生的建设大多是归因混叠。当前正在跑 dense64 strict control，并准备了 `strictboost`：材料送工地奖励从 `5→20`（乘 cooperation 后约 `120`/次），库存点入库奖励从 `20+12 energy` 降到 `5+4 energy`，测试库存点是否吸走了本该送往工地的材料。
+`strictbuild` seed108 15 代干净对照：CTM stockpile deposits `36`、真实 worksite material deposits 只有 `1`（1 个 stone，gen9）；dense64 stockpile deposits `69`、真实 worksite material deposits `10`（7 stick + 3 stone，主要在 gen6/8/9/12）。两边 worksite completion 都是 `0`。这说明真实建设链几乎不存在；之前看似发生的建设大多是归因混叠。strict 条件下 dense64 反而比 CTM 更会执行配送链，但 delivery 仍太稀疏，无法在同一个 400-tick episode 内凑齐 `4 stick + 1 stone`。当前在跑 `strictboost`：材料送工地奖励从 `5→20`（乘 cooperation 后约 `120`/次），库存点入库奖励从 `20+12 energy` 降到 `5+4 energy`，测试库存点是否吸走了本该送往工地的材料。
 
 ## 诚实结论
 
