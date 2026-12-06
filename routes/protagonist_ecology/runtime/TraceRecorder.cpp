@@ -223,7 +223,7 @@ TraceRecorder::TraceRecorder(World2D& world,
         }
         protagonist_genomes_.open(trace_dir_ / "protagonist_genomes.csv", std::ios::out | std::ios::trunc);
         if (protagonist_genomes_.is_open()) {
-            protagonist_genomes_ << "agent_id,genome_id";
+            protagonist_genomes_ << "agent_id,genome_id,lineage_id,parent_lineage_a,parent_lineage_b,birth_generation";
             for (std::size_t i = 0; i < ProtagonistBrain::kGeneticFingerprintDim; ++i) {
                 protagonist_genomes_ << ",fp" << i;
             }
@@ -736,7 +736,9 @@ void TraceRecorder::writeAgentSnapshot(World2D& world) {
 
             if (protagonist_genomes_.is_open()
                 && protagonist_genomes_written_.insert(agent->id().value).second) {
-                protagonist_genomes_ << agent->id().value << ',' << agent->genomeId().value;
+                protagonist_genomes_ << agent->id().value << ',' << agent->genomeId().value
+                    << ',' << agent->lineageId() << ',' << agent->parentLineageA()
+                    << ',' << agent->parentLineageB() << ',' << agent->birthGeneration();
                 for (const float v : protagonist_brain->geneticFingerprint()) {
                     protagonist_genomes_ << ',' << v;
                 }
