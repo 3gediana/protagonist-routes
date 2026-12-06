@@ -169,6 +169,7 @@ struct TrainingParams {
     float worksite_material_deposit_reward{0.0f};
     float cooperative_team_reward{0.0f};
     float cooperative_transport_progress_reward{0.0f};
+    float cooperative_transport_progress_bin{0.0f};
     float cooperative_ready_reward{0.0f};
     // L5 #11: hard "must build to survive" gate. When true, every
     // protagonist that finishes the episode without contributing to at
@@ -651,6 +652,7 @@ TrainingParams loadTrainingParams(const config::Config& config) {
     params.worksite_material_deposit_reward = config.getOr<float>("reward.worksite_material_deposit_reward", params.worksite_material_deposit_reward);
     params.cooperative_team_reward = config.getOr<float>("reward.cooperative_team_reward", params.cooperative_team_reward);
     params.cooperative_transport_progress_reward = config.getOr<float>("reward.cooperative_transport_progress_reward", params.cooperative_transport_progress_reward);
+    params.cooperative_transport_progress_bin = config.getOr<float>("reward.cooperative_transport_progress_bin", params.cooperative_transport_progress_bin);
     params.cooperative_ready_reward = config.getOr<float>("reward.cooperative_ready_reward", params.cooperative_ready_reward);
     params.storage_deposit_reward = config.getOr<float>("reward.storage_deposit_reward", params.storage_deposit_reward);
     params.storage_forward_reward = config.getOr<float>("reward.storage_forward_reward", params.storage_forward_reward);
@@ -3653,9 +3655,18 @@ void evaluatePopulation(World2D& world,
                             best_it->second.second = best_site_distance;
                             behavior.cooperative_transport_progress_distance += improvement;
                             ++behavior.cooperative_transport_progress_events;
+                            double rewarded_distance = improvement;
+                            if (params.cooperative_transport_progress_bin > 0.0f) {
+                                const float bin = params.cooperative_transport_progress_bin;
+                                const auto bucket = [&](float distance) {
+                                    return static_cast<long long>(std::floor(distance / bin));
+                                };
+                                const long long crossed = bucket(best_it->second.second - improvement) - bucket(best_it->second.second);
+                                rewarded_distance = crossed > 0 ? static_cast<double>(crossed) * bin : 0.0;
+                            }
                             award_team(params.cooperation_weight
                                 * static_cast<double>(params.cooperative_transport_progress_reward)
-                                * static_cast<double>(improvement));
+                                * rewarded_distance);
                         }
                     }
                 }
