@@ -55,7 +55,7 @@ struct AgentLeftCave      { AgentId id; Vec2 pos; };
 struct TerrainModified    { AgentId id; Vec2 pos; float dig; float build; };
 
 // ---- F-COMM ----
-struct AgentEmittedSignal { AgentId id; Vec2 pos; std::uint8_t channel; float intensity; };
+struct AgentEmittedSignal { AgentId id; Vec2 pos; std::uint8_t channel; float intensity; bool automatic_distress = false; };
 
 // ---- F-FIGHT ----
 struct AgentAttacked      { AgentId attacker; AgentId victim; float damage; };

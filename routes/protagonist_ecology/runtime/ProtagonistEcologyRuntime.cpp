@@ -2084,7 +2084,7 @@ void evaluatePopulation(World2D& world,
             if (signal_ablation_mode == SignalAblation::Disabled) {
                 return;
             }
-            if (payload.id != kInvalidAgentId) {
+            if (payload.id != kInvalidAgentId && !payload.automatic_distress) {
                 bool new_bout = false;
                 auto emit_it = last_signal_emit_tick.find(payload.id);
                 if (emit_it == last_signal_emit_tick.end()) {
