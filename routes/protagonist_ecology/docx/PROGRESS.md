@@ -679,3 +679,11 @@ R-008 期待逐项落层�?
 - 捕食者 corner_fraction 仍高（apex 0.62/ambush 0.54），边缘流失未逼散；apex 样本仅 800（接近灭绝边缘？）
 - 建设行为对环境扰动敏感，生态整合每加一层都有适应期
 - 小型物种长 episode 持续性仍是短板
+
+
+**seed157/158/159 续记（2026-12-06 12:55）**：
+- seed157（rabbit移民+边缘暴露drain）：24代 153送料/30建成/382火/419存活；rabbit池31→47繁荣；8物种共存。
+- seed158（同世界延续gen791-820）：29代 199送料/36建成；gen818 ep1 单episode建成3工地、9类生物144个体同场（回放 pe_gen818_rabbit_replay.html 已发用户）。
+- seed159（ecoedge1， inward_push=2.0 开启）：测试中，目标逼散边缘捕食者，gen819 checkpoint 续到 845。run目录 data/runs/protagonist_ctm_h256_ecoedge1。
+- 关键遗留：捕食者corner聚集、apex池=1近灭绝、建设仍有波动（gen819曾0/0）。
+- 留言板本机桥不可用（local工具调用异常+用户机器断连）。
