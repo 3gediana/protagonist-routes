@@ -388,7 +388,9 @@ std::unique_ptr<Agent> makeProtagonistAgent(AgentId id,
             brain_rng,
             ProtagonistBrainArchitecture::BottleneckCfc,
             config.compute.protagonist_recurrent_cfc_backbone_dim);
-        brain = std::make_unique<ProtagonistBrain>(*generated, false);
+        auto cfc_brain = std::make_unique<ProtagonistBrain>(*generated, false);
+        cfc_brain->setCfcResetEachTick(config.compute.protagonist_recurrent_cfc_reset_each_tick);
+        brain = std::move(cfc_brain);
     } else {
         brain = std::make_unique<ProtagonistBrain>(
             sensory_dim,
