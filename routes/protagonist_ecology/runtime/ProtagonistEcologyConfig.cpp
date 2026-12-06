@@ -443,6 +443,7 @@ ProtagonistEcologyConfig ProtagonistEcologyConfig::fromConfig(const config::Conf
     out.protagonist.hunt_damage = config.getOr<float>("population.protagonist.hunt_damage", out.protagonist.hunt_damage);
     out.protagonist.hunt_energy_gain = config.getOr<float>("population.protagonist.hunt_energy_gain", out.protagonist.hunt_energy_gain);
     out.protagonist.hunt_cost = config.getOr<float>("population.protagonist.hunt_cost", out.protagonist.hunt_cost);
+    out.protagonist.throw_skip_protagonist_targets = config.getOr<bool>("population.protagonist.throw_skip_protagonist_targets", out.protagonist.throw_skip_protagonist_targets);
     out.protagonist.chop_radius = config.getOr<float>("population.protagonist.chop_radius", out.protagonist.chop_radius);
     out.protagonist.chop_damage = config.getOr<float>("population.protagonist.chop_damage", out.protagonist.chop_damage);
     out.protagonist.chop_energy_cost = config.getOr<float>("population.protagonist.chop_energy_cost", out.protagonist.chop_energy_cost);
@@ -455,6 +456,7 @@ ProtagonistEcologyConfig ProtagonistEcologyConfig::fromConfig(const config::Conf
     out.background.cave_refuge_seek_enabled = config.getOr<bool>("population.background.cave_refuge_seek_enabled", out.background.cave_refuge_seek_enabled);
     out.background.mate_seek_enabled = config.getOr<bool>("population.background.mate_seek_enabled", out.background.mate_seek_enabled);
     out.background.prey_seek_enabled = config.getOr<bool>("population.background.prey_seek_enabled", out.background.prey_seek_enabled);
+    out.background.strict_diet_niches_enabled = config.getOr<bool>("population.background.strict_diet_niches_enabled", out.background.strict_diet_niches_enabled);
     out.background.predator_sense_radius_scale = std::clamp(config.getOr<float>("population.background.predator_sense_radius_scale", out.background.predator_sense_radius_scale), 0.25f, 8.0f);
     out.background.forager_count = config.getOr<std::size_t>("population.background.forager_count", out.background.forager_count);
     out.background.predator_count = config.getOr<std::size_t>("population.background.predator_count", out.background.predator_count);

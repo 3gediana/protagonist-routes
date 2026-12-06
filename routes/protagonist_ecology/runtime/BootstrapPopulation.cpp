@@ -622,7 +622,9 @@ std::unique_ptr<Agent> makeProtagonistAgent(AgentId id,
             config.craft.require_in_base,
             config.craft.require_stone,
             config.craft.respect_worksite_reservation));
-        agent->addCapability(std::make_unique<ThrowCarriedObjectCapability>(kThrowSpeed, kThrowRadius, 10.0f, 18.0f, 0.02f));
+        agent->addCapability(std::make_unique<ThrowCarriedObjectCapability>(
+            kThrowSpeed, kThrowRadius, 10.0f, 18.0f, 0.02f, 4.0f,
+            config.protagonist.throw_skip_protagonist_targets));
     }
     if (config.objects.enabled) {
         agent->addCapability(std::make_unique<NurseryPickUpCapability>(kPickRadius, kPickCost));
@@ -1086,6 +1088,29 @@ std::unique_ptr<Agent> makeNeatSpeciesAgent(AgentId id,
             break;
         default: break;
     }
+
+    if (config.background.strict_diet_niches_enabled) {
+        switch (archetype) {
+            case SpeciesArchetype::LargeHerbivore:
+                ee.browse = 0.2f;
+                ee.fruit = 0.1f;
+                break;
+            case SpeciesArchetype::SmallForager:
+                ee.grass = 0.3f;
+                break;
+            case SpeciesArchetype::Omnivore:
+                ee.grass = 0.3f;
+                ee.browse = 0.3f;
+                break;
+            case SpeciesArchetype::Rabbit:
+                ee.browse = 0.1f;
+                ee.fruit = 0.1f;
+                break;
+            default:
+                break;
+        }
+    }
+
     agent->setDriveSetpoints(sp);
     agent->setEatEfficiency(ee);
 

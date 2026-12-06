@@ -410,6 +410,7 @@ struct ProtagonistBrainConfig {
     float hunt_damage{10.0f};
     float hunt_energy_gain{6.0f};
     float hunt_cost{0.02f};
+    bool throw_skip_protagonist_targets{false};
     // Chop curriculum knobs. Defaults reproduce the historical hardcoded
     // values (radius 6, damage 6/s, cost 0.02/s); raising radius/damage is
     // the curriculum lever for bootstrapping chop behaviour, mirroring the
@@ -504,6 +505,7 @@ struct BackgroundBrainConfig {
     bool cave_refuge_seek_enabled{false};
     bool mate_seek_enabled{false};
     bool prey_seek_enabled{false};
+    bool strict_diet_niches_enabled{false};
     float predator_sense_radius_scale{1.0f};
     std::size_t forager_count{0};
     std::size_t predator_count{0};

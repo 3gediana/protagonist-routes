@@ -47,13 +47,15 @@ ThrowCarriedObjectCapability::ThrowCarriedObjectCapability(float throw_speed,
                                                            float stone_damage,
                                                            float spear_damage,
                                                            float energy_cost,
-                                                           float stick_damage)
+                                                           float stick_damage,
+                                                           bool skip_protagonist_targets)
     : throw_speed_(throw_speed),
       throw_radius_(throw_radius),
       stone_damage_(stone_damage),
       spear_damage_(spear_damage),
       energy_cost_(energy_cost),
-      stick_damage_(stick_damage) {}
+      stick_damage_(stick_damage),
+      skip_protagonist_targets_(skip_protagonist_targets) {}
 
 void ThrowCarriedObjectCapability::apply(IAgent& agent, IWorld& world, std::span<const float> outputs, float dt) {
     if (outputs.size() < 2) {
@@ -107,6 +109,12 @@ void ThrowCarriedObjectCapability::apply(IAgent& agent, IWorld& world, std::span
     for (auto* other : agents->agents()) {
         if (other == nullptr || other == concrete || !other->alive()) {
             continue;
+        }
+        if (skip_protagonist_targets_) {
+            if (const auto* other_concrete = dynamic_cast<const Agent*>(other);
+                other_concrete != nullptr && other_concrete->archetypeTag() == 0) {
+                continue;
+            }
         }
         const Vec2 delta = other->position() - concrete->position();
         const float dist = delta.length();
