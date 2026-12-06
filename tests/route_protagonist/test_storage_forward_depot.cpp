@@ -6,6 +6,7 @@
 #include "core/world/World2D.h"
 #include "core/world/layers/AgentLayer.h"
 #include "core/world/layers/object/ObjectLayer.h"
+#include "capability/NurseryPickUpCapability.h"
 #include "world/WorksiteLayer.h"
 
 #include <gtest/gtest.h>
@@ -117,3 +118,27 @@ TEST(WorksiteStorageDepot, DepositsRemainPhysicallyRetrievableAndCreditedOnce) {
     EXPECT_EQ(worksites->totalStorageSticks(), 1u);
 }
 
+TEST(NurseryPickupGatherCredit, SameObjectIsCreditedOnlyOncePerAgent) {
+    using namespace neuro;
+
+    World2D world(WorldId{2}, Vec2{30.0f, 30.0f});
+    world.addLayer(std::make_unique<ObjectLayer>(Vec2{30.0f, 30.0f}, 0));
+    auto* objects = world.getLayer<ObjectLayer>();
+    const ObjectId object_id = objects->nextId();
+    objects->objects().push_back(MovableObject{
+        object_id, Vec2{10.0f, 10.0f}, Vec2{0.0f, 0.0f}, 1.0f, ObjectType::Stick, false, false, 1});
+
+    auto agent = makeStubAgent(AgentId{7}, Vec2{10.0f, 10.0f});
+    routes::protagonist::NurseryPickUpCapability pickup(3.0f, 0.0f, 0.0f);
+    const float outputs[] = {1.0f};
+
+    pickup.apply(*agent, world, outputs, 0.1f);
+    EXPECT_EQ(agent->goalCompletionTotal(3), 1);
+
+    auto* object = objects->findById(object_id);
+    object->carried = false;
+    object->pos = Vec2{10.0f, 10.0f};
+    agent->setCarriedObject(0);
+    pickup.apply(*agent, world, outputs, 0.1f);
+    EXPECT_EQ(agent->goalCompletionTotal(3), 1);
+}

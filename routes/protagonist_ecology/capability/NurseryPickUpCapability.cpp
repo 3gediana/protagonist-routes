@@ -115,11 +115,19 @@ void NurseryPickUpCapability::apply(IAgent& agent, IWorld& world, std::span<cons
     concrete->setCarriedObject(obj->id);
     concrete->setEnergy(concrete->energy() - energy_cost_);
     next_allowed_time_seconds_ = world.currentTimeSeconds() + action_cooldown_seconds_;
-    // L2.7 v13 HRL sub-reward: GatherStick (GoalType=3) / GatherStone (4)
-    if (obj->type == ObjectType::Stick) {
-        concrete->noteGoalCompletion(3);
-    } else if (obj->type == ObjectType::Stone) {
-        concrete->noteGoalCompletion(4);
+    // L2.7 v13 HRL sub-reward: GatherStick (GoalType=3) / GatherStone (4).
+    // Retrieval from the base stockpile or a completed Storage depot is logistics,
+    // not new gathering, so it must not retrigger dense gather rewards.
+    const bool retrieval_from_stock = (base != nullptr && base->inStockpile(obj->pos))
+        || (worksite != nullptr && worksite->buildingAt(obj->pos, BuildingType::Storage).has_value());
+    if (!retrieval_from_stock
+        && (obj->type == ObjectType::Stick || obj->type == ObjectType::Stone)
+        && gather_credited_object_ids_.insert(obj->id).second) {
+        if (obj->type == ObjectType::Stick) {
+            concrete->noteGoalCompletion(3);
+        } else {
+            concrete->noteGoalCompletion(4);
+        }
     }
     world.eventBus().publish(events::Event{events::EventType::ObjectPickedUp,
                                            events::ObjectPickedUp{agent.id(), obj->id},
