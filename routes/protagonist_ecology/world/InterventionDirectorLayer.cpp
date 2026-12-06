@@ -274,23 +274,29 @@ bool InterventionDirectorLayer::execute(const Request& request, IWorld& world) {
                              }
                          }
                      }
-                     const auto& cluster_pool = directional_protagonists.size() >= 2 ? directional_protagonists : empty_protagonists;
                      Vec2 best_centroid{};
                      std::size_t best_cluster_size = 0;
-                     for (auto* anchor : cluster_pool) {
-                         Vec2 centroid = anchor->position();
-                         std::size_t cluster_size = 1;
-                         for (auto* peer : cluster_pool) {
-                             if (peer == anchor) continue;
-                             if (Vec2::distanceSquared(peer->position(), anchor->position()) <= 6.0f * 6.0f) {
-                                 centroid += peer->position();
-                                 ++cluster_size;
+                     const auto find_best_cluster = [&](const std::vector<Agent*>& pool) {
+                         best_cluster_size = 0;
+                         for (auto* anchor : pool) {
+                             Vec2 centroid = anchor->position();
+                             std::size_t cluster_size = 1;
+                             for (auto* peer : pool) {
+                                 if (peer == anchor) continue;
+                                 if (Vec2::distanceSquared(peer->position(), anchor->position()) <= 6.0f * 6.0f) {
+                                     centroid += peer->position();
+                                     ++cluster_size;
+                                 }
+                             }
+                             if (cluster_size > best_cluster_size) {
+                                 best_cluster_size = cluster_size;
+                                 best_centroid = centroid / static_cast<float>(cluster_size);
                              }
                          }
-                         if (cluster_size > best_cluster_size) {
-                             best_cluster_size = cluster_size;
-                             best_centroid = centroid / static_cast<float>(cluster_size);
-                         }
+                     };
+                     find_best_cluster(directional_protagonists);
+                     if (best_cluster_size < 2) {
+                         find_best_cluster(empty_protagonists);
                      }
                      if (best_cluster_size >= 2) {
                          std::uniform_real_distribution<float> jitter(-1.5f, 1.5f);
