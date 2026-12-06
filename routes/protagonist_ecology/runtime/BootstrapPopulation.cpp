@@ -39,6 +39,7 @@
 #include "core/perception/SeasonPerception.h"
 #include "core/perception/SelfPerception.h"
 #include "core/perception/SignalPerception.h"
+#include "core/perception/DirectionalSignalPerception.h"
 #include "core/perception/TerrainPerception.h"
 #include "core/perception/TimeOfDayPerception.h"
 #include "core/perception/WeatherPerception.h"
@@ -694,6 +695,9 @@ std::size_t computeBackgroundSensoryDim(const ProtagonistEcologyConfig& config) 
     if (config.signal.enabled) {
         dim += SignalPerception::featureDim(config.signal.channels);
     }
+    if (config.signal.enabled && config.population.directional_signal_enabled) {
+        dim += DirectionalSignalPerception::featureDim(config.signal.channels);
+    }
     // L5 #9: DNC read_vectors (added LAST so capability/perception ordering
     // in attachBackgroundCommonSensors matches the dim summation here).
     if (config.background.dnc_memory.enabled) {
@@ -731,6 +735,12 @@ void attachBackgroundCommonSensors(Agent& agent,
         // for background species while still letting an alarm call reach
         // immediate neighbours.
         agent.addPerception(std::make_unique<SignalPerception>(config.signal.channels, /*perception_radius=*/16.0f));
+    }
+    if (config.signal.enabled && config.population.directional_signal_enabled) {
+        // Append-only input extension: directional hearing dims come right
+        // after the undirected signal dims in both the dim summation and the
+        // attach order, so checkpoint genomes remain valid.
+        agent.addPerception(std::make_unique<DirectionalSignalPerception>(config.signal.channels, /*perception_radius=*/16.0f));
     }
     // L5 #9: DNC read_vectors perception (last to match the dim-summation
     // order in computeBackgroundSensoryDim).

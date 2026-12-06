@@ -333,6 +333,11 @@ struct PopulationConfig {
     // perceive signals via SignalPerception, so they can evolve to
     // converge on scream sources. distress_channel < 0 disables.
     float distress_scream_channel{-1.0f};
+    // Directional signal hearing for background species: appends gradient
+    // direction dims AFTER the existing input layout (append-only, so
+    // existing NEAT genomes stay valid and can grow connections into the
+    // new inputs through ordinary mutation).
+    bool directional_signal_enabled{false};
     float distress_scream_intensity{1.5f};
     float pack_hunt_radius{0.0f};
     float pack_hunt_base_mult{1.0f};
