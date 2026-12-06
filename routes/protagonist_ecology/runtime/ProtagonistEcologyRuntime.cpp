@@ -2018,6 +2018,7 @@ void evaluatePopulation(World2D& world,
     std::unordered_map<AgentId, std::size_t> previous_kills;
     std::unordered_map<AgentId, float> previous_hydration;
     std::unordered_map<AgentId, std::unordered_map<AgentId, Tick>> last_signal_response_tick;
+    std::unordered_map<AgentId, Tick> last_signal_emit_tick;
     // Anti-camping dwell accounting (seconds of *paid* proximity dwell per
     // agent this episode). Once an agent hits the cap, further dwell pays 0.
     std::unordered_map<AgentId, float> worksite_dwell_paid_seconds;
@@ -2082,6 +2083,27 @@ void evaluatePopulation(World2D& world,
             // the listener block treats the field as silent.
             if (signal_ablation_mode == SignalAblation::Disabled) {
                 return;
+            }
+            if (payload.id != kInvalidAgentId) {
+                bool new_bout = false;
+                auto emit_it = last_signal_emit_tick.find(payload.id);
+                if (emit_it == last_signal_emit_tick.end()) {
+                    last_signal_emit_tick.emplace(payload.id, event.tick());
+                    new_bout = true;
+                } else {
+                    if (event.tick() > emit_it->second + 1) {
+                        new_bout = true;
+                    }
+                    emit_it->second = std::max(emit_it->second, event.tick());
+                }
+                if (new_bout && agent_layer != nullptr) {
+                    for (auto* actor : agent_layer->agents()) {
+                        if (actor != nullptr && actor->id() == payload.id) {
+                            actor->noteGoalCompletion(static_cast<int>(GoalType::EmitSignal));
+                            break;
+                        }
+                    }
+                }
             }
             // A3.S1 ablation::OneChannelOnly - force channel to 0 inside
             // last_signal_emit / metrics so the multi-channel listener

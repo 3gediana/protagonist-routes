@@ -20,7 +20,6 @@ private:
     std::size_t channels_;
     float energy_cost_;
     bool enabled_;
-    bool was_active_ = false;
 };
 
 }  // namespace neuro
