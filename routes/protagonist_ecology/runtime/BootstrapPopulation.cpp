@@ -617,7 +617,8 @@ std::unique_ptr<Agent> makeProtagonistAgent(AgentId id,
             config.protagonist.hunt_cost,
             config.protagonist.hunt_enabled,
             config.protagonist.hunt_toughness_energy_gain_coefficient,
-            config.protagonist.hunt_share_threshold_energy));
+            config.protagonist.hunt_share_threshold_energy,
+            config.protagonist.hunt_threshold_wound_payoff));
         agent->addCapability(std::make_unique<FleeCapability>(16.0f, 3.0f, 0.03f));
     }
     if (has_tree_curriculum) {

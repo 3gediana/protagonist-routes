@@ -21,14 +21,16 @@ ProtagonistHuntCapability::ProtagonistHuntCapability(float hunt_radius,
                                                      float cost,
                                                      bool enabled,
                                                      float toughness_energy_gain_coefficient,
-                                                     bool share_threshold_energy)
+                                                     bool share_threshold_energy,
+                                                     bool threshold_wound_payoff)
     : hunt_radius_(hunt_radius),
       damage_(damage),
       energy_gain_(energy_gain),
       cost_(cost),
       enabled_(enabled),
       toughness_energy_gain_coefficient_(toughness_energy_gain_coefficient),
-      share_threshold_energy_(share_threshold_energy) {}
+      share_threshold_energy_(share_threshold_energy),
+      threshold_wound_payoff_(threshold_wound_payoff) {}
 
 void ProtagonistHuntCapability::apply(IAgent& agent, IWorld& world, std::span<const float> outputs, float dt) {
     if (!enabled_ || outputs.empty() || outputs[0] < 0.3f) {
@@ -117,12 +119,16 @@ void ProtagonistHuntCapability::apply(IAgent& agent, IWorld& world, std::span<co
         // yields nothing - meat comes from wounds, not from swinging.
         bool damage_landed = false;
         bool shared_threshold_gain = false;
+        float landed_gain = actual_gain;
         if (target->damageThreshold() > 0.0f) {
             target->accumulateThreatDamage(agent.id(), actual_damage, now);
             const float window_total = target->threatDamageInWindow(now, kThreatWindow);
             if (window_total >= target->damageThreshold()) {
                 target->setEnergy(target->energy() - window_total);
-                if (share_threshold_energy_ && actual_gain > 0.0f && window_total > 0.0f) {
+                if (threshold_wound_payoff_) {
+                    landed_gain = energy_gain_ * toughness_multiplier * (window_total / std::max(damage_, 1.0e-6f));
+                }
+                if (share_threshold_energy_ && landed_gain > 0.0f && window_total > 0.0f) {
                     std::unordered_map<AgentId, float> contributions;
                     const SimTimeSeconds cutoff = now - kThreatWindow;
                     for (const auto& hit : target->threatDamageHistory()) {
@@ -135,7 +141,7 @@ void ProtagonistHuntCapability::apply(IAgent& agent, IWorld& world, std::span<co
                             auto* contributor = dynamic_cast<Agent*>(candidate);
                             if (contributor == nullptr || contributor->id() != contributor_id) continue;
                             if (dynamic_cast<const ProtagonistBrain*>(&contributor->brain()) == nullptr) break;
-                            const float share = actual_gain * (contribution / window_total);
+                            const float share = landed_gain * (contribution / window_total);
                             contributor->setEnergy(contributor->energy() + share);
                             if (contributor == concrete) {
                                 contributor->noteMeatFood(share);
@@ -156,7 +162,7 @@ void ProtagonistHuntCapability::apply(IAgent& agent, IWorld& world, std::span<co
         }
 
         if (damage_landed && !shared_threshold_gain) {
-            concrete->setEnergy(concrete->energy() + actual_gain);
+            concrete->setEnergy(concrete->energy() + landed_gain);
         }
         world.eventBus().publish(events::Event{
             events::EventType::AgentAttacked,
@@ -164,8 +170,8 @@ void ProtagonistHuntCapability::apply(IAgent& agent, IWorld& world, std::span<co
             world.currentTick(),
             world.currentTimeSeconds()});
         concrete->noteDamageDealt(actual_damage);
-        if (damage_landed && !shared_threshold_gain && actual_gain > 0.0f) {
-            concrete->noteMeatFood(actual_gain);
+        if (damage_landed && !shared_threshold_gain && landed_gain > 0.0f) {
+            concrete->noteMeatFood(landed_gain);
         }
         if (target->energy() <= 0.0f) {
             // L4 #3: prey hunted by protagonist → Predation cause.

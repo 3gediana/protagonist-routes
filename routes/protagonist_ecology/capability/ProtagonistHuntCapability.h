@@ -15,7 +15,8 @@ public:
                               float cost,
                               bool enabled = true,
                               float toughness_energy_gain_coefficient = 0.0f,
-                              bool share_threshold_energy = false);
+                              bool share_threshold_energy = false,
+                              bool threshold_wound_payoff = false);
 
     std::size_t consumedOutputs() const override { return 1; }
     void apply(IAgent& agent, IWorld& world, std::span<const float> outputs, float dt) override;
@@ -37,6 +38,7 @@ private:
     bool enabled_;
     float toughness_energy_gain_coefficient_;
     bool share_threshold_energy_;
+    bool threshold_wound_payoff_;
 };
 
 }  // namespace neuro::routes::protagonist

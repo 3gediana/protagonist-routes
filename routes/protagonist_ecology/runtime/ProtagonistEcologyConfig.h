@@ -415,6 +415,7 @@ struct ProtagonistBrainConfig {
     float hunt_cost{0.02f};
     float hunt_toughness_energy_gain_coefficient{0.0f};
     bool hunt_share_threshold_energy{false};
+    bool hunt_threshold_wound_payoff{false};
     bool throw_skip_protagonist_targets{false};
     bool hunger_forage_seek_enabled{false};
     float hunger_forage_sense_radius{140.0f};
