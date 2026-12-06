@@ -338,6 +338,11 @@ struct PopulationConfig {
     // existing NEAT genomes stay valid and can grow connections into the
     // new inputs through ordinary mutation).
     bool directional_signal_enabled{false};
+    // Opt-in guard for checkpoint input padding: padding is only valid when
+    // every perception extension since the checkpoint was written is strictly
+    // append-only at the end of the input layout. Enabling this flag asserts
+    // that contract; otherwise shape mismatches stay loud errors.
+    bool allow_checkpoint_input_padding{false};
     float distress_scream_intensity{1.5f};
     float pack_hunt_radius{0.0f};
     float pack_hunt_base_mult{1.0f};

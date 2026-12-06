@@ -1254,7 +1254,8 @@ std::vector<std::unique_ptr<IGenome>> loadBackgroundCheckpointPopulation(const P
             throw std::runtime_error("failed to load background checkpoint genome: " + path.string());
         }
         const std::size_t expected_inputs = backgroundSensoryDim(route);
-        if (genome->inputDim() < expected_inputs
+        if (route.population.allow_checkpoint_input_padding
+            && genome->inputDim() < expected_inputs
             && genome->outputDim() == backgroundOutputDim(archetype, &route)) {
             // Append-only perception extensions widen the input layer without
             // invalidating evolved genomes: pad with unconnected input nodes so
@@ -4730,6 +4731,25 @@ int ProtagonistEcologyRuntime::runTraining() {
                 }
                 spdlog::info("TripleWorldRuntime: resumed triple_world snapshot from checkpoint {} (border={} main={})",
                              resume_triple_world_dir.string(), border_total, main_total);
+                if (route.population.allow_checkpoint_input_padding) {
+                    const std::size_t expected_inputs = backgroundSensoryDim(route);
+                    std::size_t padded = 0;
+                    for (auto* slot : {&triple_world.borderland(), &triple_world.mainWorld()}) {
+                        for (auto& pool : slot->pools_by_archetype) {
+                            for (auto& genome : pool.genomes) {
+                                auto* neat = dynamic_cast<NeatGenome*>(genome.get());
+                                if (neat != nullptr && neat->inputDim() < expected_inputs) {
+                                    neat->padInputs(expected_inputs - neat->inputDim());
+                                    ++padded;
+                                }
+                            }
+                        }
+                    }
+                    if (padded > 0) {
+                        spdlog::info("TripleWorldRuntime: padded {} snapshot genomes to widened input dim {}",
+                                     padded, expected_inputs);
+                    }
+                }
                 // L6 R3 follow-up (KNOWN LIMITATION): restoring the
                 // borderland/main pools + curriculum gets a resumed
                 // triple_world run *close* to the original, but it is NOT yet
