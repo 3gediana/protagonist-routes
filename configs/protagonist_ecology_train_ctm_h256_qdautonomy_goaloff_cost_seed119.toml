@@ -299,8 +299,11 @@ agent_decision_threads = 2
 
 [reward.goal_completion]
 find_food = 0.5
-gather_stick = 2.0
-gather_stone = 2.0
+# Keep pickup itself neutral: otherwise pickup+throw oscillation can earn
+# reward without ever delivering the material. Logistics is rewarded at
+# stockpile/worksite delivery instead.
+gather_stick = 0.0
+gather_stone = 0.0
 chop_tree = 1.0
 build_worksite = 15.0
 craft_weapon = 5.0
