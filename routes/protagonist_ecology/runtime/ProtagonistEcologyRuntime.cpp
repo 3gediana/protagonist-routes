@@ -5344,6 +5344,14 @@ int ProtagonistEcologyRuntime::runTraining() {
                 if (i >= r.born_per_species.size()) continue;
                 for (auto& eb : r.born_per_species[i]) {
                     if (eb.genome == nullptr) continue;
+                    // Reassign breeding-candidate ids in the main thread in a
+                    // deterministic species/episode order. Birth ids are only
+                    // episode-local accounting keys and may arrive in parallel
+                    // thread order; downstream borderland evaluation uses ids
+                    // as RNG seeds, so they must be stable for a fixed seed.
+                    if (auto* neat = dynamic_cast<NeatGenome*>(eb.genome.get())) {
+                        neat->setId(allocateRuntimeGenomeId());
+                    }
                     const auto gid = eb.genome->id();
                     species_fitness_sum[i][gid] += eb.fitness * static_cast<double>(episodes_per_generation);
                     species_contexts[i].population.push_back(std::move(eb.genome));
