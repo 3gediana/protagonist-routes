@@ -130,6 +130,9 @@ void NurseryLogisticsLayer::processCarriedDeposits() {
             agent->setCarriedObject(0);
             continue;
         }
+        if (object->heavy || object->carriers_required > 1) {
+            continue;
+        }
 
         auto it = deposit_eligible_.find(object->id);
         if (it != deposit_eligible_.end() && !it->second) {
