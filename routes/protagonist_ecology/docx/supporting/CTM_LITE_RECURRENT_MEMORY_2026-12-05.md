@@ -727,3 +727,9 @@ seed145 从 firebalance2 `checkpoint_gen531` 恢复，整合 d2a4 已验证的 m
 负面边界同样明确：small forager 虽有出生，final alive 在 ep0/ep1 只有 6/1；scavenger final alive 为 0/0。也就是说“能繁殖”已经成立，但“小型物种长期持续繁荣”仍未成立。下一步 seed146 从 gen551 full checkpoint 继续 20 代，测试在机制不变时多物种繁殖和营地建设能否共同稳定，而不是只出现一代。
 
 补充对照校准：firebalance2 gen551 未启用 mate/prey-seek 的 baseline trace 本来就有 post-tick0 出生（ep0/ep1：large 5/8、small 13/10、pack 5/4、ambush 2/3、omnivore 7/7），且 baseline final small_forager alive 为 11/13，高于 seed145 的 6/1。因此 seed145 不能声称 mate/prey-seek 已经提高繁殖或持续性；更准确的结论是“整合后繁殖链仍存在，但 pack-hunter 主动寻猎在 200m 小地图中可能过强，捕食压力压过了繁殖补偿”。这也给出下一个机制假设：110m prey-seek sense radius 是按更大世界验证的，在 200m 世界里接近全图感知，需要按世界尺度下调或配置化。
+
+## 2026-12-06：生态连续性与 scaled prey-seek（seed146-147）
+
+seed146 从 seed145 `checkpoint_gen551` 继续 20 代，机制不变。结果：122 次真实送料、21 次 strict completion、263 次火维护、383/480 survivor-episodes；last5 为 25 送料、4 建成、62 火维护。相比 seed145（58/9）明显恢复，说明主角营地能适应新的多物种生态压力。gen571 仍有多物种 post-tick0 出生，但 small_forager final alive 只有 3/5，持续性未解决。
+
+seed147 从 `checkpoint_gen571` 继续，把 pack-hunter prey-seek radius 从 110m 下调到 45m，因为 110m 在 200m 小地图里接近全图感知。20 代结果：128 次真实送料、23 次 strict completion、288 次火维护、371/480 survivor-episodes；last5 为 35 送料、5 建成、59 火维护。gen591 small_forager 出生增加到 ep0/ep1 的 9/11，但 final alive 仍只有 1/4；large herbivore 仍稳定，pack hunter 达到 7/8。结论：缩小寻猎半径没有解决小型物种持续性，瓶颈不只是 predator 全图感知，可能还包括小型物种能量/寿命/避难机制不足或捕食者密度过高。下一轮应优先整合/验证 refuge 或 species-specific survival balance，而不是继续只调 prey-seek 半径。
