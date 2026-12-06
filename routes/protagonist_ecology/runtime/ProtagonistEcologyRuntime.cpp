@@ -374,6 +374,10 @@ struct BehaviorAccumulator {
     std::size_t cooperative_worksite_deliveries_total{0};
     std::size_t cooperative_delivery_participations_total{0};
     double cooperative_team_seconds{0.0};
+    double cooperative_closest_worksite_distance{std::numeric_limits<double>::infinity()};
+    double cooperative_target_inside_seconds{0.0};
+    double cooperative_blocked_inside_seconds{0.0};
+    double cooperative_no_valid_target_seconds{0.0};
     std::size_t completed_worksites{0};
     std::size_t active_fires{0};
     std::size_t harvested_trees{0};
@@ -1092,6 +1096,10 @@ void mergeBehaviorAccumulator(BehaviorAccumulator& dst, const BehaviorAccumulato
     dst.cooperative_worksite_deliveries_total += src.cooperative_worksite_deliveries_total;
     dst.cooperative_delivery_participations_total += src.cooperative_delivery_participations_total;
     dst.cooperative_team_seconds += src.cooperative_team_seconds;
+    dst.cooperative_closest_worksite_distance = std::min(dst.cooperative_closest_worksite_distance, src.cooperative_closest_worksite_distance);
+    dst.cooperative_target_inside_seconds += src.cooperative_target_inside_seconds;
+    dst.cooperative_blocked_inside_seconds += src.cooperative_blocked_inside_seconds;
+    dst.cooperative_no_valid_target_seconds += src.cooperative_no_valid_target_seconds;
     dst.storage_forwarded_deposits_stick += src.storage_forwarded_deposits_stick;
     dst.storage_forwarded_deposits_stone += src.storage_forwarded_deposits_stone;
     dst.completed_worksites += src.completed_worksites;
@@ -3593,20 +3601,44 @@ void evaluatePopulation(World2D& world,
                     award_team(params.cooperation_weight * static_cast<double>(params.cooperative_team_reward));
                 }
 
-                if (params.cooperative_transport_progress_reward > 0.0f && worksite_layer != nullptr) {
+                if (worksite_layer != nullptr) {
                     float best_site_distance = std::numeric_limits<float>::infinity();
+                    float best_site_radius = 0.0f;
                     std::size_t best_site_id = 0;
+                    float nearest_incomplete_distance = std::numeric_limits<float>::infinity();
+                    float nearest_incomplete_radius = 0.0f;
                     for (const auto& site : worksite_layer->sites()) {
-                        if (!site.active || site.completed || site.stored_stones >= site.required_stones) {
+                        if (!site.active || site.completed) {
                             continue;
                         }
                         const float distance = std::sqrt(Vec2::distanceSquared(object->pos, site.position));
+                        if (distance < nearest_incomplete_distance) {
+                            nearest_incomplete_distance = distance;
+                            nearest_incomplete_radius = site.radius;
+                        }
+                        if (site.stored_stones >= site.required_stones) {
+                            continue;
+                        }
                         if (distance < best_site_distance) {
                             best_site_distance = distance;
+                            best_site_radius = site.radius;
                             best_site_id = site.id;
                         }
                     }
                     if (std::isfinite(best_site_distance)) {
+                        behavior.cooperative_closest_worksite_distance = std::min(
+                            behavior.cooperative_closest_worksite_distance,
+                            static_cast<double>(best_site_distance));
+                        if (best_site_distance <= best_site_radius) {
+                            behavior.cooperative_target_inside_seconds += dt_seconds;
+                        }
+                    } else {
+                        behavior.cooperative_no_valid_target_seconds += dt_seconds;
+                        if (nearest_incomplete_distance <= nearest_incomplete_radius) {
+                            behavior.cooperative_blocked_inside_seconds += dt_seconds;
+                        }
+                    }
+                    if (params.cooperative_transport_progress_reward > 0.0f && std::isfinite(best_site_distance)) {
                         auto [best_it, inserted] = cooperative_best_worksite_distance.emplace(
                             object_id, std::pair{best_site_id, best_site_distance});
                         if (inserted || best_it->second.first != best_site_id) {
@@ -4663,6 +4695,7 @@ int ProtagonistEcologyRuntime::runTraining() {
                  << "storage_retrievals_total,storage_retrievals_stick,storage_retrievals_stone,"
                  << "storage_forwarded_deposits_total,storage_forwarded_deposits_stick,storage_forwarded_deposits_stone,"
                  << "cooperative_teams_formed_total,cooperative_worksite_deliveries_total,cooperative_delivery_participations_total,cooperative_team_seconds,"
+                 << "cooperative_closest_worksite_distance,cooperative_target_inside_seconds,cooperative_blocked_inside_seconds,cooperative_no_valid_target_seconds,"
                  << "completed_worksites,worksite_completion_events,active_fires,chop_attempts,chop_successes,"
                  << "craft_attempts,craft_successes,throw_attempts,throw_hits,hunt_attempts,hunt_successes,"
                  << "drank_water_events,signal_emits,signal_response_events,signal_co_attendance,cooperative_co_presence_seconds,"
@@ -5910,6 +5943,10 @@ int ProtagonistEcologyRuntime::runTraining() {
                      << behavior.cooperative_worksite_deliveries_total << ','
                      << behavior.cooperative_delivery_participations_total << ','
                      << behavior.cooperative_team_seconds << ','
+                     << (std::isfinite(behavior.cooperative_closest_worksite_distance) ? behavior.cooperative_closest_worksite_distance : -1.0) << ','
+                     << behavior.cooperative_target_inside_seconds << ','
+                     << behavior.cooperative_blocked_inside_seconds << ','
+                     << behavior.cooperative_no_valid_target_seconds << ','
                      << behavior.completed_worksites << ','
                      << behavior.worksite_completion_events << ','
                      << behavior.active_fires << ','
