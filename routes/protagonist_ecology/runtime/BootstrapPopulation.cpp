@@ -42,6 +42,7 @@
 #include "perception/BackgroundMemoryReadPerception.h"
 #include "perception/BasePerception.h"
 #include "perception/CarriedObjectPerception.h"
+#include "perception/SharedCarriagePerception.h"
 #include "perception/CavePerception.h"
 #include "perception/DangerPerception.h"
 #include "perception/FovGate.h"
@@ -240,6 +241,9 @@ std::size_t protagonistSensoryDim(const ProtagonistEcologyConfig& config) {
     // that hardcoded leak solve the microtask without recurrent memory.
     if (config.memory_trial.enabled && config.memory_trial.leak_free_cue_channels) {
         sensory_dim += MemoryTrialPerception::kDim;
+    }
+    if (config.objects.enabled) {
+        sensory_dim += SharedCarriagePerception::kDim;
     }
 
     return sensory_dim;
@@ -519,9 +523,15 @@ std::unique_ptr<Agent> makeProtagonistAgent(AgentId id,
         agent->addPerception(std::make_unique<CavePerception>());
     }
 
-    // Must remain the final perception and match protagonistSensoryDim().
     if (config.memory_trial.enabled && config.memory_trial.leak_free_cue_channels) {
         agent->addPerception(std::make_unique<MemoryTrialPerception>());
+    }
+
+    // Append-only cooperative-transport channel. Must remain after every
+    // legacy perception so zero-filled input extension preserves channel
+    // offsets for warm-started checkpoints.
+    if (config.objects.enabled) {
+        agent->addPerception(std::make_unique<SharedCarriagePerception>());
     }
 
     agent->addCapability(std::make_unique<MoveCapability>(2.2f, kMoveCost, kMovementFactor, 20));

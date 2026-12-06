@@ -745,6 +745,12 @@ struct ProtagonistEcologyConfig {
     // sheltering is learnable. Changes input_dim -> fresh lineage. Default
     // false keeps existing checkpoints loadable.
     bool protagonist_cave_perception_enabled{false};
+    // Explicitly allow a checkpoint with fewer input channels to be resumed
+    // only when the newly added perception channels are known to be appended
+    // after every legacy channel. Default false: narrower checkpoints with a
+    // different perception layout are rejected instead of silently miswired.
+    bool allow_append_only_input_extension{false};
+
     // ── One-pot unified bloodline (2026-06-01) ─────────────────────────────
     // Master switch for the unified A–F bloodline. When true, the protagonist
     // input encoding UNCONDITIONALLY reserves all forward-compatible perception

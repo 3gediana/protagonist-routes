@@ -1592,7 +1592,8 @@ std::vector<std::unique_ptr<IGenome>> loadProtagonistCheckpointPopulation(const 
                 throw std::runtime_error("failed to extend protagonist checkpoint genome action dimension: " + path.string());
             }
         }
-        if (genome->inputDim() < protagonistSensoryDim(route)) {
+        if (route.allow_append_only_input_extension
+            && genome->inputDim() < protagonistSensoryDim(route)) {
             genome->extendInputDim(protagonistSensoryDim(route));
         }
         if (genome->inputDim() != protagonistSensoryDim(route)
@@ -1633,7 +1634,8 @@ std::vector<std::unique_ptr<IGenome>> createPopulationFromGenomeFile(const Prota
         }
     }
 
-    if (loaded->inputDim() < protagonistSensoryDim(route)) {
+    if (route.allow_append_only_input_extension
+        && loaded->inputDim() < protagonistSensoryDim(route)) {
         loaded->extendInputDim(protagonistSensoryDim(route));
     }
 
@@ -5008,6 +5010,30 @@ int ProtagonistEcologyRuntime::runTraining() {
         }
     }
 
+    if (route.allow_append_only_input_extension) {
+        const std::size_t locked_input_dim = protagonistSensoryDim(route);
+        auto grow_input_pool = [locked_input_dim](WorldSlot& slot) {
+            std::size_t grown = 0;
+            for (auto& pool : slot.pools_by_archetype) {
+                for (auto& genome : pool.genomes) {
+                    auto* pg = dynamic_cast<ProtagonistGenome*>(genome.get());
+                    if (pg != nullptr && pg->inputDim() < locked_input_dim
+                        && pg->extendInputDim(locked_input_dim)) {
+                        ++grown;
+                    }
+                }
+            }
+            return grown;
+        };
+        const std::size_t grown_border = grow_input_pool(triple_world.borderland());
+        const std::size_t grown_main = grow_input_pool(triple_world.mainWorld());
+        if (grown_border + grown_main > 0) {
+            spdlog::info("Append-only warmstart: extended {} borderland + {} main_world "
+                         "protagonist pool genomes to input_dim={}",
+                         grown_border, grown_main, locked_input_dim);
+        }
+    }
+
     // One-pot warmstart: grow resumed triple_world protagonist pool genomes to
     // the locked action_dim. Archetype 0 holds ProtagonistGenome (background
     // archetypes are NeatGenome and fail the dynamic_cast), so only protagonist
@@ -5097,8 +5123,17 @@ int ProtagonistEcologyRuntime::runTraining() {
                             const int cell_key = std::stoi(key_str);
                             auto genome = ProtagonistGenome::loadFromFile(entry.path());
                             if (genome) {
-                                me_archive_genomes[cell_key] = std::make_unique<ProtagonistGenome>(*genome);
-                                ++loaded_me_genomes;
+                                const std::size_t target_input_dim = protagonistSensoryDim(route);
+                                if (route.allow_append_only_input_extension && genome->inputDim() < target_input_dim) {
+                                    genome->extendInputDim(target_input_dim);
+                                }
+                                if (genome->inputDim() == target_input_dim) {
+                                    me_archive_genomes[cell_key] = std::make_unique<ProtagonistGenome>(*genome);
+                                    ++loaded_me_genomes;
+                                } else {
+                                    spdlog::warn("Skipping ME archive genome {} with incompatible input_dim {} != {}",
+                                                 entry.path().string(), genome->inputDim(), target_input_dim);
+                                }
                             }
                         } catch (...) {}
                     }

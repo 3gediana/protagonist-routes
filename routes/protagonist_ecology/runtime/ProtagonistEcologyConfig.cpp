@@ -71,6 +71,7 @@ ProtagonistEcologyConfig ProtagonistEcologyConfig::fromConfig(const config::Conf
 
     ProtagonistEcologyConfig out{};
     out.random_seed = static_cast<std::uint32_t>(config.getOr<int>("runtime.random_seed", 42));
+    out.allow_append_only_input_extension = config.getOr<bool>("runtime.allow_append_only_input_extension", out.allow_append_only_input_extension);
     out.world_role = normalizeRole(config.getOr<std::string>("runtime.world_role", out.world_role));
     out.scenario_name = config.getOr<std::string>("runtime.scenario_name", out.scenario_name);
     if (!out.isTrainRole() && !out.isEvalRole() && !out.isLiveRole()
