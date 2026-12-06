@@ -28,6 +28,7 @@
 #include "world/WaterLayer.h"
 #include "world/WorksiteLayer.h"
 
+
 #include <random>
 
 #include <algorithm>
@@ -278,6 +279,7 @@ std::unique_ptr<World2D> createBootstrapWorld(const ProtagonistEcologyConfig& co
             config.worksite.type_dist_shelter,
             config.worksite.type_dist_storage,
             config.worksite.type_dist_lookout);
+        worksite_layer->setPassiveAbsorptionEnabled(config.worksite.passive_absorption_enabled);
         world->addLayer(std::move(worksite_layer));
     }
 
@@ -402,13 +404,13 @@ std::unique_ptr<World2D> createBootstrapWorld(const ProtagonistEcologyConfig& co
         pc.max_living_agents               = config.population.max_living_agents;
         if (config.population.species_carrying_capacity_multiplier > 0.0f) {
             const float mult = config.population.species_carrying_capacity_multiplier;
-            pc.species_carrying_capacities[static_cast<std::size_t>(SpeciesArchetype::Protagonist)] =
+            pc.max_living_by_archetype[static_cast<std::size_t>(SpeciesArchetype::Protagonist)] =
                 std::max<std::size_t>(config.protagonist.count,
                     static_cast<std::size_t>(std::ceil(config.protagonist.count * mult)));
             auto set_species_cap = [&](SpeciesArchetype archetype, std::size_t count) {
                 const std::size_t idx = static_cast<std::size_t>(archetype);
-                if (idx < pc.species_carrying_capacities.size() && count > 0) {
-                    pc.species_carrying_capacities[idx] = std::max<std::size_t>(
+                if (idx < pc.max_living_by_archetype.size() && count > 0) {
+                    pc.max_living_by_archetype[idx] = std::max<std::size_t>(
                         count, static_cast<std::size_t>(std::ceil(count * mult)));
                 }
             };
@@ -422,6 +424,12 @@ std::unique_ptr<World2D> createBootstrapWorld(const ProtagonistEcologyConfig& co
             }
         }
         pc.max_spawns_per_tick             = config.population.max_spawns_per_tick;
+        for (const auto& slot : config.background.slots) {
+            const auto tag = static_cast<std::size_t>(parseSpeciesArchetype(slot.archetype));
+            if (tag < pc.max_living_by_archetype.size() && slot.max_living > 0) {
+                pc.max_living_by_archetype[tag] = slot.max_living;
+            }
+        }
         pc.seed = config.population.seed != 0
             ? config.population.seed
             : static_cast<std::uint32_t>(config.random_seed + 9000u);

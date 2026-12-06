@@ -405,13 +405,16 @@ std::span<const float> ProtagonistBrain::forward(std::span<const float> inputs, 
     goal_memory_.tick(dt);
 
     const auto encoded_observation = observation_encoder_.encode(inputs);
-    body_state_memory_.observe(encoded_observation, dt);
+    if (!recurrent_cfc_enabled_) {
+        body_state_memory_.observe(encoded_observation, dt);
+    }
 
     if (recurrent_cfc_enabled_) {
+        if (cfc_reset_each_tick_) {
+            std::fill(cfc_hidden_state_.begin(), cfc_hidden_state_.end(), 0.0f);
+        }
         std::vector<float> full_input(external_input_dim_, 0.0f);
         std::copy(encoded_observation.begin(), encoded_observation.end(), full_input.begin());
-        addWrapped(std::span<float>(full_input), body_state_memory_.summary(), 0.25f);
-        addWrapped(std::span<float>(full_input), working_memory_.summary(), 0.20f);
 
         for (std::size_t b = 0; b < cfc_backbone_dim_; ++b) {
             float sum = cfc_backbone_bias_[b];
@@ -440,11 +443,11 @@ std::span<const float> ProtagonistBrain::forward(std::span<const float> inputs, 
             const float ta = cfc_gate_state_[2 * hidden_dim_ + h];
             const float tb = cfc_gate_state_[3 * hidden_dim_ + h];
             const float interpolation = sigmoid(ta * dt + tb);
-            cfc_hidden_state_[h] = (1.0f - interpolation) * std::tanh(ff1)
-                                 + interpolation * std::tanh(ff2);
+            const float candidate = (1.0f - interpolation) * std::tanh(ff1)
+                                  + interpolation * std::tanh(ff2);
+            cfc_hidden_state_[h] += interpolation * (candidate - cfc_hidden_state_[h]);
         }
 
-        working_memory_.observe(cfc_hidden_state_, dt);
         return action_heads_.forward(cfc_hidden_state_, cfc_action_weights_, cfc_action_bias_, dt);
     }
 
@@ -545,8 +548,8 @@ std::span<const float> ProtagonistBrain::forward(std::span<const float> inputs, 
 // here because they must happen exactly once per decision tick, regardless
 // of whether the dense matmul is batched.
 void ProtagonistBrain::prepareInputs(std::span<const float> external_inputs, float dt) {
-    if (recurrent_cfc_enabled_ || neuromodulated_recurrent_enabled_) {
-        throw std::logic_error("Recurrent protagonist brains do not support the dense batching interface");
+    if (neuromodulated_recurrent_enabled_) {
+        throw std::logic_error("Neuromodulated recurrent brains do not support the dense batching interface");
     }
     TrainingProfiler::Scope profile_scope(TrainingProfiler::Phase::kBrainForward);
     if (external_inputs.size() != external_input_dim_) {
@@ -561,7 +564,19 @@ void ProtagonistBrain::prepareInputs(std::span<const float> external_inputs, flo
     goal_memory_.tick(dt);
 
     const auto encoded_observation = observation_encoder_.encode(external_inputs);
-    body_state_memory_.observe(encoded_observation, dt);
+    if (!recurrent_cfc_enabled_) {
+        body_state_memory_.observe(encoded_observation, dt);
+    }
+
+    if (recurrent_cfc_enabled_) {
+        if (cfc_reset_each_tick_) {
+            std::fill(cfc_hidden_state_.begin(), cfc_hidden_state_.end(), 0.0f);
+        }
+        pending_full_input_.assign(external_input_dim_, 0.0f);
+        std::copy(encoded_observation.begin(), encoded_observation.end(), pending_full_input_.begin());
+        return;
+    }
+
     const auto encoded_queries = memory_query_encoder_.encode(dnc_memory_.readVectors());
 
     pending_full_input_.assign(total_input_dim_, 0.0f);
@@ -619,14 +634,39 @@ BatchedDenseSlot ProtagonistBrain::denseSlot() {
     return slot;
 }
 
+BatchedCfcSlot ProtagonistBrain::cfcSlot() {
+    if (!recurrent_cfc_enabled_) {
+        throw std::logic_error("Only bottleneck-CfC brains expose a CfC batching slot");
+    }
+    BatchedCfcSlot slot;
+    slot.input_dim = external_input_dim_;
+    slot.hidden_dim = hidden_dim_;
+    slot.backbone_dim = cfc_backbone_dim_;
+    slot.action_dim = action_dim_;
+    slot.action_alpha = pending_action_alpha_;
+    slot.input = std::span<const float>(pending_full_input_);
+    slot.backbone_weights = std::span<const float>(cfc_backbone_weights_);
+    slot.backbone_bias = std::span<const float>(cfc_backbone_bias_);
+    slot.gate_weights = std::span<const float>(cfc_gate_weights_);
+    slot.gate_bias = std::span<const float>(cfc_gate_bias_);
+    slot.action_weights = std::span<const float>(cfc_action_weights_);
+    slot.action_bias = std::span<const float>(cfc_action_bias_);
+    slot.hidden_io = std::span<float>(cfc_hidden_state_);
+    slot.action_io = action_heads_.mutableOutputs();
+    return slot;
+}
+
 // Phase 3 (per-agent parallel): dense state has been written by the runner.
 // Run the same epilogue as the GPU branch in forward(): working memory observe,
 // DNC step, return action span.
 std::span<const float> ProtagonistBrain::finalizeOutputs(float dt) {
-    if (recurrent_cfc_enabled_ || neuromodulated_recurrent_enabled_) {
-        throw std::logic_error("Recurrent protagonist brains do not support the dense batching interface");
+    if (neuromodulated_recurrent_enabled_) {
+        throw std::logic_error("Neuromodulated recurrent brains do not support the dense batching interface");
     }
     TrainingProfiler::Scope profile_scope(TrainingProfiler::Phase::kBrainForward);
+    if (recurrent_cfc_enabled_) {
+        return action_heads_.outputs();
+    }
     working_memory_.observe(motor_core_.state(), dt);
     dnc_memory_.step(decodeInterface(interface_head_.output(), memory_cells_, read_heads_));
     return action_heads_.outputs();

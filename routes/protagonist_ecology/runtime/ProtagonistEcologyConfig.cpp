@@ -88,6 +88,7 @@ ProtagonistEcologyConfig ProtagonistEcologyConfig::fromConfig(const config::Conf
     out.compute.protagonist_batched_dense_enabled = config.getOr<bool>("compute.protagonist_batched_dense_enabled", out.compute.protagonist_batched_dense_enabled);
     out.compute.protagonist_batched_dense_force_cpu = config.getOr<bool>("compute.protagonist_batched_dense_force_cpu", out.compute.protagonist_batched_dense_force_cpu);
     out.compute.protagonist_recurrent_cfc_enabled = config.getOr<bool>("compute.protagonist_recurrent_cfc_enabled", out.compute.protagonist_recurrent_cfc_enabled);
+    out.compute.protagonist_recurrent_cfc_reset_each_tick = config.getOr<bool>("compute.protagonist_recurrent_cfc_reset_each_tick", out.compute.protagonist_recurrent_cfc_reset_each_tick);
     out.compute.protagonist_recurrent_cfc_hidden_dim = config.getOr<std::size_t>("compute.protagonist_recurrent_cfc_hidden_dim", out.compute.protagonist_recurrent_cfc_hidden_dim);
     out.compute.protagonist_recurrent_cfc_backbone_dim = config.getOr<std::size_t>("compute.protagonist_recurrent_cfc_backbone_dim", out.compute.protagonist_recurrent_cfc_backbone_dim);
     out.compute.protagonist_neuromodulated_recurrent_enabled = config.getOr<bool>("compute.protagonist_neuromodulated_recurrent_enabled", out.compute.protagonist_neuromodulated_recurrent_enabled);
@@ -263,6 +264,8 @@ ProtagonistEcologyConfig ProtagonistEcologyConfig::fromConfig(const config::Conf
     out.worksite.assembly_rate = config.getOr<float>("world.worksite.assembly_rate", out.worksite.assembly_rate);
     out.worksite.shelter_energy_bonus = config.getOr<float>("world.worksite.shelter_energy_bonus", out.worksite.shelter_energy_bonus);
     out.worksite.direction_requires_visibility = config.getOr<bool>("world.worksite.direction_requires_visibility", out.worksite.direction_requires_visibility);
+    out.worksite.direction_cue_duration_seconds = config.getOr<float>("world.worksite.direction_cue_duration_seconds", out.worksite.direction_cue_duration_seconds);
+    out.worksite.passive_absorption_enabled = config.getOr<bool>("world.worksite.passive_absorption_enabled", out.worksite.passive_absorption_enabled);
     out.worksite.preactivate = config.getOr<bool>("world.worksite.preactivate", out.worksite.preactivate);
     out.worksite.type_dist_wall    = config.getOr<float>("world.worksite.type_dist_wall",    out.worksite.type_dist_wall);
     out.worksite.type_dist_shelter = config.getOr<float>("world.worksite.type_dist_shelter", out.worksite.type_dist_shelter);
@@ -411,8 +414,10 @@ ProtagonistEcologyConfig ProtagonistEcologyConfig::fromConfig(const config::Conf
         out.curriculum.archetype_progression_persistence_enabled);
 
     out.memory_trial.enabled = config.getOr<bool>("world.memory_trial.enabled", out.memory_trial.enabled);
+    out.memory_trial.leak_free_cue_channels = config.getOr<bool>("world.memory_trial.leak_free_cue_channels", out.memory_trial.leak_free_cue_channels);
     out.memory_trial.cue_duration_seconds = config.getOr<double>("world.memory_trial.cue_duration_seconds", out.memory_trial.cue_duration_seconds);
     out.memory_trial.cue_radius = config.getOr<float>("world.memory_trial.cue_radius", out.memory_trial.cue_radius);
+    out.memory_trial.hold_duration_seconds = config.getOr<double>("world.memory_trial.hold_duration_seconds", out.memory_trial.hold_duration_seconds);
     out.memory_trial.choice_deadline_seconds = config.getOr<double>("world.memory_trial.choice_deadline_seconds", out.memory_trial.choice_deadline_seconds);
     out.memory_trial.target_radius = config.getOr<float>("world.memory_trial.target_radius", out.memory_trial.target_radius);
     out.memory_trial.success_fitness_bonus = config.getOr<float>("world.memory_trial.success_fitness_bonus", out.memory_trial.success_fitness_bonus);
@@ -464,6 +469,9 @@ ProtagonistEcologyConfig ProtagonistEcologyConfig::fromConfig(const config::Conf
                 }
                 if (const auto& count = (*slot_table)["count"]; count.is_integer()) {
                     slot.count = static_cast<std::size_t>(count.value<std::int64_t>().value_or(0));
+                }
+                if (const auto& max_living = (*slot_table)["max_living"]; max_living.is_integer()) {
+                    slot.max_living = static_cast<std::size_t>(max_living.value<std::int64_t>().value_or(0));
                 }
                 if (slot.count > 0) {
                     out.background.slots.push_back(std::move(slot));

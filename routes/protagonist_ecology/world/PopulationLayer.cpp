@@ -144,13 +144,6 @@ void PopulationLayer::tick(IWorld& world, float dt) {
     // Population guardrail.
     if (agent_layer->livingCount() >= coeffs_.max_living_agents) return;
 
-    std::array<std::size_t, 9> living_by_archetype{};
-    for (Agent* a : agents) {
-        if (a != nullptr && a->alive() && a->archetypeTag() < living_by_archetype.size()) {
-            ++living_by_archetype[a->archetypeTag()];
-        }
-    }
-
     // Build a list of eligible parents (adults, energy>=min, cooldown=0,
     // alive). Group by archetype_tag — Agent::speciesId() in this route is
     // kInvalidSpeciesId for every background agent, so using it as the
@@ -159,6 +152,14 @@ void PopulationLayer::tick(IWorld& world, float dt) {
     // capabilities are rebuilt from parent_a.archetypeTag()'s wiring).
     // Archetype tag IS set per founder (stampLifecycleAndLineage), so it
     // is the authoritative same-species predicate here.
+    std::array<std::size_t, 16> living_by_archetype{};
+    for (const Agent* a : agents) {
+        if (a == nullptr || !a->alive()) continue;
+        if (a->archetypeTag() < living_by_archetype.size()) {
+            ++living_by_archetype[a->archetypeTag()];
+        }
+    }
+
     struct Candidate {
         Agent* agent;
         std::uint8_t archetype_tag;
@@ -175,10 +176,11 @@ void PopulationLayer::tick(IWorld& world, float dt) {
         // The opt-in in-world path keeps them eligible here so births can
         // enter the next generation through the BornChild bridge.
         if (a->archetypeTag() == 0 && !coeffs_.protagonist_reproduction_enabled) continue;
-        if (a->archetypeTag() < coeffs_.species_carrying_capacities.size()) {
-            const std::size_t cap = coeffs_.species_carrying_capacities[a->archetypeTag()];
+        if (a->archetypeTag() < coeffs_.max_living_by_archetype.size()) {
+            const std::size_t cap = coeffs_.max_living_by_archetype[a->archetypeTag()];
             if (cap > 0 && living_by_archetype[a->archetypeTag()] >= cap) continue;
         }
+
         candidates.push_back({a, a->archetypeTag()});
     }
     if (candidates.size() < 2) return;
@@ -226,8 +228,8 @@ void PopulationLayer::tick(IWorld& world, float dt) {
     for (std::size_t i = 0; i < candidates.size(); ++i) {
         if (used[i]) continue;
         const std::uint8_t candidate_archetype = candidates[i].archetype_tag;
-        if (candidate_archetype < coeffs_.species_carrying_capacities.size()) {
-            const std::size_t cap = coeffs_.species_carrying_capacities[candidate_archetype];
+        if (candidate_archetype < coeffs_.max_living_by_archetype.size()) {
+            const std::size_t cap = coeffs_.max_living_by_archetype[candidate_archetype];
             if (cap > 0 && living_by_archetype[candidate_archetype] >= cap) continue;
         }
         if (agent_layer->livingCount() + new_agents.size() >= coeffs_.max_living_agents) break;

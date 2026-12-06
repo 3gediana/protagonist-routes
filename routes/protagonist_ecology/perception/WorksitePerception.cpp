@@ -27,7 +27,24 @@ void WorksitePerception::sense(const IAgent& self, const IWorld& world, std::spa
 
     const Vec2 delta = nearest->position - self.position();
     const float dist = delta.length();
-    if (require_visibility_ && dist > sense_radius_) {
+    const bool cue_limited = direction_cue_duration_seconds_ > 0.0f;
+    const bool cue_active = cue_limited
+        && world.currentTimeSeconds() < static_cast<double>(direction_cue_duration_seconds_);
+    if (cue_limited && !cue_active) {
+        if (!worksites->inActiveSite(self.position())) {
+            out[4] = 1.0f;
+            return;
+        }
+        out[3] = 1.0f;
+        out[4] = nearest->completed ? 1.0f : 0.0f;
+        out[5] = nearest->build_progress;
+        const float expired_remaining_sticks = static_cast<float>(nearest->required_sticks > nearest->stored_sticks ? nearest->required_sticks - nearest->stored_sticks : 0u);
+        const float expired_remaining_stones = static_cast<float>(nearest->required_stones > nearest->stored_stones ? nearest->required_stones - nearest->stored_stones : 0u);
+        out[6] = nearest->required_sticks > 0 ? expired_remaining_sticks / static_cast<float>(nearest->required_sticks) : 0.0f;
+        out[7] = nearest->required_stones > 0 ? expired_remaining_stones / static_cast<float>(nearest->required_stones) : 0.0f;
+        return;
+    }
+    if (require_visibility_ && !cue_active && dist > sense_radius_) {
         out[4] = 1.0f;
         return;
     }
