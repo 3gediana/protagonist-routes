@@ -725,3 +725,5 @@ seed145 从 firebalance2 `checkpoint_gen531` 恢复，整合 d2a4 已验证的 m
 更重要的生态证据来自 gen551 直接 trace：post-tick0 出生确实跨物种发生。ep0 为 large herbivore 11、small forager 13、pack hunter 2、omnivore 9；ep1 为 large herbivore 13、small forager 5、pack hunter 2、ambush predator 1、omnivore 8。也就是说 reproductive connectivity 不是只在单一草食物种上有效，至少草食、小型采集者、杂食者和捕食者都出现了真实繁殖事件。空间上 large herbivore/small forager 仍较分散，protagonist corner fraction 约 0.09；pack/ambush predator 仍有明显边缘/角落偏向，但这更像捕食者生态位与边界问题并存，不能简单归为全物种挤角落。
 
 负面边界同样明确：small forager 虽有出生，final alive 在 ep0/ep1 只有 6/1；scavenger final alive 为 0/0。也就是说“能繁殖”已经成立，但“小型物种长期持续繁荣”仍未成立。下一步 seed146 从 gen551 full checkpoint 继续 20 代，测试在机制不变时多物种繁殖和营地建设能否共同稳定，而不是只出现一代。
+
+补充对照校准：firebalance2 gen551 未启用 mate/prey-seek 的 baseline trace 本来就有 post-tick0 出生（ep0/ep1：large 5/8、small 13/10、pack 5/4、ambush 2/3、omnivore 7/7），且 baseline final small_forager alive 为 11/13，高于 seed145 的 6/1。因此 seed145 不能声称 mate/prey-seek 已经提高繁殖或持续性；更准确的结论是“整合后繁殖链仍存在，但 pack-hunter 主动寻猎在 200m 小地图中可能过强，捕食压力压过了繁殖补偿”。这也给出下一个机制假设：110m prey-seek sense radius 是按更大世界验证的，在 200m 世界里接近全图感知，需要按世界尺度下调或配置化。
