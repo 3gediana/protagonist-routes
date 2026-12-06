@@ -118,6 +118,11 @@ struct TrainingParams {
     std::size_t episodes_per_generation{3};
     std::size_t num_threads{0};  // 0 = auto-detect
     double survival_weight{1.0};
+    // Fitness credit granted to each parent for every directly parented
+    // protagonist offspring still alive at episode end. This makes in-world
+    // reproductive success visible to cross-episode selection without
+    // injecting child genomes into the breeding pool.
+    double offspring_survival_reward{0.0};
     double food_weight{10.0};
     double intrinsic_weight{5.0};
     double combat_weight{1.0};
@@ -597,6 +602,7 @@ TrainingParams loadTrainingParams(const config::Config& config) {
     params.episodes_per_generation = config.getOr<std::size_t>("evolution.episodes_per_generation", params.episodes_per_generation);
     params.num_threads = config.getOr<std::size_t>("evolution.num_threads", params.num_threads);
     params.survival_weight = config.getOr<double>("reward.survival_weight", params.survival_weight);
+    params.offspring_survival_reward = config.getOr<double>("reward.offspring_survival_reward", params.offspring_survival_reward);
     params.food_weight = config.getOr<double>("reward.food_weight", params.food_weight);
     params.intrinsic_weight = config.getOr<double>("reward.intrinsic_weight", params.intrinsic_weight);
     params.combat_weight = config.getOr<double>("reward.combat_weight", params.combat_weight);
@@ -3723,6 +3729,27 @@ void evaluatePopulation(World2D& world,
                 "must_build_to_survive: penalised {} protagonists by -{:.1f} fitness "
                 "(0 BuildWorksite completions this episode)",
                 penalised, params.must_build_penalty);
+        }
+    }
+
+    if (params.offspring_survival_reward != 0.0) {
+        std::unordered_map<std::uint64_t, Agent*> protagonist_by_lineage;
+        for (auto* agent : agent_layer->agents()) {
+            if (!is_protagonist_agent(agent)) continue;
+            auto* concrete = dynamic_cast<Agent*>(agent);
+            if (concrete == nullptr || concrete->lineageId() == 0) continue;
+            protagonist_by_lineage[concrete->lineageId()] = concrete;
+        }
+        for (auto* agent : agent_layer->agents()) {
+            auto* concrete = dynamic_cast<Agent*>(agent);
+            if (concrete == nullptr || concrete->archetypeTag() != 0 || !concrete->alive()) continue;
+            for (const std::uint64_t parent_lineage : {concrete->parentLineageA(), concrete->parentLineageB()}) {
+                if (parent_lineage == 0) continue;
+                const auto parent_it = protagonist_by_lineage.find(parent_lineage);
+                if (parent_it != protagonist_by_lineage.end()) {
+                    parent_it->second->addFitness(params.offspring_survival_reward);
+                }
+            }
         }
     }
 }
