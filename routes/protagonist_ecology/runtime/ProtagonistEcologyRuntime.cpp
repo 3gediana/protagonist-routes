@@ -3595,6 +3595,21 @@ BehaviorDescriptor behaviorDescriptorForAgent(const Agent& agent) {
     return bd;
 }
 
+BehaviorDescriptor scaledBehaviorDescriptor(const BehaviorDescriptor& src, int scale) {
+    BehaviorDescriptor out = src;
+    out.chop_count       *= scale;
+    out.build_count      *= scale;
+    out.craft_count      *= scale;
+    out.hunt_count       *= scale;
+    out.signal_emits     *= scale;
+    out.respond_signals  *= scale;
+    out.explore_count    *= scale;
+    out.find_water_count *= scale;
+    out.find_food_count  *= scale;
+    out.rest_count       *= scale;
+    return out;
+}
+
 void mergeBehaviorDescriptor(BehaviorDescriptor& dst, const BehaviorDescriptor& src) {
     dst.chop_count       += src.chop_count;
     dst.build_count      += src.build_count;
@@ -5176,7 +5191,9 @@ int ProtagonistEcologyRuntime::runTraining() {
                 const GenomeId gid{next_born_id++};
                 assignPopulationGenomeId(*eb.genome, gid);
                 fitness_sum[gid] += eb.fitness * static_cast<double>(episodes_per_generation);
-                mergeBehaviorDescriptor(behavior_per_genome[gid], eb.behavior);
+                mergeBehaviorDescriptor(behavior_per_genome[gid],
+                                        scaledBehaviorDescriptor(eb.behavior,
+                                                                 static_cast<int>(episodes_per_generation)));
                 population.push_back(std::move(eb.genome));
                 ++injected_protagonists;
             }
