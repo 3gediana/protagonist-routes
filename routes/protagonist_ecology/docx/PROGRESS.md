@@ -687,3 +687,10 @@ R-008 期待逐项落层�?
 - seed159（ecoedge1， inward_push=2.0 开启）：测试中，目标逼散边缘捕食者，gen819 checkpoint 续到 845。run目录 data/runs/protagonist_ctm_h256_ecoedge1。
 - 关键遗留：捕食者corner聚集、apex池=1近灭绝、建设仍有波动（gen819曾0/0）。
 - 留言板本机桥不可用（local工具调用异常+用户机器断连）。
+
+
+**seed159/160 续记（2026-12-06 13:10）**：
+- seed159 ecoedge1（inward_push=2.0）：25代 238送料/45建成/350火/509存活——历史新纪录。但内推未治好捕食者corner聚集（pack 0.59/ambush 0.57），原因：边缘猎物被削能，捕食者在边缘打猎是理性行为，物理推力无效。omnivore corner升至0.58待观察。rabbit仍最健康（ent0.95/池40）。
+- seed160 ecoedge2 运行中：gen843 checkpoint续到880，纯稳定性测试无新变量。run目录 data/runs/protagonist_ctm_h256_ecoedge2，日志 logs/ctm_h256_ecoedge2_seed160.log。
+- 注意教训：生成续训配置时用 runs_dir 名做全局文本替换会误伤 resume_checkpoint_path（路径含同名目录），已犯三次；应整行正则替换后 realpath 验证。
+- review 处理：BUG_cb43319dd_0001（seed159路径错误）已在 18b1693 修复。
