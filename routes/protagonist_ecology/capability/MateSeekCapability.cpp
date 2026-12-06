@@ -87,6 +87,9 @@ void MateSeekCapability::apply(IAgent& agent, IWorld& world, std::span<const flo
     next.x = std::clamp(next.x, 0.5f, std::max(0.5f, size.x - 0.5f));
     next.y = std::clamp(next.y, 0.5f, std::max(0.5f, size.y - 0.5f));
     concrete->setPosition(next);
+    if (dt > 0.0f) {
+        concrete->setVelocity(concrete->velocity() + (next - self_pos) / dt);
+    }
     concrete->setEnergy(concrete->energy() - cost_ * dt);
     if (terrain != nullptr) {
         concrete->setInCave(!concrete->isAerial() && terrain->inCave(next.x, next.y));
