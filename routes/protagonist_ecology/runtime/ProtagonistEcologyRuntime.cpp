@@ -162,6 +162,13 @@ struct TrainingParams {
     // 0 = uncapped (legacy behaviour).
     float worksite_proximity_cap_seconds{120.0f};
     float worksite_completion_reward{60.0f};
+    // One-shot reward for delivering a required stick/stone to an active
+    // worksite. This is the middle link of the construction chain: pickup
+    // and completion already have rewards, but the exact deposit event was
+    // only written to memory. The event cannot be farmed indefinitely
+    // because WorksiteLayer emits it only while the site still needs that
+    // material.
+    float worksite_material_deposit_reward{0.0f};
     // L5 #11: hard "must build to survive" gate. When true, every
     // protagonist that finishes the episode without contributing to at
     // least one completed worksite receives a -must_build_penalty
@@ -599,6 +606,7 @@ TrainingParams loadTrainingParams(const config::Config& config) {
     params.worksite_sighting_radius = config.getOr<float>("perception.worksite_sighting_radius", params.worksite_sighting_radius);
     params.worksite_proximity_cap_seconds = config.getOr<float>("reward.worksite_proximity_cap_seconds", params.worksite_proximity_cap_seconds);
     params.worksite_completion_reward = config.getOr<float>("reward.worksite_completion_reward", params.worksite_completion_reward);
+    params.worksite_material_deposit_reward = config.getOr<float>("reward.worksite_material_deposit_reward", params.worksite_material_deposit_reward);
     params.storage_deposit_reward = config.getOr<float>("reward.storage_deposit_reward", params.storage_deposit_reward);
     params.shelter_camp_reward = config.getOr<float>("reward.shelter_camp_reward", params.shelter_camp_reward);
     params.shelter_camp_predator_radius = config.getOr<float>("reward.shelter_camp_predator_radius", params.shelter_camp_predator_radius);
@@ -2608,11 +2616,18 @@ void evaluatePopulation(World2D& world,
                         // sites typical) so the per-deposit lookup is
                         // cheap. Off by default (reward=0) so existing
                         // training distributions are unaffected.
-                        if (params.storage_deposit_reward > 0.0f
+                        if ((params.worksite_material_deposit_reward > 0.0f
+                                || params.storage_deposit_reward > 0.0f)
                             && worksite_layer != nullptr) {
                             for (const auto& site : worksite_layer->sites()) {
                                 if (site.id != deposit.worksite_id) continue;
-                                if (site.completed
+                                if (params.worksite_material_deposit_reward > 0.0f
+                                    && site.active && !site.completed) {
+                                    add_reward_component(params.cooperation_weight
+                                            * static_cast<double>(params.worksite_material_deposit_reward), behavior.reward_construction_sum);
+                                }
+                                if (params.storage_deposit_reward > 0.0f
+                                    && site.completed
                                     && site.building_type == BuildingType::Storage) {
                                     add_reward_component(params.cooperation_weight
                                             * static_cast<double>(params.storage_deposit_reward), behavior.reward_construction_sum);
