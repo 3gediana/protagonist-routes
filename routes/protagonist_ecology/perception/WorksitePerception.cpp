@@ -27,11 +27,12 @@ void WorksitePerception::sense(const IAgent& self, const IWorld& world, std::spa
 
     const Vec2 delta = nearest->position - self.position();
     const float dist = delta.length();
+    const bool in_target_site = dist <= nearest->radius;
     const bool cue_limited = direction_cue_duration_seconds_ > 0.0f;
     const bool cue_active = cue_limited
         && world.currentTimeSeconds() < static_cast<double>(direction_cue_duration_seconds_);
     if (cue_limited && !cue_active) {
-        if (!worksites->inActiveSite(self.position())) {
+        if (!in_target_site) {
             out[4] = 1.0f;
             return;
         }
@@ -53,7 +54,7 @@ void WorksitePerception::sense(const IAgent& self, const IWorld& world, std::spa
         out[1] = delta.y / dist;
     }
     out[2] = std::clamp(dist / (sense_radius_ > 0.0f ? sense_radius_ : 1.0f), 0.0f, 1.0f);
-    out[3] = worksites->inActiveSite(self.position()) ? 1.0f : 0.0f;
+    out[3] = in_target_site ? 1.0f : 0.0f;
     out[4] = nearest->completed ? 1.0f : 0.0f;
     out[5] = nearest->build_progress;
     const float remaining_sticks = static_cast<float>(nearest->required_sticks > nearest->stored_sticks ? nearest->required_sticks - nearest->stored_sticks : 0u);
