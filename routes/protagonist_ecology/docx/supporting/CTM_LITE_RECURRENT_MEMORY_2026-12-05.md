@@ -400,13 +400,13 @@ dropout50 checkpoint 关闭 assist 后，行为保留但变弱：CTM 5 代 `14` 
 
 但 last5 只有 `2` 次送料、`0` completion、`0` craft：行为在继续进化中衰退。这是当前最重要的负结果之一——不是“完全学不会”，而是**学会过，却没有被 fitness 稳定保留**。这比单纯速度或容量问题更指向奖励/选择压力错位。
 
-另一个严格性问题也已经修正：dense64 只有约 `46k` 参数，而 CTM h256 约 `367k`，所以 dense64 不是公平容量对照。dense512 的日志参数量恰好也是 `367477`，和 CTM h256 完全一致；因此 dense512 才是公平容量对照。
+另一个严格性问题也已经修正：dense64 只有约 `46k` 参数，而 CTM h256 约 `367k`，所以 dense64 不是公平容量对照。最初我以为 dense512 和 CTM h256 参数量恰好相同，但这是启动日志 bug：日志总是构造 dense probe。直接解析 checkpoint 后，CTM h256 实际只有 `110094` 个可进化参数，而 dense512 是 `367477`。因此 dense512 是 **3.3 倍大容量对照**，不是等参数对照。
 
-### 参数完全匹配的 fresh no-assist 对照（seed111）
+### dense512 大容量 fresh no-assist 对照（seed111）
 
 | 指标（25 代总计） | CTM h256 | dense512 |
 |---|---:|---:|
-| 参数量 / protagonist | 367477 | 367477 |
+| 参数量 / protagonist | 110094 | 367477 |
 | mean last5 fitness | 1346.5 | 2221.6 |
 | stockpile deposits | 175 | 100 |
 | 真实送工地材料 | 68（49 stick/19 stone） | 14（9 stick/5 stone） |
@@ -419,9 +419,9 @@ dropout50 checkpoint 关闭 assist 后，行为保留但变弱：CTM 5 代 `14` 
 | mean generation time | 31.7s | 39.1s |
 | brain time share | 5.8% | 29.5% |
 
-这是目前最强的架构证据：在**参数量完全相同、同 seed、同环境、全程无 action assist** 的条件下，CTM 的配送/建设/库存/存活明显强于 dense512，而且 brain 计算占比低得多。dense512 的 fitness 更高、hunt 更多，但这反而再次暴露 fitness 主要在奖励短周期捕食/食物/信号，而不是目标建设行为。
+这仍然是很强的架构证据：在**同 seed、同环境、全程无 action assist** 的条件下，CTM 用约三分之一参数量，就在配送/建设/库存/存活上明显强于 dense512，而且 brain 计算占比低得多。dense512 的 fitness 更高、hunt 更多，但这反而再次暴露 fitness 主要在奖励短周期捕食/食物/信号，而不是目标建设行为。
 
-同时也要保留两个边界：第一，这仍是单 seed；第二，CTM 的 last5 行为也衰退，所以“能学会”不等于“会被当前奖励稳定保留”。下一步是 reward-aligned scratch：降低 food/communication/hunt 的相对收益，提高 gather/deposit/completion 的建设链收益，测试能否把已出现的行为稳定下来。
+同时也要保留两个边界：第一，这仍是单 seed；第二，CTM 的 last5 行为也衰退，所以“能学会”不等于“会被当前奖励稳定保留”。下一步有两条：一是 reward-aligned scratch，测试能否把已出现的行为稳定下来；二是 dense153 等参数对照，因为 dense 公式约为 `717H+373`，H=153 时参数量几乎正好等于 CTM h256 的 `110094`。
 
 ## 诚实结论
 
