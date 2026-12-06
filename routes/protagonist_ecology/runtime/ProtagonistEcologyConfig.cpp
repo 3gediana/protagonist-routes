@@ -206,6 +206,7 @@ ProtagonistEcologyConfig ProtagonistEcologyConfig::fromConfig(const config::Conf
     out.campfire.danger_damage = config.getOr<float>("world.campfire.danger_damage", out.campfire.danger_damage);
 
     out.prey.two_stage_flee = config.getOr<bool>("world.prey.two_stage_flee", out.prey.two_stage_flee);
+    out.prey.flee_vector_sum = config.getOr<bool>("world.prey.flee_vector_sum", out.prey.flee_vector_sum);
     out.prey.flee_burst_seconds = config.getOr<float>("world.prey.burst_s", out.prey.flee_burst_seconds);
     out.prey.flee_rest_seconds = config.getOr<float>("world.prey.rest_s", out.prey.flee_rest_seconds);
     out.prey.flee_damage_memory_seconds = config.getOr<float>("world.prey.damage_memory_s", out.prey.flee_damage_memory_seconds);

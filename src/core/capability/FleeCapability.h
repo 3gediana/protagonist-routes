@@ -26,6 +26,11 @@ public:
                    float refuge_seek_strength = 0.0f,
                    float refuge_search_radius = 100.0f);
 
+    // When enabled, flee direction is the inverse-distance weighted sum of
+    // repulsion from ALL nearby threats; opposing threats cancel the net
+    // escape velocity, so encirclement mechanically traps prey.
+    void setVectorSum(bool enabled) { vector_sum_ = enabled; }
+
     std::size_t consumedOutputs() const override;
     void apply(IAgent& agent, IWorld& world, std::span<const float> outputs, float dt) override;
     const char* name() const override;
@@ -37,6 +42,7 @@ private:
     TwoStageFleeParams params_;
     float refuge_seek_strength_;
     float refuge_search_radius_;
+    bool vector_sum_ = false;
     bool refuge_cache_built_ = false;
     std::vector<Vec2> refuge_cells_;
     // Burst/rest cycle state (two-stage mode only).

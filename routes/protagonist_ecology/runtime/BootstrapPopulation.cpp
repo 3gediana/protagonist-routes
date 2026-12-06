@@ -878,7 +878,11 @@ std::unique_ptr<Agent> makeNeatSpeciesAgent(AgentId id,
             agent->setDamageThreshold(large_herbivore_threshold);
             agent->addCapability(std::make_unique<MoveCapability>(1.8f, 0.0035f, 0.0009f, 20));
             agent->addCapability(std::make_unique<EatCapability>(4.5f, 40.0f));
-            agent->addCapability(std::make_unique<FleeCapability>(10.0f, 0.7f, 0.012f, prey_flee_params));
+            {
+                auto flee = std::make_unique<FleeCapability>(10.0f, 0.7f, 0.012f, prey_flee_params);
+                flee->setVectorSum(config.prey.flee_vector_sum);
+                agent->addCapability(std::move(flee));
+            }
             // outputs: Move 2 + Eat 0 + Flee 1 = 3
             break;
 
@@ -891,8 +895,12 @@ std::unique_ptr<Agent> makeNeatSpeciesAgent(AgentId id,
             agent->setDamageThreshold(0.0f);
             agent->addCapability(std::make_unique<MoveCapability>(2.3f, 0.005f, 0.0011f, 20));
             agent->addCapability(std::make_unique<EatCapability>(3.5f, 44.0f));
-            agent->addCapability(std::make_unique<FleeCapability>(
-                6.0f, 1.0f, 0.012f, prey_flee_params, refuge_seek_strength, refuge_search_radius));
+            {
+                auto flee = std::make_unique<FleeCapability>(
+                    6.0f, 1.0f, 0.012f, prey_flee_params, refuge_seek_strength, refuge_search_radius);
+                flee->setVectorSum(config.prey.flee_vector_sum);
+                agent->addCapability(std::move(flee));
+            }
             // outputs: Move 2 + Eat 0 + Flee 1 + CaveHide 0 = 3
             break;
 
@@ -952,7 +960,11 @@ std::unique_ptr<Agent> makeNeatSpeciesAgent(AgentId id,
             agent->addCapability(std::make_unique<EatCapability>(5.0f, 54.0f));
             agent->addCapability(std::make_unique<PredatorHuntCapability>(4.0f, 7.0f, 5.0f, 0.018f, true, gd_radius, gd_per_ally, gd_max_reduction, ph_radius, ph_base, ph_per, ph_max));
             agent->addCapability(std::make_unique<AttackCapability>(3.0f, 0.10f, 0.0f, 0.018f, 0.5f, true, gd_radius, gd_per_ally, gd_max_reduction, ph_radius, ph_base, ph_per, ph_max));
-            agent->addCapability(std::make_unique<FleeCapability>(8.0f, 0.8f, 0.012f, prey_flee_params));
+            {
+                auto flee = std::make_unique<FleeCapability>(8.0f, 0.8f, 0.012f, prey_flee_params);
+                flee->setVectorSum(config.prey.flee_vector_sum);
+                agent->addCapability(std::move(flee));
+            }
             // outputs: Move 2 + Eat 0 + Hunt 1 + Attack 3 + Flee 1 = 7
             // NOTE: backgroundOutputDim must reflect this.
             break;
@@ -969,7 +981,11 @@ std::unique_ptr<Agent> makeNeatSpeciesAgent(AgentId id,
             agent->addCapability(std::make_unique<EatCapability>(4.0f, 42.0f));
             agent->addCapability(std::make_unique<PredatorHuntCapability>(4.0f, 7.0f, 5.0f, 0.02f, true, gd_radius, gd_per_ally, gd_max_reduction, ph_radius, ph_base, ph_per, ph_max));
             agent->addCapability(std::make_unique<AttackCapability>(3.8f, 0.35f, 0.0f, 0.022f, 0.5f, true, gd_radius, gd_per_ally, gd_max_reduction, ph_radius, ph_base, ph_per, ph_max));
-            agent->addCapability(std::make_unique<FleeCapability>(7.0f, 0.7f, 0.012f, prey_flee_params));
+            {
+                auto flee = std::make_unique<FleeCapability>(7.0f, 0.7f, 0.012f, prey_flee_params);
+                flee->setVectorSum(config.prey.flee_vector_sum);
+                agent->addCapability(std::move(flee));
+            }
             // outputs: Move 2 + Eat 0 + Hunt 1 + Attack 3 + Flee 1 = 7
             break;
 

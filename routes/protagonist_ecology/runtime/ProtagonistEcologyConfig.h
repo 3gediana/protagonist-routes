@@ -153,6 +153,7 @@ struct PreyConfig {
     // prey archetypes only (protagonist's own FleeCapability is never
     // given these params).
     bool two_stage_flee{false};
+    bool flee_vector_sum{false};
     float flee_burst_seconds{0.4f};
     float flee_rest_seconds{2.5f};
     float flee_damage_memory_seconds{6.0f};

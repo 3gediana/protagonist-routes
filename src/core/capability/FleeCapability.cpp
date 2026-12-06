@@ -57,10 +57,12 @@ void FleeCapability::apply(IAgent& agent, IWorld& world, std::span<const float> 
         && (now - concrete->lastDamageTimeSeconds())
                <= static_cast<SimTimeSeconds>(params_.damage_memory_seconds);
 
-    // Find nearest predator
+    // Find nearest predator (and accumulate weighted repulsion for vector-sum mode)
     float nearest_dx = 0.0f;
     float nearest_dy = 0.0f;
     float nearest_dist = flee_radius_;
+    float sum_dx = 0.0f;
+    float sum_dy = 0.0f;
     bool threat_found = false;
 
     for (const auto* other : agent_layer->agents()) {
@@ -86,6 +88,11 @@ void FleeCapability::apply(IAgent& agent, IWorld& world, std::span<const float> 
             nearest_dx = dx;
             nearest_dy = dy;
             threat_found = true;
+        }
+        if (vector_sum_ && dist > 0.001f) {
+            const float w = 1.0f / dist;
+            sum_dx += (dx / dist) * w;
+            sum_dy += (dy / dist) * w;
         }
     }
 
@@ -121,15 +128,35 @@ void FleeCapability::apply(IAgent& agent, IWorld& world, std::span<const float> 
         time_mult = 0.6f + 0.4f * light;
     }
 
-    // Flee direction: away from predator
-    const float len = std::sqrt(nearest_dx * nearest_dx + nearest_dy * nearest_dy);
-    if (len < 0.001f) return;
+    // Flee direction: away from predator(s)
+    float dir_x = 0.0f;
+    float dir_y = 0.0f;
+    float speed_scale = 1.0f;
+    if (vector_sum_) {
+        // Weighted-sum mode: repulsion vectors from all threats are summed with
+        // inverse-distance weights. Opposing threats cancel the resultant, so
+        // encircled prey have no open escape corridor and flee slowly in any
+        // direction -- geometric trapping, no cognition required on the prey side.
+        const float mag = std::sqrt(sum_dx * sum_dx + sum_dy * sum_dy);
+        if (mag < 0.001f) return;
+        dir_x = sum_dx / mag;
+        dir_y = sum_dy / mag;
+        // A single threat at distance d yields magnitude 1/d; a solo close-range
+        // chase (d ~ 2m, mag ~ 0.5) maps to full speed. Encirclement collapses
+        // the resultant toward zero, scaling the escape speed down with it.
+        speed_scale = std::min(1.0f, mag * 2.0f);
+    } else {
+        const float len = std::sqrt(nearest_dx * nearest_dx + nearest_dy * nearest_dy);
+        if (len < 0.001f) return;
+        dir_x = nearest_dx / len;
+        dir_y = nearest_dy / len;
+    }
 
     // Refuge-seeking prey have an innate close-range panic response; the
     // evolved output can still increase the intensity above that floor.
     const float flee_intensity = reflexive_refuge_flee ? std::max(outputs[0], 0.75f) : outputs[0];
-    const float boost = flee_speed_boost_ * flee_intensity * time_mult;
-    Vec2 flee_dir{nearest_dx / len, nearest_dy / len};
+    const float boost = flee_speed_boost_ * flee_intensity * time_mult * speed_scale;
+    Vec2 flee_dir{dir_x, dir_y};
 
     if (refuge_seeker) {
         if (!refuge_cache_built_) {
