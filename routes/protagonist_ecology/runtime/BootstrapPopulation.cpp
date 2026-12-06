@@ -12,6 +12,7 @@
 #include "capability/ChooseBuildingTypeCapability.h"
 #include "capability/IgniteFireCapability.h"
 #include "capability/MateSeekCapability.h"
+#include "capability/ForageSeekCapability.h"
 #include "capability/GoalActionAssistCapability.h"
 #include "capability/GoalAwareDropCapability.h"
 #include "capability/NurseryPickUpCapability.h"
@@ -969,6 +970,30 @@ std::unique_ptr<Agent> makeNeatSpeciesAgent(AgentId id,
                 break;
             case SpeciesArchetype::Rabbit:
                 agent->addCapability(std::make_unique<MateSeekCapability>(100.0f, 7.0f, 1.3f, 0.0007f, 9.0f, 60.0f));
+                break;
+            default:
+                break;
+        }
+    }
+
+    // Hunger-driven plant foraging. It is registered after mate seeking so
+    // feeding wins when the animal is hungry, while FleeCapability (already
+    // registered in the species block) still wins near predators because this
+    // instinct aborts inside a wider threat radius.
+    if (config.background.forage_seek_enabled) {
+        const float hunger = config.background.forage_seek_hunger_threshold;
+        switch (archetype) {
+            case SpeciesArchetype::LargeHerbivore:
+                agent->addCapability(std::make_unique<ForageSeekCapability>(100.0f, 4.2f, 0.9f, 0.0007f, 14.0f, hunger));
+                break;
+            case SpeciesArchetype::SmallForager:
+                agent->addCapability(std::make_unique<ForageSeekCapability>(85.0f, 3.2f, 1.2f, 0.0007f, 13.0f, hunger));
+                break;
+            case SpeciesArchetype::Omnivore:
+                agent->addCapability(std::make_unique<ForageSeekCapability>(90.0f, 3.7f, 1.0f, 0.0008f, 14.0f, hunger));
+                break;
+            case SpeciesArchetype::Rabbit:
+                agent->addCapability(std::make_unique<ForageSeekCapability>(90.0f, 2.8f, 1.4f, 0.0006f, 15.0f, hunger));
                 break;
             default:
                 break;
