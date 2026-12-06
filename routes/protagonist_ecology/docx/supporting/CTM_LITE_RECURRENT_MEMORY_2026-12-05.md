@@ -434,3 +434,17 @@ dropout50 checkpoint 关闭 assist 后，行为保留但变弱：CTM 5 代 `14` 
 ## 诚实结论
 
 CTM-lite 目前不是“已经成功的原生记忆胜利”，也不应再把主要精力花在 dense 对照上。已经确定的事实是：strict 建设链能够真实发生；CTM 在规则高层 GoalManager + easy/preactivated 课程下能形成采集、送料、多人 assembly、craft 和较高存活；reward alignment 能改善后期保留，但仍不稳定。最重要的未解决问题已经从“CTM 是否比 dense 强”转为：**怎样让目标生态行为在 scaffold 撤掉后仍被选择和保留，并进一步融入一个更大、更生动、多物种持续运转的世界**。下一步优先看 fadeout colony 的后 8 代无辅助表现，再把成功 checkpoint 迁移到更少 preactivation、更接近正常材料需求的硬环境。
+
+## fadeout / split / QD colony：从“出现过”转向“留下来”（seed113-115）
+
+seed113 fadecolony 证明“慢慢撤掉 assist”本身不够：assist 归零后行为非常波动，虽然最后一代曾反弹到 `11` 次真实送料、`3` 次 strict completion，但整体无辅助阶段只有 `21` 送料、`4` completion，不能视为稳定自治。
+
+seed114 改成 split-episode：每代一个 assisted episode + 一个 unassisted episode，并让 unassisted fitness 在选择中占更高权重。关键正向结果是，在 assist 仍逐步下降时，unassisted episode 多次达到 `4–6` 次真实送料和 `1–2` 次 strict completion；assist 归零后的前 3 代仍延续了 `22` 次送料、`4` completion。但随后行为衰退，last5 只剩 `9` 次送料、`0` completion。奖励分解显示重复的 GoalCompletion 奖励仍经常达到 `10k–70k`，明显大于真正 construction reward，因此 gather/stockpile/craft  farming 仍会把完整建设链洗掉。
+
+物种层面，合并 foundation 中其他 session 的 spatial/cap 改进后，seed114 暴露出 pack hunter 无 per-species cap 时会相对爆量；给 7 个背景物种加 `max_living` 后，large herbivore / small forager / omnivore 的空间熵分别约 `0.89 / 0.95 / 0.90`，不再表现为所有物种挤在同一角落。但 pack/ambush predator 的 corner fraction 仍高（约 `0.57 / 0.78`），更像边缘伏击/捕食生态位，仍需要更长观察，不能直接宣称已经完美分化。
+
+seed115 在同一 split/fade 课程上启用仓库已有的 ME-NEAT quality-diversity lifetime archive，并下调重复 gather/build/craft 奖励，目标是保留“会砍、会建、会 craft”的不同 stepping-stone 基因组。archive 最终覆盖 `23/25` cells。关键结果明显改善：last5 达到 `21` 次真实送料、`3` 次 strict completion、`53` 次入库、`93` 个 survivor-episodes；seed114 last5 只有 `9 / 0 / 21 / 84`。最重要的是 gen31 的完全无辅助 episode：`6` 次真实送料（`4 stick + 2 stone`）并建成 `2` 个 strict worksites，也就是两个工地都完成。
+
+这仍然不是“已经涌现成功”：不少 post-fade episode 仍是 `0` 送料，行为波动大；建设仍依赖 easy 材料需求、preactivated worksite 和规则 GoalManager。可信结论应限定为：**split 无辅助选择 + quality-diversity archive + 奖励重排，第一次让 strict 建设链在完全撤掉 action assist 后仍能保留到训练末尾，并偶尔完成全部工地**。
+
+seed115 也暴露了下一个瓶颈：很多 post-fade episode 的材料组成是 `1–2 stick + 0 stone` 或 `1 stick + 1 stone`，离 `2+1` 只差一步；训练世界初始没有石头，石头必须由第一次入库触发一次性解锁，而且数量少、距离偏远。因此 seed116 把 episode 延长到 600 tick，并增加/靠近解锁石头。它不是宣布成功的证明，而是测试资源可达性瓶颈修复后，建设链能否从“偶尔完成”变成“多代稳定完成”。
