@@ -695,7 +695,8 @@ void WorksiteLayer::absorbCarriedMaterials(IWorld& world) {
                 consumed = true;
                 material_type = static_cast<std::uint8_t>(ObjectType::Stick);
             } else if (object->type == ObjectType::Stone && site.stored_stones < site.required_stones) {
-                ++site.stored_stones;
+                const std::size_t units = object->heavy ? heavy_stone_units_ : 1u;
+                site.stored_stones += std::min(units, site.required_stones - site.stored_stones);
                 consumed = true;
                 material_type = static_cast<std::uint8_t>(ObjectType::Stone);
             }
@@ -745,7 +746,8 @@ void WorksiteLayer::absorbNearbyMaterials() {
             if (object.type == ObjectType::Stick && site.stored_sticks < site.required_sticks) {
                 ++site.stored_sticks;
             } else if (object.type == ObjectType::Stone && site.stored_stones < site.required_stones) {
-                ++site.stored_stones;
+                const std::size_t units = object.heavy ? heavy_stone_units_ : 1u;
+                site.stored_stones += std::min(units, site.required_stones - site.stored_stones);
             } else {
                 continue;
             }

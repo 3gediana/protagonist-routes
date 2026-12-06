@@ -118,6 +118,39 @@ TEST(WorksiteStorageDepot, DepositsRemainPhysicallyRetrievableAndCreditedOnce) {
     EXPECT_EQ(worksites->totalStorageSticks(), 1u);
 }
 
+
+TEST(WorksiteStorageDepot, HeavyStoneContributesConfiguredUnits) {
+    using namespace neuro;
+
+    World2D world(WorldId{4}, Vec2{50.0f, 50.0f});
+    world.addLayer(std::make_unique<ObjectLayer>(Vec2{50.0f, 50.0f}, 0));
+    world.addLayer(std::make_unique<AgentLayer>(-1.0e9f, 0.0f));
+
+    auto worksite_owned = std::make_unique<WorksiteLayer>(1, 0.0f, 5.0f, 0, 3, 0.10f, 0.0f, 1u);
+    auto* worksites = worksite_owned.get();
+    worksites->setHeavyStoneUnits(3);
+    world.addLayer(std::move(worksite_owned));
+    ASSERT_TRUE(worksites->activateNextDormant());
+    const Vec2 site_pos = worksites->sites().front().position;
+
+    auto* objects = world.getLayer<ObjectLayer>();
+    auto* agents = world.getLayer<AgentLayer>();
+    const ObjectId object_id = objects->nextId();
+    objects->objects().push_back(MovableObject{
+        object_id, site_pos, Vec2{0.0f, 0.0f}, 5.0f, ObjectType::Stone, true, true, 2});
+
+    auto agent_owned = makeStubAgent(AgentId{3}, site_pos);
+    auto* agent = agent_owned.get();
+    agents->addAgent(std::move(agent_owned), world);
+    agent->setCarriedObject(object_id);
+
+    worksites->tick(world, 0.1f);
+    world.eventBus().flush();
+
+    EXPECT_EQ(worksites->sites().front().stored_stones, 3u);
+    EXPECT_FALSE(agent->isCarrying());
+}
+
 TEST(WorksiteStorageDepot, RetrievalProtectionIsSourceStorageSpecific) {
     using namespace neuro;
 

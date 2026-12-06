@@ -281,6 +281,7 @@ std::unique_ptr<World2D> createBootstrapWorld(const ProtagonistEcologyConfig& co
         worksite_layer->setPassiveAbsorptionEnabled(config.worksite.passive_absorption_enabled);
         worksite_layer->setMaxActiveIncompleteSites(config.worksite.max_active_incomplete_sites);
         worksite_layer->setBuildingTypeVotingEnabled(config.protagonist.building_type_choice_enabled);
+        worksite_layer->setHeavyStoneUnits(config.worksite.heavy_stone_units);
         world->addLayer(std::move(worksite_layer));
     }
 

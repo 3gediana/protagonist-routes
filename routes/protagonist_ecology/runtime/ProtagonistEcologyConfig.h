@@ -216,6 +216,10 @@ struct WorksiteConfig {
     float interaction_radius{6.0f};
     std::size_t required_sticks{4};
     std::size_t required_stones{2};
+    // Number of stone-material units contributed by one heavy stone. 1 keeps
+    // legacy behavior; values above 1 give cooperative transport a real
+    // payload advantage over repeated single-agent light-stone trips.
+    std::size_t heavy_stone_units{1};
     float assembly_rate{0.08f};
     float shelter_energy_bonus{0.03f};
     bool direction_requires_visibility{false};

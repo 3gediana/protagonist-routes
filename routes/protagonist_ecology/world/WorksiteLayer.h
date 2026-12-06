@@ -92,6 +92,7 @@ public:
     void setPassiveAbsorptionEnabled(bool enabled) { passive_absorption_enabled_ = enabled; }
     void setMaxActiveIncompleteSites(std::size_t count) { max_active_incomplete_sites_ = count == 0 ? 1 : count; }
     void setBuildingTypeVotingEnabled(bool enabled) { building_type_voting_enabled_ = enabled; }
+    void setHeavyStoneUnits(std::size_t units) { heavy_stone_units_ = std::max<std::size_t>(1, units); }
 
     const char* layerName() const override { return kName; }
     void onAttach(IWorld& world) override;
@@ -173,6 +174,7 @@ private:
     std::array<float, 4> building_type_weights_{1.0f, 0.0f, 0.0f, 0.0f};
     bool building_type_distance_stratified_{false};
     bool building_type_voting_enabled_{false};
+    std::size_t heavy_stone_units_{1};
 };
 
 }  // namespace neuro::routes::protagonist
