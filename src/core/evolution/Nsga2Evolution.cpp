@@ -1,6 +1,7 @@
 #include "core/evolution/Nsga2Evolution.h"
 #include "core/brain/neat/NeatGenome.h"
 #include "core/brain/neat/NeatBrain.h"
+#include "core/evolution/GenomeIdAllocator.h"
 
 #include <algorithm>
 #include <cmath>
@@ -197,6 +198,9 @@ std::vector<std::unique_ptr<IGenome>> Nsga2Evolution::reproduce(
             max_id = genome->id();
         }
     }
+    if (max_id != kInvalidGenomeId) {
+        ensureRuntimeGenomeIdAtLeast(GenomeId{max_id.value + 1});
+    }
 
     std::unordered_multimap<GenomeId, GenomeId> mate_lookup;
     if (mating_pairs != nullptr) {
@@ -230,7 +234,7 @@ std::vector<std::unique_ptr<IGenome>> Nsga2Evolution::reproduce(
         if (genome) {
             auto child = genome->clone();
             if (auto* neat = dynamic_cast<NeatGenome*>(child.get())) {
-                neat->setId(GenomeId{++max_id.value});
+                neat->setId(allocateRuntimeGenomeId());
             }
             next_gen.push_back(std::move(child));
         }
@@ -296,14 +300,14 @@ std::vector<std::unique_ptr<IGenome>> Nsga2Evolution::reproduce(
             const auto* ng1 = dynamic_cast<const NeatGenome*>(g1);
             const auto* ng2 = dynamic_cast<const NeatGenome*>(g2);
             if (ng1 && ng2) {
-                GenomeId child_id{++max_id.value};
+                GenomeId child_id = allocateRuntimeGenomeId();
                 auto child = crossover(*ng1, *ng2, eval1, eval2, child_id);
                 mutate(child);
                 next_gen.push_back(std::make_unique<NeatGenome>(std::move(child)));
             } else {
                 auto child = g1->clone();
                 if (auto* neat = dynamic_cast<NeatGenome*>(child.get())) {
-                    neat->setId(GenomeId{++max_id.value});
+                    neat->setId(allocateRuntimeGenomeId());
                 }
                 next_gen.push_back(std::move(child));
             }

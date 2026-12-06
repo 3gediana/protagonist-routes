@@ -10,6 +10,7 @@
 #include "core/world/layers/object/ObjectLayer.h"
 
 #include <cmath>
+#include <unordered_set>
 
 namespace neuro::routes::protagonist {
 
@@ -108,15 +109,34 @@ void ProtagonistHuntCapability::apply(IAgent& agent, IWorld& world, std::span<co
         // Attacking a thresholded target without breaking its threshold
         // yields nothing - meat comes from wounds, not from swinging.
         bool damage_landed = false;
+        std::size_t kill_contributors = 0;
         if (target->damageThreshold() > 0.0f) {
             target->accumulateThreatDamage(agent.id(), actual_damage, now);
             const float window_total = target->threatDamageInWindow(now, kThreatWindow);
             if (window_total >= target->damageThreshold()) {
+                // Count distinct PROTAGONIST contributors only: a wolf and a
+                // protagonist incidentally hitting the same prey is not
+                // cooperation among protagonists.
+                std::unordered_set<AgentId> protagonist_attackers;
+                for (const auto& hit : target->threatDamageHistory()) {
+                    if (now - hit.time > kThreatWindow || hit.time > now) continue;
+                    for (const auto* candidate : agent_layer->agents()) {
+                        if (candidate == nullptr || candidate->id() != hit.attacker) continue;
+                        const auto* cand_concrete = dynamic_cast<const Agent*>(candidate);
+                        if (cand_concrete != nullptr
+                            && dynamic_cast<const ProtagonistBrain*>(&cand_concrete->brain()) != nullptr) {
+                            protagonist_attackers.insert(hit.attacker);
+                        }
+                        break;
+                    }
+                }
+                kill_contributors = protagonist_attackers.size();
                 target->setEnergy(target->energy() - window_total);
                 target->clearThreatDamageWindow();
                 damage_landed = true;
             }
         } else {
+            kill_contributors = 1;
             target->setEnergy(target->energy() - actual_damage);
             damage_landed = true;
         }
@@ -138,6 +158,11 @@ void ProtagonistHuntCapability::apply(IAgent& agent, IWorld& world, std::span<co
             target->killWithCause(Agent::DeathCause::Predation);
             concrete->noteKill();
             hunt_successes.fetch_add(1, std::memory_order_relaxed);
+            if (kill_contributors >= 2) {
+                hunt_coop_kills.fetch_add(1, std::memory_order_relaxed);
+            } else {
+                hunt_solo_kills.fetch_add(1, std::memory_order_relaxed);
+            }
             // L2.7 v13 HRL sub-reward: Hunt (GoalType=8) kill achieved.
             concrete->noteGoalCompletion(8);
         }

@@ -27,6 +27,7 @@
 #include "core/brain/neat/NeatBrain.h"
 #include "core/brain/neat/NeatGenome.h"
 #include "core/evolution/NeatEvolution.h"
+#include "core/evolution/GenomeIdAllocator.h"
 #include "core/world/World2D.h"
 #include "core/world/layers/AgentLayer.h"
 #include "core/world/layers/ResourceLayer.h"
@@ -117,6 +118,11 @@ struct TrainingParams {
     std::size_t episodes_per_generation{3};
     std::size_t num_threads{0};  // 0 = auto-detect
     double survival_weight{1.0};
+    // Fitness credit granted to each parent for every directly parented
+    // protagonist offspring still alive at episode end. This makes in-world
+    // reproductive success visible to cross-episode selection without
+    // injecting child genomes into the breeding pool.
+    double offspring_survival_reward{0.0};
     double food_weight{10.0};
     double intrinsic_weight{5.0};
     double combat_weight{1.0};
@@ -193,6 +199,8 @@ struct TrainingParams {
     // never fires).
     float shelter_camp_reward{0.0f};
     float shelter_camp_predator_radius{12.0f};
+    float shelter_approach_reward{0.0f};
+    float threat_flee_reward{0.0f};
     float social_proximity_reward{0.01f};
     float social_proximity_radius{6.0f};
     // Anti-camping cap for social-proximity dwell (seconds paid per agent
@@ -281,6 +289,12 @@ struct TrainingParams {
     double predator_death_penalty{1.5};
     float prey_social_radius{6.0f};
     float predator_social_radius{8.0f};
+    // Optional homeostatic fitness pressure for background species. This is
+    // separate from reward.drive_weight so protagonist training can keep its
+    // own reward balance while animal species learn their niche-specific
+    // social/territorial setpoints.
+    double background_drive_weight{0.0};
+    double background_loneliness_weight{0.0};
 
     double neat_add_node_rate{0.04};
     double neat_add_connection_rate{0.10};
@@ -338,6 +352,9 @@ struct SpeciesSpatialAccumulator {
     double sum_x2{0.0};
     double sum_y2{0.0};
     std::size_t samples{0};
+    std::size_t edge10m_samples{0};
+    std::size_t edge20m_samples{0};
+    std::size_t corner20m_samples{0};
     std::array<std::size_t, 25> grid5x5{};
 };
 
@@ -359,6 +376,8 @@ struct BehaviorAccumulator {
     std::size_t throw_hits{0};
     std::size_t hunt_attempts{0};
     std::size_t hunt_successes{0};
+    std::size_t hunt_solo_kills{0};
+    std::size_t hunt_coop_kills{0};
     std::size_t drank_water_events{0};
     std::size_t signal_emits{0};
     std::size_t signal_response_events{0};
@@ -378,6 +397,15 @@ struct BehaviorAccumulator {
     std::size_t signal_listener_count{0};
     std::size_t signal_responder_count{0};
     std::size_t worksite_completion_events{0};
+    double worksite_completion_time_sum{0.0};
+    double predator_proximity_seconds{0.0};
+    double flee_activation_seconds{0.0};
+    double threat_flee_seconds{0.0};
+    double threat_shelter_available_seconds{0.0};
+    double threat_shelter_closing_seconds{0.0};
+    double threat_shelter_receding_seconds{0.0};
+    double shelter_occupancy_seconds{0.0};
+    double shelter_threat_occupancy_seconds{0.0};
     double cooperative_co_presence_seconds{0.0};
     double reward_survival_sum{0.0};
     double reward_food_sum{0.0};
@@ -392,6 +420,15 @@ struct BehaviorAccumulator {
     double reward_hunt_credit_sum{0.0};
     std::size_t survived_protagonists{0};
     std::size_t total_protagonists{0};
+    std::array<std::size_t, 9> protagonist_deaths_by_cause{};
+    std::size_t predation_deaths_inside_shelter{0};
+    std::size_t protagonist_births{0};
+    std::size_t offspring_total{0};
+    std::size_t offspring_survived{0};
+    std::size_t offspring_deaths{0};
+    std::size_t offspring_predation_deaths{0};
+    double protagonist_living_seconds{0.0};
+    std::size_t protagonist_population_peak_sum{0};
     double dnc_usage_mean_sum{0.0};
     double dnc_write_peak_sum{0.0};
     double dnc_read_peak_sum{0.0};
@@ -604,6 +641,7 @@ TrainingParams loadTrainingParams(const config::Config& config) {
     params.episodes_per_generation = config.getOr<std::size_t>("evolution.episodes_per_generation", params.episodes_per_generation);
     params.num_threads = config.getOr<std::size_t>("evolution.num_threads", params.num_threads);
     params.survival_weight = config.getOr<double>("reward.survival_weight", params.survival_weight);
+    params.offspring_survival_reward = config.getOr<double>("reward.offspring_survival_reward", params.offspring_survival_reward);
     params.food_weight = config.getOr<double>("reward.food_weight", params.food_weight);
     params.intrinsic_weight = config.getOr<double>("reward.intrinsic_weight", params.intrinsic_weight);
     params.combat_weight = config.getOr<double>("reward.combat_weight", params.combat_weight);
@@ -620,6 +658,8 @@ TrainingParams loadTrainingParams(const config::Config& config) {
     params.storage_deposit_reward = config.getOr<float>("reward.storage_deposit_reward", params.storage_deposit_reward);
     params.shelter_camp_reward = config.getOr<float>("reward.shelter_camp_reward", params.shelter_camp_reward);
     params.shelter_camp_predator_radius = config.getOr<float>("reward.shelter_camp_predator_radius", params.shelter_camp_predator_radius);
+    params.shelter_approach_reward = config.getOr<float>("reward.shelter_approach_reward", params.shelter_approach_reward);
+    params.threat_flee_reward = config.getOr<float>("reward.threat_flee_reward", params.threat_flee_reward);
     // L2.2 v2: drive-delta reward toggles.
     params.drive_weight = config.getOr<double>("reward.drive_weight", params.drive_weight);
     params.outcome_weight = config.getOr<double>("reward.outcome_weight", params.outcome_weight);
@@ -670,6 +710,8 @@ TrainingParams loadTrainingParams(const config::Config& config) {
     params.predator_death_penalty = config.getOr<double>("reward.predator.death_penalty", params.predator_death_penalty);
     params.prey_social_radius = config.getOr<float>("reward.prey.social_radius", params.prey_social_radius);
     params.predator_social_radius = config.getOr<float>("reward.predator.social_radius", params.predator_social_radius);
+    params.background_drive_weight = config.getOr<double>("reward.background_drive_weight", params.background_drive_weight);
+    params.background_loneliness_weight = config.getOr<double>("reward.background_loneliness_weight", params.background_loneliness_weight);
 
     params.neat_add_node_rate = config.getOr<double>("evolution.neat.add_node_rate", params.neat_add_node_rate);
     params.neat_add_connection_rate = config.getOr<double>("evolution.neat.add_connection_rate", params.neat_add_connection_rate);
@@ -1061,6 +1103,8 @@ void mergeBehaviorAccumulator(BehaviorAccumulator& dst, const BehaviorAccumulato
     dst.throw_hits += src.throw_hits;
     dst.hunt_attempts += src.hunt_attempts;
     dst.hunt_successes += src.hunt_successes;
+    dst.hunt_solo_kills += src.hunt_solo_kills;
+    dst.hunt_coop_kills += src.hunt_coop_kills;
     dst.drank_water_events += src.drank_water_events;
     dst.signal_emits += src.signal_emits;
     dst.signal_response_events += src.signal_response_events;
@@ -1069,6 +1113,15 @@ void mergeBehaviorAccumulator(BehaviorAccumulator& dst, const BehaviorAccumulato
     dst.signal_listener_count += src.signal_listener_count;
     dst.signal_responder_count += src.signal_responder_count;
     dst.worksite_completion_events += src.worksite_completion_events;
+    dst.worksite_completion_time_sum += src.worksite_completion_time_sum;
+    dst.predator_proximity_seconds += src.predator_proximity_seconds;
+    dst.flee_activation_seconds += src.flee_activation_seconds;
+    dst.threat_flee_seconds += src.threat_flee_seconds;
+    dst.threat_shelter_available_seconds += src.threat_shelter_available_seconds;
+    dst.threat_shelter_closing_seconds += src.threat_shelter_closing_seconds;
+    dst.threat_shelter_receding_seconds += src.threat_shelter_receding_seconds;
+    dst.shelter_occupancy_seconds += src.shelter_occupancy_seconds;
+    dst.shelter_threat_occupancy_seconds += src.shelter_threat_occupancy_seconds;
     dst.cooperative_co_presence_seconds += src.cooperative_co_presence_seconds;
     dst.reward_survival_sum += src.reward_survival_sum;
     dst.reward_food_sum += src.reward_food_sum;
@@ -1083,6 +1136,17 @@ void mergeBehaviorAccumulator(BehaviorAccumulator& dst, const BehaviorAccumulato
     dst.reward_hunt_credit_sum += src.reward_hunt_credit_sum;
     dst.survived_protagonists += src.survived_protagonists;
     dst.total_protagonists += src.total_protagonists;
+    for (std::size_t cause = 0; cause < dst.protagonist_deaths_by_cause.size(); ++cause) {
+        dst.protagonist_deaths_by_cause[cause] += src.protagonist_deaths_by_cause[cause];
+    }
+    dst.predation_deaths_inside_shelter += src.predation_deaths_inside_shelter;
+    dst.protagonist_births += src.protagonist_births;
+    dst.offspring_total += src.offspring_total;
+    dst.offspring_survived += src.offspring_survived;
+    dst.offspring_deaths += src.offspring_deaths;
+    dst.offspring_predation_deaths += src.offspring_predation_deaths;
+    dst.protagonist_living_seconds += src.protagonist_living_seconds;
+    dst.protagonist_population_peak_sum += src.protagonist_population_peak_sum;
     dst.dnc_usage_mean_sum += src.dnc_usage_mean_sum;
     dst.dnc_write_peak_sum += src.dnc_write_peak_sum;
     dst.dnc_read_peak_sum += src.dnc_read_peak_sum;
@@ -1096,6 +1160,9 @@ void mergeBehaviorAccumulator(BehaviorAccumulator& dst, const BehaviorAccumulato
         out.sum_x2 += in.sum_x2;
         out.sum_y2 += in.sum_y2;
         out.samples += in.samples;
+        out.edge10m_samples += in.edge10m_samples;
+        out.edge20m_samples += in.edge20m_samples;
+        out.corner20m_samples += in.corner20m_samples;
         for (std::size_t cell = 0; cell < out.grid5x5.size(); ++cell) {
             out.grid5x5[cell] += in.grid5x5[cell];
         }
@@ -1451,15 +1518,71 @@ std::optional<LoadedTrainingCheckpoint> tryLoadTrainingCheckpoint(const Protagon
 }
 
 ProtagonistBrainArchitecture configuredBrainArchitecture(const ProtagonistEcologyConfig& config) {
-    return config.compute.protagonist_recurrent_cfc_enabled
-        ? ProtagonistBrainArchitecture::BottleneckCfc
-        : ProtagonistBrainArchitecture::DenseDnc;
+    if (config.compute.protagonist_recurrent_cfc_enabled) {
+        return ProtagonistBrainArchitecture::BottleneckCfc;
+    }
+    if (config.compute.protagonist_recurrent_gru_enabled) {
+        return ProtagonistBrainArchitecture::Gru;
+    }
+    return ProtagonistBrainArchitecture::DenseDnc;
 }
 
 std::size_t configuredHiddenDim(const ProtagonistEcologyConfig& config) {
-    return config.compute.protagonist_recurrent_cfc_enabled
-        ? config.compute.protagonist_recurrent_cfc_hidden_dim
-        : config.protagonist.hidden_dim;
+    if (config.compute.protagonist_recurrent_cfc_enabled) {
+        return config.compute.protagonist_recurrent_cfc_hidden_dim;
+    }
+    if (config.compute.protagonist_recurrent_gru_enabled) {
+        return config.compute.protagonist_recurrent_gru_hidden_dim;
+    }
+    return config.protagonist.hidden_dim;
+}
+
+std::size_t configuredCfcBackboneDim(const ProtagonistEcologyConfig& config) {
+    return configuredBrainArchitecture(config) == ProtagonistBrainArchitecture::BottleneckCfc
+        ? config.compute.protagonist_recurrent_cfc_backbone_dim
+        : 0;
+}
+
+void applyInitialFleeBias(std::vector<std::unique_ptr<IGenome>>& population,
+                          const ProtagonistEcologyConfig& route) {
+    const float bias = route.population.protagonist_initial_flee_bias;
+    const std::size_t flee_index = protagonistFleeActionIndex(route);
+    if (bias == 0.0f || flee_index == static_cast<std::size_t>(-1)) {
+        return;
+    }
+    for (auto& genome : population) {
+        auto* protagonist = dynamic_cast<ProtagonistGenome*>(genome.get());
+        if (protagonist == nullptr) continue;
+        std::vector<float>* action_bias = nullptr;
+        std::vector<float>* action_weights = nullptr;
+        switch (protagonist->architecture()) {
+        case ProtagonistBrainArchitecture::DenseDnc:
+            action_bias = &protagonist->actionBias();
+            action_weights = &protagonist->hiddenActionWeights();
+            break;
+        case ProtagonistBrainArchitecture::BottleneckCfc:
+            action_bias = &protagonist->cfcActionBias();
+            action_weights = &protagonist->cfcActionWeights();
+            break;
+        case ProtagonistBrainArchitecture::Gru:
+            action_bias = &protagonist->gruActionBias();
+            action_weights = &protagonist->gruActionWeights();
+            break;
+        }
+        if (action_bias != nullptr && flee_index < action_bias->size()) {
+            (*action_bias)[flee_index] = bias;
+        }
+        if (action_weights != nullptr && action_bias != nullptr) {
+            const std::size_t action_dim = action_bias->size();
+            const std::size_t hidden_dim = action_weights->size() / std::max<std::size_t>(1, action_dim);
+            for (std::size_t h = 0; h < hidden_dim; ++h) {
+                const std::size_t index = h * action_dim + flee_index;
+                if (index < action_weights->size()) {
+                    (*action_weights)[index] = 0.0f;
+                }
+            }
+        }
+    }
 }
 
 std::vector<std::unique_ptr<IGenome>> createInitialPopulation(const ProtagonistEcologyConfig& route) {
@@ -1478,7 +1601,7 @@ std::vector<std::unique_ptr<IGenome>> createInitialPopulation(const ProtagonistE
             route.protagonist.action_dim,
             rng,
             configuredBrainArchitecture(route),
-            route.compute.protagonist_recurrent_cfc_backbone_dim));
+            configuredCfcBackboneDim(route)));
     }
     return population;
 }
@@ -1801,6 +1924,19 @@ void evaluatePopulation(World2D& world,
     for (const auto& genome : population) {
         protagonist_ids.insert(genome->id());
     }
+    const auto is_protagonist_agent = [&](const IAgent* agent) {
+        if (agent == nullptr) {
+            return false;
+        }
+        if (protagonist_ids.contains(agent->genomeId())) {
+            return true;
+        }
+        if (!route.population.protagonist_reproduction_enabled) {
+            return false;
+        }
+        const auto* concrete = dynamic_cast<const Agent*>(agent);
+        return concrete != nullptr && concrete->archetypeTag() == 0;
+    };
     std::unordered_map<GenomeId, SpeciesArchetype> bg_archetype_by_id;
     for (const auto& species : background_species) {
         if (species.population == nullptr) continue;
@@ -1892,9 +2028,11 @@ void evaluatePopulation(World2D& world,
     std::unordered_map<AgentId, std::size_t> previous_kills;
     std::unordered_map<AgentId, float> previous_hydration;
     std::unordered_map<AgentId, std::unordered_map<AgentId, Tick>> last_signal_response_tick;
+    std::unordered_map<AgentId, Tick> last_signal_emit_tick;
     // Anti-camping dwell accounting (seconds of *paid* proximity dwell per
     // agent this episode). Once an agent hits the cap, further dwell pays 0.
     std::unordered_map<AgentId, float> worksite_dwell_paid_seconds;
+    std::unordered_map<AgentId, std::pair<std::size_t, float>> shelter_approach_baseline;
     std::unordered_map<AgentId, float> social_dwell_paid_seconds;
     // D-136 audit (approach-tree PBRS): last tick's distance to the nearest
     // available tree per protagonist. Used to pay a dense "got closer"
@@ -1955,6 +2093,27 @@ void evaluatePopulation(World2D& world,
             // the listener block treats the field as silent.
             if (signal_ablation_mode == SignalAblation::Disabled) {
                 return;
+            }
+            if (payload.id != kInvalidAgentId && !payload.automatic_distress) {
+                bool new_bout = false;
+                auto emit_it = last_signal_emit_tick.find(payload.id);
+                if (emit_it == last_signal_emit_tick.end()) {
+                    last_signal_emit_tick.emplace(payload.id, event.tick());
+                    new_bout = true;
+                } else {
+                    if (event.tick() > emit_it->second + 1) {
+                        new_bout = true;
+                    }
+                    emit_it->second = std::max(emit_it->second, event.tick());
+                }
+                if (new_bout && agent_layer != nullptr) {
+                    for (auto* actor : agent_layer->agents()) {
+                        if (actor != nullptr && actor->id() == payload.id) {
+                            actor->noteGoalCompletion(static_cast<int>(GoalType::EmitSignal));
+                            break;
+                        }
+                    }
+                }
             }
             // A3.S1 ablation::OneChannelOnly - force channel to 0 inside
             // last_signal_emit / metrics so the multi-channel listener
@@ -2070,6 +2229,23 @@ void evaluatePopulation(World2D& world,
             tick_deposits.push_back(event.payloadAs<events::WorksiteMaterialDeposited>());
         });
 
+    std::size_t episode_protagonist_population_peak = 0;
+    std::size_t protagonist_flee_events = 0;
+    std::unordered_set<AgentId> protagonists_fled_this_tick;
+    auto subscribe_fled = world.eventBus().subscribe(
+        events::EventType::AgentFled,
+        [&](const events::Event& event) {
+            const auto& payload = event.payloadAs<events::AgentFled>();
+            for (const auto* actor : agent_layer->agents()) {
+                const auto* concrete = dynamic_cast<const Agent*>(actor);
+                if (concrete != nullptr && concrete->id() == payload.id && concrete->archetypeTag() == 0) {
+                    ++protagonist_flee_events;
+                    protagonists_fled_this_tick.insert(payload.id);
+                    break;
+                }
+            }
+        });
+
     const SimTimeSeconds effective_substep_dt = std::max<SimTimeSeconds>(1.0e-3, params.substep_dt);
     SimTimeSeconds elapsed_seconds = 0.0;
     while (elapsed_seconds + 1.0e-9 < params.episode_duration_seconds) {
@@ -2086,6 +2262,7 @@ void evaluatePopulation(World2D& world,
         tick_build_completed.clear();
         tick_deposits.clear();
         tick_deaths.clear();
+        protagonists_fled_this_tick.clear();
         while (controlled_signal_emitter && elapsed_seconds + 1.0e-9 >= next_controlled_signal_emit_seconds) {
             emitControlledSignal(world, *signal_layer, route, controlled_emitter_pos, resource_layer, controlled_emitter_rng);
             ++debug_emit_calls;  // DEBUG (audit § 7)
@@ -2114,6 +2291,13 @@ void evaluatePopulation(World2D& world,
                 spatial.sum_x2 += x * x;
                 spatial.sum_y2 += y * y;
                 ++spatial.samples;
+                const double edge_dist = std::min(std::min(x, static_cast<double>(world_size.x) - x),
+                                                  std::min(y, static_cast<double>(world_size.y) - y));
+                if (edge_dist < 10.0) ++spatial.edge10m_samples;
+                if (edge_dist < 20.0) ++spatial.edge20m_samples;
+                const double corner_dx = std::min(x, static_cast<double>(world_size.x) - x);
+                const double corner_dy = std::min(y, static_cast<double>(world_size.y) - y);
+                if (corner_dx < 20.0 && corner_dy < 20.0) ++spatial.corner20m_samples;
                 const int cell_x = std::clamp(static_cast<int>((x / world_size.x) * 5.0), 0, 4);
                 const int cell_y = std::clamp(static_cast<int>((y / world_size.y) * 5.0), 0, 4);
                 ++spatial.grid5x5[static_cast<std::size_t>(cell_y * 5 + cell_x)];
@@ -2129,6 +2313,7 @@ void evaluatePopulation(World2D& world,
                 completed_this_tick = current_completed - worksite_completion_running;
                 worksite_completion_running = current_completed;
                 behavior.worksite_completion_events += completed_this_tick;
+                behavior.worksite_completion_time_sum += elapsed_seconds * static_cast<double>(completed_this_tick);
                 // L2.7 v13 HRL sub-reward: BuildWorksite (GoalType=6).
                 // The completion is a team event (multiple protagonists
                 // contributed deposits), so reward all alive protagonists
@@ -2137,7 +2322,7 @@ void evaluatePopulation(World2D& world,
                 // skip them; protagonists are filtered by genome id.
                 for (auto* agent : agent_layer->agents()) {
                     if (agent == nullptr || !agent->alive()) continue;
-                    if (!protagonist_ids.contains(agent->genomeId())) continue;
+                    if (!is_protagonist_agent(agent)) continue;
                     auto* concrete = dynamic_cast<Agent*>(agent);
                     if (concrete == nullptr) continue;
                     bool near_any_site = false;
@@ -2155,10 +2340,20 @@ void evaluatePopulation(World2D& world,
             }
         }
 
+        std::size_t living_protagonists_now = 0;
+        for (const auto* agent : agent_layer->agents()) {
+            const auto* concrete = dynamic_cast<const Agent*>(agent);
+            if (concrete != nullptr && concrete->alive() && concrete->archetypeTag() == 0) {
+                ++living_protagonists_now;
+            }
+        }
+        behavior.protagonist_living_seconds += static_cast<double>(living_protagonists_now) * dt_seconds;
+        episode_protagonist_population_peak = std::max(episode_protagonist_population_peak, living_protagonists_now);
+
         std::vector<Agent*> alive_protagonists;
         alive_protagonists.reserve(population.size());
         for (auto* agent : agent_layer->agents()) {
-            if (agent == nullptr || !protagonist_ids.contains(agent->genomeId())) {
+            if (!is_protagonist_agent(agent)) {
                 continue;
             }
             auto* concrete = dynamic_cast<Agent*>(agent);
@@ -2168,7 +2363,7 @@ void evaluatePopulation(World2D& world,
         }
 
         for (auto* agent : agent_layer->agents()) {
-            if (agent == nullptr || !protagonist_ids.contains(agent->genomeId())) {
+            if (!is_protagonist_agent(agent)) {
                 continue;
             }
             auto* concrete = dynamic_cast<Agent*>(agent);
@@ -2879,6 +3074,7 @@ void evaluatePopulation(World2D& world,
                             }
                             last_response_tick = emit.tick;
                             ++behavior.signal_response_events;
+                            concrete->noteGoalCompletion(static_cast<int>(GoalType::RespondSignal));
                             ++debug_listener_in_halo;  // DEBUG (audit § 7)
                             if (params.signal_response_reward != 0.0f) {
                                 add_reward_component(params.communication_weight * static_cast<double>(params.signal_response_reward), behavior.reward_communication_sum);
@@ -2958,40 +3154,87 @@ void evaluatePopulation(World2D& world,
                 // already covered by worksite_proximity_reward, which
                 // pays in-progress builders even without immediate
                 // threat).
-                if (params.shelter_camp_reward > 0.0f && worksite_layer != nullptr) {
+                const float shelter_predator_r2 =
+                    params.shelter_camp_predator_radius
+                    * params.shelter_camp_predator_radius;
+                bool predator_nearby = false;
+                if (agent_layer != nullptr) {
+                    for (const auto* threat : agent_layer->agents()) {
+                        if (threat == nullptr || !threat->alive()) {
+                            continue;
+                        }
+                        const auto* threat_concrete =
+                            dynamic_cast<const Agent*>(threat);
+                        if (threat_concrete == nullptr || !threat_concrete->isPredator()) {
+                            continue;
+                        }
+                        if (Vec2::distanceSquared(concrete->position(),
+                                                  threat->position())
+                            <= shelter_predator_r2) {
+                            predator_nearby = true;
+                            break;
+                        }
+                    }
+                }
+                if (predator_nearby) {
+                    behavior.predator_proximity_seconds += dt_seconds;
+                }
+
+                if (worksite_layer != nullptr) {
+                    bool any_completed_shelter = false;
                     bool inside_completed_shelter = false;
+                    float nearest_completed_shelter_dist = std::numeric_limits<float>::infinity();
+                    std::size_t nearest_completed_shelter_id = 0;
                     for (const auto& site : worksite_layer->sites()) {
                         if (!site.completed) {
                             continue;
                         }
-                        if (Vec2::distanceSquared(concrete->position(), site.position)
-                            <= site.radius * site.radius) {
+                        any_completed_shelter = true;
+                        const float site_dist_sq = Vec2::distanceSquared(concrete->position(), site.position);
+                        const float site_dist = std::sqrt(site_dist_sq);
+                        if (site_dist < nearest_completed_shelter_dist) {
+                            nearest_completed_shelter_dist = site_dist;
+                            nearest_completed_shelter_id = site.id;
+                        }
+                        if (site_dist_sq <= site.radius * site.radius) {
                             inside_completed_shelter = true;
-                            break;
                         }
                     }
-                    if (inside_completed_shelter && agent_layer != nullptr) {
-                        const float shelter_predator_r2 =
-                            params.shelter_camp_predator_radius
-                            * params.shelter_camp_predator_radius;
-                        bool predator_nearby = false;
-                        for (const auto* threat : agent_layer->agents()) {
-                            if (threat == nullptr || !threat->alive()) {
-                                continue;
+                    if (predator_nearby) {
+                        if (protagonists_fled_this_tick.contains(agent->id())) {
+                            behavior.threat_flee_seconds += dt_seconds;
+                            reward += static_cast<double>(params.threat_flee_reward) * dt_seconds;
+                        }
+                    }
+                    if (predator_nearby && any_completed_shelter) {
+                        behavior.threat_shelter_available_seconds += dt_seconds;
+                        const auto baseline_it = shelter_approach_baseline.find(agent->id());
+                        if (baseline_it != shelter_approach_baseline.end()
+                            && baseline_it->second.first == nearest_completed_shelter_id) {
+                            const float approach_delta = baseline_it->second.second - nearest_completed_shelter_dist;
+                            if (approach_delta > 1.0e-5f) {
+                                behavior.threat_shelter_closing_seconds += dt_seconds;
+                            } else if (approach_delta < -1.0e-5f) {
+                                behavior.threat_shelter_receding_seconds += dt_seconds;
                             }
-                            const auto* threat_concrete =
-                                dynamic_cast<const Agent*>(threat);
-                            if (threat_concrete == nullptr || !threat_concrete->isPredator()) {
-                                continue;
-                            }
-                            if (Vec2::distanceSquared(concrete->position(),
-                                                      threat->position())
-                                <= shelter_predator_r2) {
-                                predator_nearby = true;
-                                break;
+                            if (params.shelter_approach_reward > 0.0f) {
+                                reward += static_cast<double>(params.shelter_approach_reward)
+                                        * static_cast<double>(approach_delta);
                             }
                         }
-                        if (predator_nearby) {
+                        shelter_approach_baseline[agent->id()] = {
+                            nearest_completed_shelter_id,
+                            nearest_completed_shelter_dist
+                        };
+                    } else {
+                        shelter_approach_baseline.erase(agent->id());
+                    }
+                    if (inside_completed_shelter) {
+                        behavior.shelter_occupancy_seconds += dt_seconds;
+                    }
+                    if (inside_completed_shelter && predator_nearby) {
+                        behavior.shelter_threat_occupancy_seconds += dt_seconds;
+                        if (params.shelter_camp_reward > 0.0f) {
                             add_reward_component(params.cooperation_weight
                                     * static_cast<double>(params.shelter_camp_reward)
                                     * static_cast<double>(dt_seconds), behavior.reward_construction_sum);
@@ -3192,11 +3435,12 @@ void evaluatePopulation(World2D& world,
 
         for (auto* agent : agent_layer->agents()) {
             if (agent == nullptr) continue;
-            const auto archetype_it = bg_archetype_by_id.find(agent->genomeId());
-            if (archetype_it == bg_archetype_by_id.end()) continue;
-            const SpeciesArchetype archetype = archetype_it->second;
             auto* concrete = dynamic_cast<Agent*>(agent);
             if (concrete == nullptr) continue;
+            const std::uint8_t archetype_tag = concrete->archetypeTag();
+            if (archetype_tag == static_cast<std::uint8_t>(SpeciesArchetype::Protagonist)
+                || archetype_tag > static_cast<std::uint8_t>(SpeciesArchetype::Rabbit)) continue;
+            const SpeciesArchetype archetype = static_cast<SpeciesArchetype>(archetype_tag);
 
             const bool is_predator = isPredatorArchetype(archetype);
             const bool is_herbivore = isHerbivoreArchetype(archetype);
@@ -3256,9 +3500,9 @@ void evaluatePopulation(World2D& world,
                         for (auto* peer : agent_layer->agents()) {
                             if (peer == nullptr || peer == agent) continue;
                             if (!peer->alive()) continue;
-                            const auto peer_it = bg_archetype_by_id.find(peer->genomeId());
-                            if (peer_it == bg_archetype_by_id.end()
-                                || peer_it->second != SpeciesArchetype::PackHunter) continue;
+                            const auto* peer_concrete = dynamic_cast<const Agent*>(peer);
+                            if (peer_concrete == nullptr
+                                || peer_concrete->archetypeTag() != static_cast<std::uint8_t>(SpeciesArchetype::PackHunter)) continue;
                             if (Vec2::distanceSquared(concrete->position(), peer->position()) <= pack_radius_sq) {
                                 ++pack_buddies;
                                 if (pack_buddies >= 3) break;
@@ -3281,8 +3525,9 @@ void evaluatePopulation(World2D& world,
                 for (auto* peer : agent_layer->agents()) {
                     if (peer == nullptr || peer == agent) continue;
                     if (!peer->alive()) continue;
-                    const auto peer_it = bg_archetype_by_id.find(peer->genomeId());
-                    if (peer_it == bg_archetype_by_id.end() || peer_it->second != archetype) continue;
+                    const auto* peer_concrete = dynamic_cast<const Agent*>(peer);
+                    if (peer_concrete == nullptr
+                        || peer_concrete->archetypeTag() != static_cast<std::uint8_t>(archetype)) continue;
                     if (Vec2::distanceSquared(concrete->position(), peer->position()) <= social_radius_sq) {
                         ++same_neighbours;
                         if (same_neighbours >= 4) break;
@@ -3291,6 +3536,18 @@ void evaluatePopulation(World2D& world,
                 if (same_neighbours > 0) {
                     const double social_w = is_predator ? params.predator_social_weight : params.prey_social_weight;
                     bg_reward += social_w * static_cast<double>(same_neighbours) * static_cast<double>(dt_seconds);
+                }
+                if (params.background_drive_weight != 0.0) {
+                    bg_reward += params.background_drive_weight
+                               * static_cast<double>(concrete->driveSetpointPenalty())
+                               * static_cast<double>(dt_seconds);
+                }
+                if (params.background_loneliness_weight != 0.0) {
+                    const float loneliness_delta = concrete->driveState().loneliness
+                                                 - concrete->driveSetpoints().loneliness;
+                    bg_reward += -params.background_loneliness_weight
+                               * static_cast<double>(loneliness_delta * loneliness_delta)
+                               * static_cast<double>(dt_seconds);
                 }
             } else if (bg_alive_last_tick.contains(agent->id())) {
                 bg_reward -= is_predator ? params.predator_death_penalty : params.prey_death_penalty;
@@ -3386,10 +3643,21 @@ void evaluatePopulation(World2D& world,
             trace_recorder->recordTick(world);
         }
 
+        if (!any_alive && route.population.protagonist_reproduction_enabled) {
+            for (const auto* agent : agent_layer->agents()) {
+                const auto* concrete = dynamic_cast<const Agent*>(agent);
+                if (concrete != nullptr && concrete->alive() && concrete->archetypeTag() == 0) {
+                    any_alive = true;
+                    break;
+                }
+            }
+        }
         if (!any_alive) {
             break;
         }
     }
+
+    behavior.protagonist_population_peak_sum += episode_protagonist_population_peak;
 
     // A2.signal credit ledger: episode-end settle for any entries whose
     // window hadn't closed by the time the main loop exited (e.g. agents
@@ -3539,6 +3807,7 @@ void evaluatePopulation(World2D& world,
         [](const auto& entry) {
             return entry.first != kInvalidAgentId;
         }));
+    behavior.flee_activation_seconds += static_cast<double>(protagonist_flee_events) * effective_substep_dt;
     if (logistics_layer != nullptr) {
         behavior.deposits_total += logistics_layer->totalDeposits();
         behavior.deposits_stick += logistics_layer->totalDeposits(ObjectType::Stick);
@@ -3558,12 +3827,43 @@ void evaluatePopulation(World2D& world,
     behavior.throw_hits += ThrowCarriedObjectCapability::throw_hits.load();
     behavior.hunt_attempts += ProtagonistHuntCapability::hunt_attempts.load();
     behavior.hunt_successes += ProtagonistHuntCapability::hunt_successes.load();
+    behavior.hunt_solo_kills += ProtagonistHuntCapability::hunt_solo_kills.load();
+    behavior.hunt_coop_kills += ProtagonistHuntCapability::hunt_coop_kills.load();
     for (const auto* agent : agent_layer->agents()) {
         if (agent == nullptr) continue;
-        if (!protagonist_ids.contains(agent->genomeId())) continue;
+        const auto* concrete = dynamic_cast<const Agent*>(agent);
+        const bool initial_protagonist = protagonist_ids.contains(agent->genomeId());
+        if (!initial_protagonist) {
+            if (concrete != nullptr && concrete->archetypeTag() == 0) {
+                ++behavior.offspring_total;
+                if (concrete->alive()) {
+                    ++behavior.offspring_survived;
+                } else {
+                    ++behavior.offspring_deaths;
+                    if (concrete->deathCause() == Agent::DeathCause::Predation) {
+                        ++behavior.offspring_predation_deaths;
+                    }
+                }
+            }
+            continue;
+        }
         ++behavior.total_protagonists;
         if (agent->alive()) {
             ++behavior.survived_protagonists;
+        } else if (concrete != nullptr) {
+            const auto cause_index = static_cast<std::size_t>(concrete->deathCause());
+            if (cause_index < behavior.protagonist_deaths_by_cause.size()) {
+                ++behavior.protagonist_deaths_by_cause[cause_index];
+            }
+            if (concrete->deathCause() == Agent::DeathCause::Predation && worksite_layer != nullptr) {
+                for (const auto& site : worksite_layer->sites()) {
+                    if (site.completed
+                        && Vec2::distanceSquared(concrete->position(), site.position) <= site.radius * site.radius) {
+                        ++behavior.predation_deaths_inside_shelter;
+                        break;
+                    }
+                }
+            }
         }
     }
 
@@ -3579,7 +3879,7 @@ void evaluatePopulation(World2D& world,
         std::size_t penalised = 0;
         for (auto* agent : agent_layer->agents()) {
             if (agent == nullptr) continue;
-            if (!protagonist_ids.contains(agent->genomeId())) continue;
+            if (!is_protagonist_agent(agent)) continue;
             auto* concrete = dynamic_cast<Agent*>(agent);
             if (concrete == nullptr) continue;
             if (concrete->goalCompletionTotal(build_goal) > 0) continue;
@@ -3591,6 +3891,27 @@ void evaluatePopulation(World2D& world,
                 "must_build_to_survive: penalised {} protagonists by -{:.1f} fitness "
                 "(0 BuildWorksite completions this episode)",
                 penalised, params.must_build_penalty);
+        }
+    }
+
+    if (params.offspring_survival_reward != 0.0) {
+        std::unordered_map<std::uint64_t, Agent*> protagonist_by_lineage;
+        for (auto* agent : agent_layer->agents()) {
+            if (!is_protagonist_agent(agent)) continue;
+            auto* concrete = dynamic_cast<Agent*>(agent);
+            if (concrete == nullptr || concrete->lineageId() == 0) continue;
+            protagonist_by_lineage[concrete->lineageId()] = concrete;
+        }
+        for (auto* agent : agent_layer->agents()) {
+            auto* concrete = dynamic_cast<Agent*>(agent);
+            if (concrete == nullptr || concrete->archetypeTag() != 0 || !concrete->alive()) continue;
+            for (const std::uint64_t parent_lineage : {concrete->parentLineageA(), concrete->parentLineageB()}) {
+                if (parent_lineage == 0) continue;
+                const auto parent_it = protagonist_by_lineage.find(parent_lineage);
+                if (parent_it != protagonist_by_lineage.end()) {
+                    parent_it->second->addFitness(params.offspring_survival_reward);
+                }
+            }
         }
     }
 }
@@ -3628,7 +3949,8 @@ void accumulateGenomeFitness(World2D& world,
 void accumulateGenomeBehavior(
     World2D& world,
     const std::vector<std::unique_ptr<IGenome>>& population,
-    std::unordered_map<GenomeId, BehaviorDescriptor>& behavior_per_genome) {
+    std::unordered_map<GenomeId, BehaviorDescriptor>& behavior_per_genome,
+    bool include_inworld_protagonist_offspring = false) {
     auto* agent_layer = world.getLayer<AgentLayer>();
     if (agent_layer == nullptr) {
         return;
@@ -3641,12 +3963,14 @@ void accumulateGenomeBehavior(
         }
     }
     for (const auto* a : agent_layer->agents()) {
-        if (a == nullptr || !protagonist_ids.contains(a->genomeId())) {
+        const auto* concrete = dynamic_cast<const Agent*>(a);
+        if (a == nullptr || concrete == nullptr) {
             continue;
         }
-        const auto* concrete = dynamic_cast<const Agent*>(a);
-        if (concrete == nullptr) {
-            continue;
+        if (!protagonist_ids.contains(a->genomeId())) {
+            if (!include_inworld_protagonist_offspring || concrete->archetypeTag() != 0) {
+                continue;
+            }
         }
         auto& bd = behavior_per_genome[concrete->genomeId()];
         bd.chop_count    += concrete->goalCompletionTotal(static_cast<int>(GoalType::ChopTree));
@@ -3656,7 +3980,7 @@ void accumulateGenomeBehavior(
         bd.signal_emits  += concrete->goalCompletionTotal(static_cast<int>(GoalType::EmitSignal));
         // A1 (v18) expansion axes (social / explore / provision).
         bd.respond_signals  += concrete->goalCompletionTotal(static_cast<int>(GoalType::RespondSignal));
-        bd.explore_count    += concrete->goalCompletionTotal(static_cast<int>(GoalType::Explore));
+        bd.explore_count    += static_cast<int>(concrete->visitedCellCount());
         bd.find_water_count += concrete->goalCompletionTotal(static_cast<int>(GoalType::FindWater));
         bd.find_food_count  += concrete->goalCompletionTotal(static_cast<int>(GoalType::FindFood));
         bd.rest_count       += concrete->goalCompletionTotal(static_cast<int>(GoalType::RestNearFire));
@@ -3782,7 +4106,7 @@ void ProtagonistEcologyRuntime::initialize() {
         route.protagonist.action_dim,
         probe_rng,
         configuredBrainArchitecture(route),
-        route.compute.protagonist_recurrent_cfc_backbone_dim);
+        configuredCfcBackboneDim(route));
     const ProtagonistBrain brain_probe(*probe_genome, route.compute.protagonist_dense_gpu_enabled);
     LOG_INFO("ProtagonistEcologyRuntime: protagonist brain parameters per agent={}", brain_probe.parameterCount());
 
@@ -4309,6 +4633,7 @@ int ProtagonistEcologyRuntime::runTraining() {
                 }
             }
         }
+        applyInitialFleeBias(population, route);
         for (auto& ctx : species_contexts) {
             const auto output_dim = backgroundOutputDim(ctx.archetype, &route);
             const std::uint64_t id_base = static_cast<std::uint64_t>(ctx.slot_index + 1) * kIdStride + 1ULL;
@@ -4371,6 +4696,23 @@ int ProtagonistEcologyRuntime::runTraining() {
         }
     }
 
+    std::uint64_t max_existing_genome_id = 0;
+    for (const auto& genome : population) {
+        if (genome != nullptr) {
+            max_existing_genome_id = std::max(max_existing_genome_id, genome->id().value);
+        }
+    }
+    for (const auto& ctx : species_contexts) {
+        for (const auto& genome : ctx.population) {
+            if (genome != nullptr) {
+                max_existing_genome_id = std::max(max_existing_genome_id, genome->id().value);
+            }
+        }
+    }
+    if (max_existing_genome_id > 0) {
+        ensureRuntimeGenomeIdAtLeast(GenomeId{max_existing_genome_id + 1});
+    }
+
     auto build_species_view = [&]() {
         std::vector<BackgroundSpecies> view;
         view.reserve(species_contexts.size());
@@ -4408,10 +4750,10 @@ int ProtagonistEcologyRuntime::runTraining() {
         LOG_ERROR("ProtagonistEcologyRuntime: failed to open protagonist behaviors output file");
         return 1;
     }
-    behavior_csv << "generation,episodes,total_protagonists,survived_protagonists,deposits_total,deposits_stick,deposits_stone,"
+    behavior_csv << "generation,episodes,total_protagonists,survived_protagonists,deaths_unknown,deaths_starvation,deaths_dehydration,deaths_predation,deaths_combat,deaths_old_age,deaths_disease,deaths_thermal,deaths_drowning,predation_deaths_inside_shelter,protagonist_births,offspring_total,offspring_survived,offspring_deaths,offspring_predation_deaths,protagonist_living_seconds,protagonist_population_peak_sum,deposits_total,deposits_stick,deposits_stone,"
                  << "worksite_material_deposits_total,worksite_material_deposits_stick,worksite_material_deposits_stone,"
-                 << "completed_worksites,worksite_completion_events,active_fires,chop_attempts,chop_successes,"
-                 << "craft_attempts,craft_successes,throw_attempts,throw_hits,hunt_attempts,hunt_successes,"
+                 << "completed_worksites,worksite_completion_events,worksite_completion_time_avg,predator_proximity_seconds,flee_activation_seconds,threat_flee_seconds,threat_shelter_available_seconds,threat_shelter_closing_seconds,threat_shelter_receding_seconds,shelter_occupancy_seconds,shelter_threat_occupancy_seconds,active_fires,chop_attempts,chop_successes,"
+                 << "craft_attempts,craft_successes,throw_attempts,throw_hits,hunt_attempts,hunt_successes,hunt_solo_kills,hunt_coop_kills,"
                  << "drank_water_events,signal_emits,signal_response_events,signal_co_attendance,cooperative_co_presence_seconds,"
                  << "reward_survival,reward_food,reward_intrinsic,reward_approach,reward_goal_completion,reward_drive,"
                  << "reward_combat,reward_construction,reward_communication,reward_social,reward_hunt_credit,"
@@ -4429,7 +4771,12 @@ int ProtagonistEcologyRuntime::runTraining() {
         LOG_ERROR("ProtagonistEcologyRuntime: failed to open species spatial metrics output file");
         return 1;
     }
-    species_spatial_csv << "generation,species,samples,centroid_x,centroid_y,spatial_spread,occupancy_entropy,max_cell_fraction,corner_fraction\n";
+    species_spatial_csv << "generation,species,samples,centroid_x,centroid_y,spatial_spread,occupancy_entropy,max_cell_fraction,corner_fraction,edge10m_fraction,edge20m_fraction,corner20m_fraction\n";
+
+    std::ofstream behavior_descriptor_csv(run_dir / "behavior_descriptors.csv", std::ios::out | std::ios::trunc);
+    if (behavior_descriptor_csv.is_open()) {
+        behavior_descriptor_csv << "generation,genome_id,fitness,cell_key,chop_count,build_count,craft_count,hunt_count,signal_emits,respond_signals,explore_count,find_water_count,find_food_count,rest_count\n";
+    }
 
     // L6 R3 stage 3 commit H: per-generation borderland pool metrics.
     // One row per (generation, archetype) once the triple-world pipeline
@@ -4503,7 +4850,12 @@ int ProtagonistEcologyRuntime::runTraining() {
     std::array<ArchetypeProgressionState, 9> archetype_progression{};
     const bool curriculum_persist = route.curriculum.archetype_progression_persistence_enabled;
     if (curriculum_persist) {
-        spdlog::info("Curriculum: archetype_progression_persistence enabled (5 monotonic unlocks per archetype carried across episodes)");
+        if (route.curriculum.archetype_progression_persistence_until_generation == std::numeric_limits<std::size_t>::max()) {
+            spdlog::info("Curriculum: archetype_progression_persistence enabled (5 monotonic unlocks per archetype carried across episodes)");
+        } else {
+            spdlog::info("Curriculum: archetype_progression_persistence enabled until generation {} (5 monotonic unlocks per archetype carried across episodes)",
+                         route.curriculum.archetype_progression_persistence_until_generation);
+        }
     }
     if (tw_cfg.enabled) {
         spdlog::info("TripleWorldRuntime: enabled (top_k_protag/gen={}, top_k_bg/gen={}, "
@@ -4690,13 +5042,23 @@ int ProtagonistEcologyRuntime::runTraining() {
             spdlog::warn("PE_ALLOW_ARCHIVE_REBUILD=1: resuming '{}' without me_archive.bin; "
                          "archive will be rebuilt empty.", checkpoint_path);
         }
-        if (std::filesystem::exists(ckpt_archive_path) && !me_archive.loadFromFile(ckpt_archive_path)) {
-            spdlog::error("FATAL: me_archive.bin exists in checkpoint '{}' but failed to load "
-                          "(corrupt or incompatible format). Refusing to resume with an empty archive.",
-                          checkpoint_path);
-            throw std::runtime_error("resume refused: me_archive.bin load failed");
-        }
+        bool me_archive_loaded = false;
         if (std::filesystem::exists(ckpt_archive_path)) {
+            me_archive_loaded = me_archive.loadFromFile(ckpt_archive_path);
+            if (!me_archive_loaded) {
+                const char* allow = std::getenv("PE_ALLOW_ARCHIVE_REBUILD");
+                if (allow == nullptr || std::string(allow) != "1") {
+                    spdlog::error("FATAL: me_archive.bin exists in checkpoint '{}' but failed to load "
+                                  "(corrupt or incompatible format). Refusing to resume with an empty archive. "
+                                  "Set PE_ALLOW_ARCHIVE_REBUILD=1 to override deliberately.",
+                                  checkpoint_path);
+                    throw std::runtime_error("resume refused: me_archive.bin load failed");
+                }
+                spdlog::warn("PE_ALLOW_ARCHIVE_REBUILD=1: ignoring incompatible me_archive.bin in '{}'; "
+                             "archive will be rebuilt empty.", checkpoint_path);
+            }
+        }
+        if (me_archive_loaded) {
             me_archive_restored = true;
             LOG_INFO("ME archive restored from checkpoint: coverage={}/{} qd={:.1f}",
                      me_archive.coverage(), me_archive.maxCells(), me_archive.qdScore());
@@ -4731,6 +5093,8 @@ int ProtagonistEcologyRuntime::runTraining() {
                            route.me_neat_cvt_kmeans_iters,
                            static_cast<std::uint32_t>(route.random_seed + 0x1A2B));
     }
+
+    std::uint64_t next_injected_protagonist_genome_id = 20'000'000;
 
     for (std::size_t generation = start_generation; generation < params.generations; ++generation) {
         if (stop_requested_.load()) {
@@ -4789,6 +5153,7 @@ int ProtagonistEcologyRuntime::runTraining() {
                 double fitness = 0.0;
             };
             std::vector<std::vector<EpisodeBorn>> born_per_species;
+            std::vector<EpisodeBorn> protagonist_born;
         };
         std::vector<EpisodeResult> episode_results(episodes_per_generation);
         for (auto& r : episode_results) {
@@ -4806,6 +5171,20 @@ int ProtagonistEcologyRuntime::runTraining() {
                 // generation onto the per-episode config so createProtagonist can
                 // compute the annealed view-cone (difficulty = f(generation)).
                 generation_route.current_generation = generation;
+                if (route.worksite.shelter_seek_reflex_fade_end_generation
+                    > route.worksite.shelter_seek_reflex_fade_start_generation) {
+                    const double span = static_cast<double>(route.worksite.shelter_seek_reflex_fade_end_generation
+                                                            - route.worksite.shelter_seek_reflex_fade_start_generation);
+                    const double t = std::clamp((static_cast<double>(generation)
+                                                 - static_cast<double>(route.worksite.shelter_seek_reflex_fade_start_generation)) / span,
+                                                0.0, 1.0);
+                    const float scale = static_cast<float>(1.0 - t);
+                    generation_route.worksite.shelter_seek_reflex_intensity =
+                        route.worksite.shelter_seek_reflex_intensity * scale;
+                    if (scale <= 0.0f) {
+                        generation_route.worksite.shelter_seek_force_activation = false;
+                    }
+                }
                 generation_route.random_seed = route.random_seed
                     + static_cast<std::uint32_t>(generation * 9973 + 17)
                     + static_cast<std::uint32_t>(episode * 131);
@@ -4841,7 +5220,9 @@ int ProtagonistEcologyRuntime::runTraining() {
                 // archetype state so already-unlocked flags don't have
                 // to be re-earned. Only protagonist (slot 0) currently
                 // has a NurseryProgressionLayer attached.
-                if (curriculum_persist) {
+                const bool episode_curriculum_persist = curriculum_persist
+                    && generation < route.curriculum.archetype_progression_persistence_until_generation;
+                if (episode_curriculum_persist) {
                     if (auto* progression_layer = world->getLayer<NurseryProgressionLayer>()) {
                         progression_layer->seedFromProgressionState(archetype_progression[0]);
                     }
@@ -4922,7 +5303,7 @@ int ProtagonistEcologyRuntime::runTraining() {
                 // the runtime-level archetype_progression so the next
                 // episode starts with this episode's unlocks already
                 // baked in. monotonic: a flag never flips back to false.
-                if (curriculum_persist) {
+                if (episode_curriculum_persist) {
                     if (const auto* progression_layer = world->getLayer<NurseryProgressionLayer>()) {
                         const auto live = progression_layer->progressionState();
                         auto& slot = archetype_progression[0];
@@ -4954,7 +5335,8 @@ int ProtagonistEcologyRuntime::runTraining() {
                 // throughout the episode (Agent::reset clears them on
                 // spawn). Run before world destruction; sums across
                 // episodes give a stable BD per genome.
-                accumulateGenomeBehavior(*world, population, result.behavior_per_genome);
+                accumulateGenomeBehavior(*world, population, result.behavior_per_genome,
+                                         generation_route.population.protagonist_offspring_evolution_enabled);
                 for (std::size_t i = 0; i < background_view.size(); ++i) {
                     if (background_view[i].population != nullptr) {
                         accumulateGenomeFitness(*world, *background_view[i].population, result.species_fitness_sum[i]);
@@ -4972,16 +5354,38 @@ int ProtagonistEcologyRuntime::runTraining() {
                         auto* agent_layer_for_births = world->getLayer<AgentLayer>();
                         // Build a quick map: agent_id → fitness.
                         std::unordered_map<std::uint64_t, double> fitness_by_aid;
+                        std::unordered_map<std::uint64_t, double> age_by_aid;
                         if (agent_layer_for_births != nullptr) {
                             for (const auto* a : agent_layer_for_births->agents()) {
                                 if (a == nullptr) continue;
                                 const auto* concrete = dynamic_cast<const Agent*>(a);
                                 if (concrete == nullptr) continue;
                                 fitness_by_aid.emplace(concrete->id().value, concrete->fitness());
+                                age_by_aid.emplace(concrete->id().value, concrete->ageSeconds());
                             }
                         }
                         for (auto& bc : births) {
                             if (bc.genome_clone == nullptr) continue;
+                            if (bc.archetype_tag == static_cast<std::uint8_t>(SpeciesArchetype::Protagonist)) {
+                                ++result.behavior.protagonist_births;
+                                if (generation_route.population.protagonist_offspring_evolution_enabled) {
+                                    const auto fit_it = fitness_by_aid.find(bc.agent_id.value);
+                                    EpisodeResult::EpisodeBorn eb;
+                                    eb.genome = std::move(bc.genome_clone);
+                                    const double raw_fitness = fit_it == fitness_by_aid.end() ? 0.0 : fit_it->second;
+                                    const auto age_it = age_by_aid.find(bc.agent_id.value);
+                                    // Children born late have less time to accumulate episodic reward.
+                                    // Compare candidates by reward rate, rescaled to a full episode;
+                                    // the floor avoids exploding noise from a newborn's first seconds.
+                                    const double lifetime = age_it == age_by_aid.end()
+                                        ? episode_params.episode_duration_seconds
+                                        : std::max(10.0, age_it->second);
+                                    const double full_episode = std::max(1.0, episode_params.episode_duration_seconds);
+                                    eb.fitness = raw_fitness * (full_episode / lifetime);
+                                    result.protagonist_born.push_back(std::move(eb));
+                                }
+                                continue;
+                            }
                             // archetype_tag follows SpeciesArchetype enum (0=Protagonist).
                             // Background species slots in species_contexts are indexed
                             // 0..N-1 in the order they were registered; match by archetype.
@@ -5046,6 +5450,59 @@ int ProtagonistEcologyRuntime::runTraining() {
             }
         }
 
+        std::size_t injected_protagonist_offspring = 0;
+        if (route.population.protagonist_offspring_evolution_enabled) {
+            std::unordered_set<GenomeId> used_genome_ids;
+            used_genome_ids.reserve(population.size() * 2);
+            for (const auto& genome : population) {
+                if (genome != nullptr) {
+                    used_genome_ids.insert(genome->id());
+                }
+            }
+            for (const auto archive_id : me_archive.eliteIdSet()) {
+                used_genome_ids.insert(archive_id);
+            }
+            for (const auto& [cell_key, genome] : me_archive_genomes) {
+                (void)cell_key;
+                if (genome != nullptr) {
+                    used_genome_ids.insert(genome->id());
+                }
+            }
+            for (auto& r : episode_results) {
+                for (auto& eb : r.protagonist_born) {
+                    if (eb.genome == nullptr) continue;
+                    // PopulationLayer id allocation restarts in each episode/world, so
+                    // in-world child ids are not unique across generations or episodes.
+                    // Reassign bridge genomes to a collision-checked runtime range
+                    // before they become training-population founders.
+                    const auto old_gid = eb.genome->id();
+                    GenomeId fresh_gid{next_injected_protagonist_genome_id};
+                    while (used_genome_ids.contains(fresh_gid)) {
+                        fresh_gid = GenomeId{++next_injected_protagonist_genome_id};
+                    }
+                    ++next_injected_protagonist_genome_id;
+                    if (auto* protagonist = dynamic_cast<ProtagonistGenome*>(eb.genome.get())) {
+                        protagonist->setId(fresh_gid);
+                    }
+                    const auto gid = eb.genome->id();
+                    used_genome_ids.insert(gid);
+                    fitness_sum[gid] += eb.fitness * static_cast<double>(episodes_per_generation);
+                    if (auto bd_it = r.behavior_per_genome.find(old_gid); bd_it != r.behavior_per_genome.end()) {
+                        auto bd = std::move(bd_it->second);
+                        r.behavior_per_genome.erase(bd_it);
+                        r.behavior_per_genome[gid] = std::move(bd);
+                    }
+                    population.push_back(std::move(eb.genome));
+                    ++injected_protagonist_offspring;
+                }
+                r.protagonist_born.clear();
+            }
+            if (injected_protagonist_offspring > 0) {
+                spdlog::info("PopulationLayer→protagonist bridge: injected {} in-world offspring into breeding candidates",
+                             injected_protagonist_offspring);
+            }
+        }
+
         // L2.8 v14 ME-NEAT: per-genome BD aggregated across episodes.
         // Built up alongside the existing per-genome fitness_sum, then
         // submitted to the QualityDiversityArchive after evaluated[] is
@@ -5089,6 +5546,15 @@ int ProtagonistEcologyRuntime::runTraining() {
             behavior.worksite_material_deposits_stone += r.behavior.worksite_material_deposits_stone;
             behavior.completed_worksites += r.behavior.completed_worksites;
             behavior.worksite_completion_events += r.behavior.worksite_completion_events;
+            behavior.worksite_completion_time_sum += r.behavior.worksite_completion_time_sum;
+            behavior.predator_proximity_seconds += r.behavior.predator_proximity_seconds;
+            behavior.flee_activation_seconds += r.behavior.flee_activation_seconds;
+            behavior.threat_flee_seconds += r.behavior.threat_flee_seconds;
+            behavior.threat_shelter_available_seconds += r.behavior.threat_shelter_available_seconds;
+            behavior.threat_shelter_closing_seconds += r.behavior.threat_shelter_closing_seconds;
+            behavior.threat_shelter_receding_seconds += r.behavior.threat_shelter_receding_seconds;
+            behavior.shelter_occupancy_seconds += r.behavior.shelter_occupancy_seconds;
+            behavior.shelter_threat_occupancy_seconds += r.behavior.shelter_threat_occupancy_seconds;
             behavior.active_fires += r.behavior.active_fires;
             behavior.harvested_trees += r.behavior.harvested_trees;
             behavior.signal_emits += r.behavior.signal_emits;
@@ -5106,6 +5572,17 @@ int ProtagonistEcologyRuntime::runTraining() {
             behavior.reward_social_sum += r.behavior.reward_social_sum;
             behavior.reward_hunt_credit_sum += r.behavior.reward_hunt_credit_sum;
             behavior.survived_protagonists += r.behavior.survived_protagonists;
+            for (std::size_t cause = 0; cause < behavior.protagonist_deaths_by_cause.size(); ++cause) {
+                behavior.protagonist_deaths_by_cause[cause] += r.behavior.protagonist_deaths_by_cause[cause];
+            }
+            behavior.predation_deaths_inside_shelter += r.behavior.predation_deaths_inside_shelter;
+            behavior.protagonist_births += r.behavior.protagonist_births;
+            behavior.offspring_total += r.behavior.offspring_total;
+            behavior.offspring_survived += r.behavior.offspring_survived;
+            behavior.offspring_deaths += r.behavior.offspring_deaths;
+            behavior.offspring_predation_deaths += r.behavior.offspring_predation_deaths;
+            behavior.protagonist_living_seconds += r.behavior.protagonist_living_seconds;
+            behavior.protagonist_population_peak_sum += r.behavior.protagonist_population_peak_sum;
             behavior.total_protagonists += r.behavior.total_protagonists;
             behavior.dnc_usage_mean_sum += r.behavior.dnc_usage_mean_sum;
             behavior.dnc_write_peak_sum += r.behavior.dnc_write_peak_sum;
@@ -5120,6 +5597,9 @@ int ProtagonistEcologyRuntime::runTraining() {
                 out.sum_x2 += in.sum_x2;
                 out.sum_y2 += in.sum_y2;
                 out.samples += in.samples;
+                out.edge10m_samples += in.edge10m_samples;
+                out.edge20m_samples += in.edge20m_samples;
+                out.corner20m_samples += in.corner20m_samples;
                 for (std::size_t cell = 0; cell < out.grid5x5.size(); ++cell) {
                     out.grid5x5[cell] += in.grid5x5[cell];
                 }
@@ -5134,6 +5614,8 @@ int ProtagonistEcologyRuntime::runTraining() {
         behavior.throw_hits = ThrowCarriedObjectCapability::throw_hits.load();
         behavior.hunt_attempts = ProtagonistHuntCapability::hunt_attempts.load();
         behavior.hunt_successes = ProtagonistHuntCapability::hunt_successes.load();
+        behavior.hunt_solo_kills = ProtagonistHuntCapability::hunt_solo_kills.load();
+        behavior.hunt_coop_kills = ProtagonistHuntCapability::hunt_coop_kills.load();
 
         const auto evaluated = collectEvaluated(population, fitness_sum, episodes_per_generation);
         const auto stats = computeStats(evaluated);
@@ -5165,6 +5647,21 @@ int ProtagonistEcologyRuntime::runTraining() {
                     }
                 }
             }
+        }
+
+        if (behavior_descriptor_csv.is_open()) {
+            for (const auto& ev : evaluated) {
+                const auto bd_it = behavior_per_genome.find(ev.genome_id);
+                if (bd_it == behavior_per_genome.end()) continue;
+                const auto& bd = bd_it->second;
+                const int cell_key = route.me_neat_enabled ? me_archive.cellKeyFor(bd) : -1;
+                behavior_descriptor_csv << generation << ',' << ev.genome_id.value << ',' << ev.fitness << ',' << cell_key << ','
+                                        << bd.chop_count << ',' << bd.build_count << ',' << bd.craft_count << ','
+                                        << bd.hunt_count << ',' << bd.signal_emits << ',' << bd.respond_signals << ','
+                                        << bd.explore_count << ',' << bd.find_water_count << ',' << bd.find_food_count << ','
+                                        << bd.rest_count << '\n';
+            }
+            behavior_descriptor_csv.flush();
         }
 
         std::vector<std::vector<EvaluatedIndividual>> species_evaluated;
@@ -5200,6 +5697,14 @@ int ProtagonistEcologyRuntime::runTraining() {
                 if (i >= r.born_per_species.size()) continue;
                 for (auto& eb : r.born_per_species[i]) {
                     if (eb.genome == nullptr) continue;
+                    // Reassign breeding-candidate ids in the main thread in a
+                    // deterministic species/episode order. Birth ids are only
+                    // episode-local accounting keys and may arrive in parallel
+                    // thread order; downstream borderland evaluation uses ids
+                    // as RNG seeds, so they must be stable for a fixed seed.
+                    if (auto* neat = dynamic_cast<NeatGenome*>(eb.genome.get())) {
+                        neat->setId(allocateRuntimeGenomeId());
+                    }
                     const auto gid = eb.genome->id();
                     species_fitness_sum[i][gid] += eb.fitness * static_cast<double>(episodes_per_generation);
                     species_contexts[i].population.push_back(std::move(eb.genome));
@@ -5625,6 +6130,23 @@ int ProtagonistEcologyRuntime::runTraining() {
                      << episodes_per_generation << ','
                      << behavior.total_protagonists << ','
                      << behavior.survived_protagonists << ','
+                     << behavior.protagonist_deaths_by_cause[0] << ','
+                     << behavior.protagonist_deaths_by_cause[1] << ','
+                     << behavior.protagonist_deaths_by_cause[2] << ','
+                     << behavior.protagonist_deaths_by_cause[3] << ','
+                     << behavior.protagonist_deaths_by_cause[4] << ','
+                     << behavior.protagonist_deaths_by_cause[5] << ','
+                     << behavior.protagonist_deaths_by_cause[6] << ','
+                     << behavior.protagonist_deaths_by_cause[7] << ','
+                     << behavior.protagonist_deaths_by_cause[8] << ','
+                     << behavior.predation_deaths_inside_shelter << ','
+                     << behavior.protagonist_births << ','
+                     << behavior.offspring_total << ','
+                     << behavior.offspring_survived << ','
+                     << behavior.offspring_deaths << ','
+                     << behavior.offspring_predation_deaths << ','
+                     << behavior.protagonist_living_seconds << ','
+                     << behavior.protagonist_population_peak_sum << ','
                      << behavior.deposits_total << ','
                      << behavior.deposits_stick << ','
                      << behavior.deposits_stone << ','
@@ -5633,6 +6155,15 @@ int ProtagonistEcologyRuntime::runTraining() {
                      << behavior.worksite_material_deposits_stone << ','
                      << behavior.completed_worksites << ','
                      << behavior.worksite_completion_events << ','
+                     << (behavior.worksite_completion_events > 0 ? behavior.worksite_completion_time_sum / static_cast<double>(behavior.worksite_completion_events) : 0.0) << ','
+                     << behavior.predator_proximity_seconds << ','
+                     << behavior.flee_activation_seconds << ','
+                     << behavior.threat_flee_seconds << ','
+                     << behavior.threat_shelter_available_seconds << ','
+                     << behavior.threat_shelter_closing_seconds << ','
+                     << behavior.threat_shelter_receding_seconds << ','
+                     << behavior.shelter_occupancy_seconds << ','
+                     << behavior.shelter_threat_occupancy_seconds << ','
                      << behavior.active_fires << ','
                      << behavior.chop_attempts << ','
                      << behavior.chop_successes << ','
@@ -5642,6 +6173,8 @@ int ProtagonistEcologyRuntime::runTraining() {
                      << behavior.throw_hits << ','
                      << behavior.hunt_attempts << ','
                      << behavior.hunt_successes << ','
+                     << behavior.hunt_solo_kills << ','
+                     << behavior.hunt_coop_kills << ','
                      << behavior.drank_water_events << ','
                      << behavior.signal_emits << ','
                      << behavior.signal_response_events << ','
@@ -5710,7 +6243,10 @@ int ProtagonistEcologyRuntime::runTraining() {
                                 << spread << ','
                                 << entropy << ','
                                 << max_cell_fraction << ','
-                                << corner_fraction << '\n';
+                                << corner_fraction << ','
+                                << static_cast<double>(spatial.edge10m_samples) / n << ','
+                                << static_cast<double>(spatial.edge20m_samples) / n << ','
+                                << static_cast<double>(spatial.corner20m_samples) / n << '\n';
         }
         species_spatial_csv.flush();
 
@@ -5831,6 +6367,10 @@ int ProtagonistEcologyRuntime::runTraining() {
         std::vector<std::vector<std::unique_ptr<IGenome>>> next_species_populations;
         if (need_post_reproduction_state) {
             auto raw = rawGenomePointers(population);
+            const std::size_t protagonist_target_size =
+                route.population.protagonist_offspring_evolution_enabled
+                    ? route.protagonist.count
+                    : evaluated.size();
             // L2.9 v15: if archive_breeding is on, bypass EliteSelection +
             // Tournament entirely and breed by sampling parents uniformly
             // from filled archive cells (standard MAP-Elites). v14's
@@ -5853,21 +6393,23 @@ int ProtagonistEcologyRuntime::runTraining() {
                     next_population = protag_evolution->reproduceFromArchiveGenomes(
                         archive_genomes,
                         raw,
-                        evaluated.size(),
+                        protagonist_target_size,
                         generation,
                         route.me_neat_init_generations,
                         route.me_neat_line_sigma,
-                        route.me_neat_mutation_boost);
+                        route.me_neat_mutation_boost,
+                        route.me_neat_elite_clone_fraction);
                 } else {
                     const auto archive_ids = me_archive.eliteIds();
                     next_population = protag_evolution->reproduceFromArchive(
                         archive_ids,
                         raw,
-                        evaluated.size(),
+                        protagonist_target_size,
                         generation,
                         route.me_neat_init_generations,
                         route.me_neat_line_sigma,
-                        route.me_neat_mutation_boost);
+                        route.me_neat_mutation_boost,
+                        route.me_neat_elite_clone_fraction);
                 }
             } else {
                 // L2.8 v14 ME-NEAT (implicit fitness-shaped) or v8-v13
@@ -5885,7 +6427,9 @@ int ProtagonistEcologyRuntime::runTraining() {
                     }
                     breed_evaluated = &evaluated_for_breeding;
                 }
-                next_population = evolution.reproduce(*breed_evaluated, raw, nullptr);
+                next_population = route.population.protagonist_offspring_evolution_enabled
+                    ? evolution.reproduceWithPopulationSize(*breed_evaluated, raw, protagonist_target_size, nullptr)
+                    : evolution.reproduce(*breed_evaluated, raw, nullptr);
             }
             next_species_populations.reserve(species_contexts.size());
             for (std::size_t i = 0; i < species_contexts.size(); ++i) {
@@ -5894,8 +6438,20 @@ int ProtagonistEcologyRuntime::runTraining() {
                     continue;
                 }
                 auto raw_i = rawGenomePointers(species_contexts[i].population);
-                next_species_populations.push_back(
-                    species_contexts[i].evolution->reproduce(species_evaluated[i], raw_i, nullptr));
+                std::size_t species_target_size = 0;
+                if (route.population.species_pool_cap_multiplier > 0.0f) {
+                    const double scaled_count =
+                        static_cast<double>(species_contexts[i].configured_count)
+                        * static_cast<double>(route.population.species_pool_cap_multiplier);
+                    species_target_size = std::max<std::size_t>(
+                        1,
+                        static_cast<std::size_t>(std::ceil(scaled_count - 1.0e-6)));
+                }
+                auto next_species_population = species_target_size > 0
+                    ? species_contexts[i].evolution->reproduceWithPopulationSize(
+                          species_evaluated[i], raw_i, species_target_size, nullptr)
+                    : species_contexts[i].evolution->reproduce(species_evaluated[i], raw_i, nullptr);
+                next_species_populations.push_back(std::move(next_species_population));
             }
         }
 

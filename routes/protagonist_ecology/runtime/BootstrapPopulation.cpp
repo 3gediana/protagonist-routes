@@ -26,6 +26,7 @@
 #include "core/capability/EatCapability.h"
 #include "core/capability/EmitSignalCapability.h"
 #include "core/capability/FleeCapability.h"
+#include "world/WorksiteLayer.h"
 #include "core/capability/MoveCapability.h"
 #include "core/capability/PredatorHuntCapability.h"
 #include "core/brain/neat/NeatBrain.h"
@@ -104,6 +105,8 @@ Vec2 nurseryPosition(const Vec2& size,
     return position;
 }
 
+}  // namespace
+
 bool hasBackgroundAgents(const ProtagonistEcologyConfig& config) {
     if (config.background.forager_count > 0 || config.background.predator_count > 0) {
         return true;
@@ -114,7 +117,15 @@ bool hasBackgroundAgents(const ProtagonistEcologyConfig& config) {
     return false;
 }
 
-}  // namespace
+std::size_t protagonistFleeActionIndex(const ProtagonistEcologyConfig& config) {
+    if (!hasBackgroundAgents(config)) {
+        return static_cast<std::size_t>(-1);
+    }
+    std::size_t cursor = 2;  // MoveCapability
+    cursor += config.signal.enabled ? config.signal.channels : 0;
+    cursor += config.water.enabled && config.survival.enabled ? 1 : 0;  // DrinkWaterCapability
+    return cursor + 1;  // ProtagonistHuntCapability consumes one output before FleeCapability
+}
 
 std::size_t protagonistSensoryDim(const ProtagonistEcologyConfig& config) {
     const bool has_tree_curriculum = config.tree.enabled && config.objects.enabled && config.base.enabled;
@@ -302,6 +313,22 @@ std::unique_ptr<IBrain> makeProtagonistBrain(const IGenome& genome,
         return brain;
     }
 
+    if (config.compute.protagonist_recurrent_gru_enabled) {
+        std::mt19937 rng(config.random_seed + static_cast<std::uint32_t>(id.value * 31));
+        auto generated = ProtagonistGenome::random(
+            GenomeId{id.value},
+            protagonistSensoryDim(config),
+            config.compute.protagonist_recurrent_gru_hidden_dim,
+            config.protagonist.memory_cells,
+            config.protagonist.memory_slots,
+            config.protagonist.read_heads,
+            config.protagonist.action_dim,
+            rng,
+            ProtagonistBrainArchitecture::Gru,
+            0);
+        return std::make_unique<ProtagonistBrain>(*generated, false);
+    }
+
     return std::make_unique<ProtagonistBrain>(
         protagonistSensoryDim(config),
         config.protagonist.hidden_dim,
@@ -391,6 +418,20 @@ std::unique_ptr<Agent> makeProtagonistAgent(AgentId id,
         auto cfc_brain = std::make_unique<ProtagonistBrain>(*generated, false);
         cfc_brain->setCfcResetEachTick(config.compute.protagonist_recurrent_cfc_reset_each_tick);
         brain = std::move(cfc_brain);
+    } else if (config.compute.protagonist_recurrent_gru_enabled) {
+        std::mt19937 brain_rng(config.random_seed + static_cast<std::uint32_t>(id.value * 31));
+        auto generated = ProtagonistGenome::random(
+            GenomeId{id.value},
+            sensory_dim,
+            config.compute.protagonist_recurrent_gru_hidden_dim,
+            config.protagonist.memory_cells,
+            config.protagonist.memory_slots,
+            config.protagonist.read_heads,
+            config.protagonist.action_dim,
+            brain_rng,
+            ProtagonistBrainArchitecture::Gru,
+            0);
+        brain = std::make_unique<ProtagonistBrain>(*generated, false);
     } else {
         brain = std::make_unique<ProtagonistBrain>(
             sensory_dim,
@@ -553,7 +594,32 @@ std::unique_ptr<Agent> makeProtagonistAgent(AgentId id,
             config.protagonist.hunt_energy_gain,
             config.protagonist.hunt_cost,
             config.protagonist.hunt_enabled));
-        agent->addCapability(std::make_unique<FleeCapability>(16.0f, 3.0f, 0.03f));
+        FleeCapability::EscapeAnchorProvider shelter_anchor;
+        if (config.worksite.shelter_seek_flee_diagnostic) {
+            shelter_anchor = [](const IAgent& fleeing_agent, const IWorld& world) -> std::optional<Vec2> {
+                const auto* worksites = world.getLayer<WorksiteLayer>();
+                if (worksites == nullptr) return std::nullopt;
+                const Worksite* nearest = nullptr;
+                float best_dist_sq = 1.0e30f;
+                for (const auto& site : worksites->sites()) {
+                    if (!site.completed) continue;
+                    const float dx = site.position.x - fleeing_agent.position().x;
+                    const float dy = site.position.y - fleeing_agent.position().y;
+                    const float dist_sq = dx * dx + dy * dy;
+                    if (dist_sq < best_dist_sq) {
+                        best_dist_sq = dist_sq;
+                        nearest = &site;
+                    }
+                }
+                if (nearest == nullptr) return std::nullopt;
+                return nearest->position;
+            };
+        }
+        agent->addCapability(std::make_unique<FleeCapability>(
+            16.0f, 3.0f, 0.03f, FleeCapability::TwoStageFleeParams{}, std::move(shelter_anchor),
+            config.worksite.shelter_seek_flee_diagnostic && config.worksite.shelter_seek_force_activation,
+            config.population.protagonist_flee_activation_threshold,
+            config.worksite.shelter_seek_reflex_intensity));
     }
     if (has_tree_curriculum) {
         agent->addCapability(std::make_unique<ChopTreeCapability>(config.protagonist.chop_radius,
@@ -715,6 +781,9 @@ std::unique_ptr<Agent> makeNeatSpeciesAgent(AgentId id,
                                             std::mt19937& rng) {
     float initial_energy = 95.0f;
     bool predator_flag = false;
+    const float gd_radius = config.population.group_defense_radius;
+    const float gd_per_ally = config.population.group_defense_per_ally;
+    const float gd_max_reduction = config.population.group_defense_max_reduction;
     switch (archetype) {
         case SpeciesArchetype::LargeHerbivore: initial_energy = 110.0f; break;
         case SpeciesArchetype::SmallForager:   initial_energy = 70.0f;  break;
@@ -809,7 +878,7 @@ std::unique_ptr<Agent> makeNeatSpeciesAgent(AgentId id,
             // to 0.2x during that window (apex sleeps it off).
             agent->setDietPreference(0.95f);
             agent->addCapability(std::make_unique<MoveCapability>(1.6f, 0.008f, 0.0014f, 20));
-            agent->addCapability(std::make_unique<PredatorHuntCapability>(6.0f, 18.0f, 14.0f, 0.025f));
+            agent->addCapability(std::make_unique<PredatorHuntCapability>(6.0f, 18.0f, 14.0f, 0.025f, gd_radius, gd_per_ally, gd_max_reduction));
             agent->addCapability(std::make_unique<AttackCapability>(5.0f, 0.85f, 0.0f, 0.03f));
             // outputs: Move 2 + Hunt 1 + Attack 3 = 6
             break;
@@ -821,7 +890,7 @@ std::unique_ptr<Agent> makeNeatSpeciesAgent(AgentId id,
             // forcing emergent group attack.
             agent->setDietPreference(0.90f);
             agent->addCapability(std::make_unique<MoveCapability>(2.0f, 0.006f, 0.0012f, 20));
-            agent->addCapability(std::make_unique<PredatorHuntCapability>(5.0f, 4.0f, 5.0f, 0.02f));
+            agent->addCapability(std::make_unique<PredatorHuntCapability>(5.0f, 4.0f, 5.0f, 0.02f, gd_radius, gd_per_ally, gd_max_reduction));
             agent->addCapability(std::make_unique<AttackCapability>(4.0f, 0.50f, 0.0f, 0.022f));
             // outputs: Move 2 + Hunt 1 + Attack 3 = 6
             break;
@@ -835,7 +904,7 @@ std::unique_ptr<Agent> makeNeatSpeciesAgent(AgentId id,
             // dissolves (handled in PredatorHuntCapability).
             agent->setDietPreference(0.92f);
             agent->addCapability(std::make_unique<MoveCapability>(2.6f, 0.009f, 0.0015f, 20));
-            agent->addCapability(std::make_unique<PredatorHuntCapability>(4.5f, 14.0f, 10.0f, 0.022f));
+            agent->addCapability(std::make_unique<PredatorHuntCapability>(4.5f, 14.0f, 10.0f, 0.022f, gd_radius, gd_per_ally, gd_max_reduction));
             agent->addCapability(std::make_unique<AttackCapability>(3.5f, 0.75f, 0.0f, 0.028f));
             agent->addCapability(std::make_unique<StealthCapability>(3.0f, 0.05f));
             // outputs: Move 2 + Hunt 1 + Attack 3 + Stealth 0 = 6
@@ -853,7 +922,7 @@ std::unique_ptr<Agent> makeNeatSpeciesAgent(AgentId id,
             agent->setScavengeEfficiency(3.0f);
             agent->addCapability(std::make_unique<MoveCapability>(2.2f, 0.004f, 0.001f, 20, /*aerial=*/true));
             agent->addCapability(std::make_unique<EatCapability>(5.0f, 54.0f));
-            agent->addCapability(std::make_unique<PredatorHuntCapability>(4.0f, 7.0f, 5.0f, 0.018f));
+            agent->addCapability(std::make_unique<PredatorHuntCapability>(4.0f, 7.0f, 5.0f, 0.018f, gd_radius, gd_per_ally, gd_max_reduction));
             agent->addCapability(std::make_unique<AttackCapability>(3.0f, 0.10f, 0.0f, 0.018f));
             agent->addCapability(std::make_unique<FleeCapability>(8.0f, 0.8f, 0.012f, prey_flee_params));
             // outputs: Move 2 + Eat 0 + Hunt 1 + Attack 3 + Flee 1 = 7
@@ -870,7 +939,7 @@ std::unique_ptr<Agent> makeNeatSpeciesAgent(AgentId id,
             agent->setDamageThreshold(6.0f);
             agent->addCapability(std::make_unique<MoveCapability>(1.7f, 0.005f, 0.0011f, 20));
             agent->addCapability(std::make_unique<EatCapability>(4.0f, 42.0f));
-            agent->addCapability(std::make_unique<PredatorHuntCapability>(4.0f, 7.0f, 5.0f, 0.02f));
+            agent->addCapability(std::make_unique<PredatorHuntCapability>(4.0f, 7.0f, 5.0f, 0.02f, gd_radius, gd_per_ally, gd_max_reduction));
             agent->addCapability(std::make_unique<AttackCapability>(3.8f, 0.35f, 0.0f, 0.022f));
             agent->addCapability(std::make_unique<FleeCapability>(7.0f, 0.7f, 0.012f, prey_flee_params));
             // outputs: Move 2 + Eat 0 + Hunt 1 + Attack 3 + Flee 1 = 7
@@ -1022,7 +1091,7 @@ std::unique_ptr<Agent> makeBackgroundPredator(AgentId id,
     agent->addPerception(std::make_unique<SelfPerception>(kInitialEnergy, 3000.0));
     agent->addPerception(std::make_unique<NearestFoodPerception>());
     agent->addCapability(std::make_unique<MoveCapability>(2.0f, 0.006f, 0.0012f, 20));
-    agent->addCapability(std::make_unique<PredatorHuntCapability>(5.0f, 12.0f, 8.0f, 0.02f));
+    agent->addCapability(std::make_unique<PredatorHuntCapability>(5.0f, 12.0f, 8.0f, 0.02f, config.population.group_defense_radius, config.population.group_defense_per_ally, config.population.group_defense_max_reduction));
     agent->addCapability(std::make_unique<DriveTickCapability>(/*sense_radius=*/18.0f));
     // L1 (Final Blueprint): thermal regulation R-001 for predator.
     agent->addCapability(std::make_unique<ThermalTickCapability>());
@@ -1160,7 +1229,11 @@ void stampLifecycleAndLineage(Agent& agent,
         // We detect "founder vs child" via lineage_id: PopulationLayer
         // passes 0 here for children and overwrites it later, founders
         // get a positive lineage from seedBootstrapPopulation.
-        if (archetype != SpeciesArchetype::Protagonist && lineage_id != 0) {
+        const bool protagonist_can_reproduce =
+            archetype == SpeciesArchetype::Protagonist
+            && config.population.protagonist_reproduction_enabled;
+        if ((archetype != SpeciesArchetype::Protagonist || protagonist_can_reproduce)
+            && lineage_id != 0) {
             std::uniform_real_distribution<double> age_frac(0.0, 0.85);
             agent.setAgeSeconds(static_cast<SimTimeSeconds>(my_max_age * age_frac(jitter_rng)));
         }
@@ -1188,6 +1261,7 @@ void seedBootstrapPopulation(World2D& world,
             if (genome == nullptr) continue;
             auto agent = makeProtagonistAgent(AgentId{next_agent_id++}, *genome, config, rng, base_layer);
             stampLifecycleAndLineage(*agent, SpeciesArchetype::Protagonist, config, next_lineage++, rng);
+            agent->setGenomeArchive(genome->clone());
             agent_layer->addAgent(std::move(agent), world);
             next_genome_id = std::max(next_genome_id, genome->id().value + 1);
         }
@@ -1232,6 +1306,7 @@ void seedTrainingPopulation(World2D& world,
         }
         auto agent = makeProtagonistAgent(AgentId{next_agent_id++}, *genome, config, rng, base_layer);
         stampLifecycleAndLineage(*agent, SpeciesArchetype::Protagonist, config, next_lineage++, rng);
+        agent->setGenomeArchive(genome->clone());
         agent_layer->addAgent(std::move(agent), world);
     }
 
@@ -1264,10 +1339,58 @@ std::unique_ptr<Agent> makeChildFromParents(const Agent& parent_a,
                                             GenomeId new_genome_id,
                                             const ProtagonistEcologyConfig& config,
                                             std::mt19937& rng) {
-    // Protagonist breeding happens cross-episode through ProtagonistEvolution;
-    // skip in-world for now.
     const auto archetype = static_cast<SpeciesArchetype>(parent_a.archetypeTag());
-    if (archetype == SpeciesArchetype::Protagonist) return nullptr;
+    if (archetype == SpeciesArchetype::Protagonist) {
+        if (!config.population.protagonist_reproduction_enabled) return nullptr;
+        const Agent& src = (parent_a.fitness() >= parent_b.fitness()) ? parent_a : parent_b;
+        const IGenome* src_genome = src.genomeArchive();
+        if (src_genome == nullptr) return nullptr;
+
+        auto child_genome_base = src_genome->clone();
+        auto* child_proto = dynamic_cast<ProtagonistGenome*>(child_genome_base.get());
+        if (child_proto == nullptr) return nullptr;
+        child_proto->setId(new_genome_id);
+
+        // Match the background-species bridge: in-world reproduction uses a
+        // small micro-mutation, while cross-episode evolution remains the
+        // primary protagonist search process.
+        std::normal_distribution<float> noise(0.0f, 0.08f);
+        auto perturb_weights = [&](std::vector<float>& values) {
+            for (float& value : values) {
+                value += noise(rng);
+                if (value > 5.0f) value = 5.0f;
+                if (value < -5.0f) value = -5.0f;
+            }
+        };
+        perturb_weights(child_proto->inputHiddenWeights());
+        perturb_weights(child_proto->hiddenBias());
+        perturb_weights(child_proto->hiddenActionWeights());
+        perturb_weights(child_proto->actionBias());
+        perturb_weights(child_proto->hiddenInterfaceWeights());
+        perturb_weights(child_proto->interfaceBias());
+        perturb_weights(child_proto->cfcBackboneWeights());
+        perturb_weights(child_proto->cfcBackboneBias());
+        perturb_weights(child_proto->cfcGateWeights());
+        perturb_weights(child_proto->cfcGateBias());
+        perturb_weights(child_proto->cfcActionWeights());
+        perturb_weights(child_proto->cfcActionBias());
+        perturb_weights(child_proto->gruInputWeights());
+        perturb_weights(child_proto->gruHiddenWeights());
+        perturb_weights(child_proto->gruBias());
+        perturb_weights(child_proto->gruActionWeights());
+        perturb_weights(child_proto->gruActionBias());
+
+        auto child = makeProtagonistAgent(new_agent_id, *child_proto, config, rng, nullptr);
+        if (child == nullptr) return nullptr;
+        const Vec2 pa = parent_a.position();
+        const Vec2 pb = parent_b.position();
+        std::uniform_real_distribution<float> jitter(-1.5f, 1.5f);
+        child->setPosition(Vec2{(pa.x + pb.x) * 0.5f + jitter(rng),
+                                (pa.y + pb.y) * 0.5f + jitter(rng)});
+        stampLifecycleAndLineage(*child, archetype, config, /*lineage=*/0, rng);
+        child->setGenomeArchive(std::move(child_genome_base));
+        return child;
+    }
 
     // Pick the more fit parent's genome as the source for cloning.
     const Agent& src = (parent_a.fitness() >= parent_b.fitness()) ? parent_a : parent_b;

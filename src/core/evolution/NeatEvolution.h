@@ -45,6 +45,15 @@ public:
         const std::vector<IGenome*>& current_genomes,
         const std::vector<std::pair<GenomeId, GenomeId>>* mating_pairs = nullptr) override;
 
+    // Same as reproduce(), but targets an explicit next-generation size.
+    // The interface method above keeps the historical evaluated.size()
+    // contract for existing callers.
+    std::vector<std::unique_ptr<IGenome>> reproduceWithPopulationSize(
+        const std::vector<EvaluatedIndividual>& evaluated,
+        const std::vector<IGenome*>& current_genomes,
+        std::size_t population_size,
+        const std::vector<std::pair<GenomeId, GenomeId>>* mating_pairs = nullptr);
+
     const char* name() const override;
 
     InnovationTracker& innovationTracker();

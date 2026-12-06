@@ -14,6 +14,7 @@
 #include "core/world/layers/WeatherLayer.h"
 #include "world/BaseLayer.h"
 #include "world/CampfireLayer.h"
+#include "world/EdgeExposureLayer.h"
 #include "world/TerritoryMarkLayer.h"
 #include "world/InterventionDirectorLayer.h"
 #include "world/BackgroundMemoryLayer.h"
@@ -275,8 +276,14 @@ std::unique_ptr<World2D> createBootstrapWorld(const ProtagonistEcologyConfig& co
             config.worksite.type_dist_shelter,
             config.worksite.type_dist_storage,
             config.worksite.type_dist_lookout);
+        const bool prebuilt_at_base = config.worksite.prebuilt_at_base && config.base.enabled;
         worksite_layer->setPassiveAbsorptionEnabled(config.worksite.passive_absorption_enabled);
         world->addLayer(std::move(worksite_layer));
+        if (prebuilt_at_base) {
+            if (auto* attached_worksite = world->getLayer<WorksiteLayer>(); attached_worksite != nullptr) {
+                attached_worksite->spawnCompletedAt(config.base.center);
+            }
+        }
     }
 
     if (config.intervention.enabled) {
@@ -384,15 +391,27 @@ std::unique_ptr<World2D> createBootstrapWorld(const ProtagonistEcologyConfig& co
             config.random_seed + 6000));
     }
 
+    if (config.edge_exposure.enabled) {
+        world->addLayer(std::make_unique<EdgeExposureLayer>(EdgeExposureLayer::Coefficients{
+            .margin = config.edge_exposure.margin,
+            .energy_drain_per_second = config.edge_exposure.energy_drain_per_second,
+        .inward_push_per_second = config.edge_exposure.inward_push_per_second,
+            .push_decay_scale = config.edge_exposure.push_decay_scale,
+            .push_predators = config.edge_exposure.push_predators,
+        }));
+    }
+
     // Layer 4 (FINAL_BLUEPRINT.md): population / lifecycle / reproduction.
     if (config.population.enabled) {
         PopulationLayer::Coefficients pc;
         pc.reproduction_check_interval     = config.population.reproduction_check_interval;
+        pc.protagonist_reproduction_enabled = config.population.protagonist_reproduction_enabled;
         pc.reproduction_radius             = config.population.reproduction_radius;
         pc.reproduction_min_energy         = config.population.reproduction_min_energy;
         pc.reproduction_energy_cost        = config.population.reproduction_energy_cost;
         pc.juvenile_initial_energy         = config.population.juvenile_initial_energy;
         pc.reproduction_cooldown_sec       = config.population.reproduction_cooldown_sec;
+        pc.predator_reproduction_cooldown_multiplier = config.population.predator_reproduction_cooldown_multiplier;
         pc.juvenile_initial_cooldown_sec   = config.population.juvenile_initial_cooldown_sec;
         pc.elder_extra_mortality_per_sec   = config.population.elder_extra_mortality_per_sec;
         pc.max_living_agents               = config.population.max_living_agents;

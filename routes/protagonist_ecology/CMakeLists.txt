@@ -70,6 +70,7 @@ set(PROTAGONIST_ECOLOGY_ROUTE_SOURCES
     world/BackgroundMemoryLayer.cpp
     world/BaseLayer.cpp
     world/CampfireLayer.cpp
+    world/EdgeExposureLayer.cpp
     world/TerritoryMarkLayer.cpp
     world/InterventionDirectorLayer.cpp
     world/MemoryTrialLayer.cpp
@@ -236,6 +237,9 @@ target_link_libraries(neural-eco-resident-parity PRIVATE neural_eco::route_prota
 
 add_executable(neural-eco-recurrent-cfc-prototype runtime/test_recurrent_cfc.cpp)
 target_link_libraries(neural-eco-recurrent-cfc-prototype PRIVATE neural_eco::route_protagonist)
+
+add_executable(neural-eco-recurrent-gru-prototype runtime/test_recurrent_gru.cpp)
+target_link_libraries(neural-eco-recurrent-gru-prototype PRIVATE neural_eco::route_protagonist)
 
 add_executable(neural-eco-batched-cfc-bench runtime/test_batched_cfc.cpp)
 target_link_libraries(neural-eco-batched-cfc-bench PRIVATE neural_eco::route_protagonist)
