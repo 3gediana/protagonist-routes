@@ -395,6 +395,8 @@ struct ProtagonistBrainConfig {
     bool goal_manager_enabled{true};
     bool goal_action_assist_enabled{false};
     float goal_action_assist_probability{1.0f};
+    float goal_action_assist_final_probability{-1.0f};
+    std::size_t goal_action_assist_fade_generations{0};
     bool predator_warn_enabled{true};
     bool hunt_enabled{true};
     float hunt_radius{5.0f};

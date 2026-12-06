@@ -4748,6 +4748,19 @@ int ProtagonistEcologyRuntime::runTraining() {
                 // generation onto the per-episode config so createProtagonist can
                 // compute the annealed view-cone (difficulty = f(generation)).
                 generation_route.current_generation = generation;
+                if (generation_route.protagonist.goal_action_assist_final_probability >= 0.0f
+                    && generation_route.protagonist.goal_action_assist_fade_generations > 0) {
+                    const float denom = static_cast<float>(std::max<std::size_t>(1, generation_route.protagonist.goal_action_assist_fade_generations - 1));
+                    const float progress = std::min(1.0f, static_cast<float>(generation) / denom);
+                    generation_route.protagonist.goal_action_assist_probability =
+                        route.protagonist.goal_action_assist_probability
+                        + (generation_route.protagonist.goal_action_assist_final_probability - route.protagonist.goal_action_assist_probability) * progress;
+                    if (episode == 0) {
+                        LOG_INFO("ProtagonistEcologyRuntime: generation {} goal_action_assist_probability={:.3f}",
+                                 generation,
+                                 generation_route.protagonist.goal_action_assist_probability);
+                    }
+                }
                 generation_route.random_seed = route.random_seed
                     + static_cast<std::uint32_t>(generation * 9973 + 17)
                     + static_cast<std::uint32_t>(episode * 131);
