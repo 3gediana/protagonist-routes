@@ -5384,6 +5384,12 @@ int ProtagonistEcologyRuntime::runTraining() {
             behavior.cooperative_worksite_deliveries_total += r.behavior.cooperative_worksite_deliveries_total;
             behavior.cooperative_delivery_participations_total += r.behavior.cooperative_delivery_participations_total;
             behavior.cooperative_team_seconds += r.behavior.cooperative_team_seconds;
+            behavior.cooperative_closest_worksite_distance = std::min(
+                behavior.cooperative_closest_worksite_distance,
+                r.behavior.cooperative_closest_worksite_distance);
+            behavior.cooperative_target_inside_seconds += r.behavior.cooperative_target_inside_seconds;
+            behavior.cooperative_blocked_inside_seconds += r.behavior.cooperative_blocked_inside_seconds;
+            behavior.cooperative_no_valid_target_seconds += r.behavior.cooperative_no_valid_target_seconds;
             behavior.storage_forwarded_deposits_stick += r.behavior.storage_forwarded_deposits_stick;
             behavior.storage_forwarded_deposits_stone += r.behavior.storage_forwarded_deposits_stone;
             behavior.completed_worksites += r.behavior.completed_worksites;
