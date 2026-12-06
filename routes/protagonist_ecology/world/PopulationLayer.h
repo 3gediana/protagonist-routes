@@ -124,6 +124,7 @@ public:
     std::size_t totalBirths() const { return total_births_; }
     std::size_t totalDeaths() const { return total_deaths_; }
     std::size_t deathsByCause(Agent::DeathCause c) const;
+    std::size_t protagonistDeathsByCause(Agent::DeathCause c) const;
     SimTimeSeconds simTime() const { return sim_time_; }
 
     // ---- Cross-episode bridge ----
@@ -155,6 +156,7 @@ private:
     std::size_t total_births_ = 0;
     std::size_t total_deaths_ = 0;
     std::array<std::size_t, 9> deaths_by_cause_{};
+    std::array<std::size_t, 9> protagonist_deaths_by_cause_{};
 
     // L1 #1 cross-episode reproduction bridge. Cleared on resetStatistics()
     // and drained externally via drainBornChildren().

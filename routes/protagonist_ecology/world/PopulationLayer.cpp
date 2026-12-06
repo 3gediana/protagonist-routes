@@ -23,6 +23,7 @@ void PopulationLayer::onAttach(IWorld& /*world*/) {
     sim_time_ = 0.0;
     last_check_time_ = -1.0e9;
     deaths_by_cause_.fill(0);
+    protagonist_deaths_by_cause_.fill(0);
     total_births_ = 0;
     total_deaths_ = 0;
 }
@@ -53,6 +54,11 @@ std::size_t PopulationLayer::deathsByCause(Agent::DeathCause c) const {
     return idx < deaths_by_cause_.size() ? deaths_by_cause_[idx] : 0;
 }
 
+std::size_t PopulationLayer::protagonistDeathsByCause(Agent::DeathCause c) const {
+    const auto idx = static_cast<std::size_t>(c);
+    return idx < protagonist_deaths_by_cause_.size() ? protagonist_deaths_by_cause_[idx] : 0;
+}
+
 void PopulationLayer::tick(IWorld& world, float dt) {
     sim_time_ += static_cast<SimTimeSeconds>(dt);
 
@@ -74,6 +80,9 @@ void PopulationLayer::tick(IWorld& world, float dt) {
                 a->killWithCause(Agent::DeathCause::OldAge);
                 ++total_deaths_;
                 ++deaths_by_cause_[static_cast<std::size_t>(Agent::DeathCause::OldAge)];
+                if (a->archetypeTag() == 0) {
+                    ++protagonist_deaths_by_cause_[static_cast<std::size_t>(Agent::DeathCause::OldAge)];
+                }
                 a->markDeathCounted();
                 continue;
             }
@@ -88,6 +97,9 @@ void PopulationLayer::tick(IWorld& world, float dt) {
                     a->killWithCause(Agent::DeathCause::Disease);
                     ++total_deaths_;
                     ++deaths_by_cause_[static_cast<std::size_t>(Agent::DeathCause::Disease)];
+                    if (a->archetypeTag() == 0) {
+                        ++protagonist_deaths_by_cause_[static_cast<std::size_t>(Agent::DeathCause::Disease)];
+                    }
                     a->markDeathCounted();
                 }
             }
@@ -117,6 +129,9 @@ void PopulationLayer::tick(IWorld& world, float dt) {
         ++total_deaths_;
         if (static_cast<std::size_t>(cause) < deaths_by_cause_.size()) {
             ++deaths_by_cause_[static_cast<std::size_t>(cause)];
+            if (a->archetypeTag() == 0) {
+                ++protagonist_deaths_by_cause_[static_cast<std::size_t>(cause)];
+            }
         }
         a->markDeathCounted();
     }

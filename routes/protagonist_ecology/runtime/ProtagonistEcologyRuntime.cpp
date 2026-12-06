@@ -366,6 +366,14 @@ struct BehaviorAccumulator {
     double cooperative_co_presence_seconds{0.0};
     std::size_t survived_protagonists{0};
     std::size_t total_protagonists{0};
+    std::size_t protagonist_deaths_starvation{0};
+    std::size_t protagonist_deaths_dehydration{0};
+    std::size_t protagonist_deaths_predation{0};
+    std::size_t protagonist_deaths_combat{0};
+    std::size_t protagonist_deaths_old_age{0};
+    std::size_t protagonist_deaths_disease{0};
+    std::size_t protagonist_deaths_thermal{0};
+    std::size_t protagonist_deaths_unknown{0};
     double dnc_usage_mean_sum{0.0};
     double dnc_write_peak_sum{0.0};
     double dnc_read_peak_sum{0.0};
@@ -3499,6 +3507,17 @@ void evaluatePopulation(World2D& world,
             ++behavior.survived_protagonists;
         }
     }
+    if (const auto* pop_layer = world.getLayer<PopulationLayer>()) {
+        using DeathCause = Agent::DeathCause;
+        behavior.protagonist_deaths_starvation += pop_layer->protagonistDeathsByCause(DeathCause::Starvation);
+        behavior.protagonist_deaths_dehydration += pop_layer->protagonistDeathsByCause(DeathCause::Dehydration);
+        behavior.protagonist_deaths_predation += pop_layer->protagonistDeathsByCause(DeathCause::Predation);
+        behavior.protagonist_deaths_combat += pop_layer->protagonistDeathsByCause(DeathCause::Combat);
+        behavior.protagonist_deaths_old_age += pop_layer->protagonistDeathsByCause(DeathCause::OldAge);
+        behavior.protagonist_deaths_disease += pop_layer->protagonistDeathsByCause(DeathCause::Disease);
+        behavior.protagonist_deaths_thermal += pop_layer->protagonistDeathsByCause(DeathCause::Thermal);
+        behavior.protagonist_deaths_unknown += pop_layer->protagonistDeathsByCause(DeathCause::Unknown);
+    }
 
     // L5 #11: must_build_to_survive episode-end penalty. For protagonists
     // that completed the episode WITHOUT a single BuildWorksite goal
@@ -4329,6 +4348,7 @@ int ProtagonistEcologyRuntime::runTraining() {
                  << "completed_worksites,worksite_completion_events,active_fires,chop_attempts,chop_successes,"
                  << "craft_attempts,craft_successes,throw_attempts,throw_hits,hunt_attempts,hunt_successes,"
                  << "drank_water_events,signal_emits,signal_response_events,signal_co_attendance,cooperative_co_presence_seconds,"
+                 << "deaths_starvation,deaths_dehydration,deaths_predation,deaths_combat,deaths_old_age,deaths_disease,deaths_thermal,deaths_unknown,"
                  << "dnc_usage_mean_avg,dnc_write_peak_avg,dnc_read_peak_avg,dnc_precedence_peak_avg,dnc_samples\n";
 
     std::ofstream species_csv(run_dir / "species_metrics.csv", std::ios::out | std::ios::trunc);
@@ -4996,6 +5016,14 @@ int ProtagonistEcologyRuntime::runTraining() {
             behavior.cooperative_co_presence_seconds += r.behavior.cooperative_co_presence_seconds;
             behavior.survived_protagonists += r.behavior.survived_protagonists;
             behavior.total_protagonists += r.behavior.total_protagonists;
+            behavior.protagonist_deaths_starvation += r.behavior.protagonist_deaths_starvation;
+            behavior.protagonist_deaths_dehydration += r.behavior.protagonist_deaths_dehydration;
+            behavior.protagonist_deaths_predation += r.behavior.protagonist_deaths_predation;
+            behavior.protagonist_deaths_combat += r.behavior.protagonist_deaths_combat;
+            behavior.protagonist_deaths_old_age += r.behavior.protagonist_deaths_old_age;
+            behavior.protagonist_deaths_disease += r.behavior.protagonist_deaths_disease;
+            behavior.protagonist_deaths_thermal += r.behavior.protagonist_deaths_thermal;
+            behavior.protagonist_deaths_unknown += r.behavior.protagonist_deaths_unknown;
             behavior.dnc_usage_mean_sum += r.behavior.dnc_usage_mean_sum;
             behavior.dnc_write_peak_sum += r.behavior.dnc_write_peak_sum;
             behavior.dnc_read_peak_sum += r.behavior.dnc_read_peak_sum;
@@ -5545,6 +5573,14 @@ int ProtagonistEcologyRuntime::runTraining() {
                      << behavior.signal_response_events << ','
                      << behavior.signal_co_attendance << ','
                      << behavior.cooperative_co_presence_seconds << ','
+                     << behavior.protagonist_deaths_starvation << ','
+                     << behavior.protagonist_deaths_dehydration << ','
+                     << behavior.protagonist_deaths_predation << ','
+                     << behavior.protagonist_deaths_combat << ','
+                     << behavior.protagonist_deaths_old_age << ','
+                     << behavior.protagonist_deaths_disease << ','
+                     << behavior.protagonist_deaths_thermal << ','
+                     << behavior.protagonist_deaths_unknown << ','
                      << dnc_usage_mean_avg << ','
                      << dnc_write_peak_avg << ','
                      << dnc_read_peak_avg << ','
