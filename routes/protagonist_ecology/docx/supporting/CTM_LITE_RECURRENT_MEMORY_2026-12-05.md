@@ -506,3 +506,29 @@ archive-reset 并不是完全失去行为：gen95 ep0 的 tail trace 仍记录 p
 这轮 object-cost run 的 completion 出现在 gen76/79/80/86/87，材料组成均为合理的 `2+ stick` 与 `1+ stone`；后期 completion 又消失，但 gen88–95 仍持续有零星送料和较多入库。因为它同时降低了 throw spam、提高了入库/配送/建成，parent session 的“给物体操作真实物理成本”方向值得集成。
 
 但必须诚实记录一个 reward 漏洞：这轮初步 run 仍设置 `gather_stick=2 / gather_stone=2 / throw_attempt=-0.2`，而 throw 不触发 `object_drop_penalty`。因此理论上 pickup+throw 同一件材料仍有每轮 `+1.8` goal reward 的振荡激励。strict delivery/completion 本身不是假阳性（仍必须真实送入工地），但 selection 可能受到了这个漏洞污染。 review 后已把后续 costalign 配置改为 `gather_stick=0 / gather_stone=0`：拾取本身不再给直接奖励，物流只通过入库/送工地获得正向回报。第一轮 gen76 没有立刻 completion，也说明初步 run 的 gen76 双建成可能包含运气成分；是否真正稳健，要看 gather-neutral 复跑的 20 代结果。
+
+### costalign：修正 pickup reward 漏洞后，自治建设反而更稳定
+
+`goaloff_costalign` 使用与初步 object-cost run 相同的 seed118 noarchive checkpoint、goaloff、无 action assist、自然 progression 和 strict worksite，但把 `gather_stick/gather_stone` 归零，消除 pickup+throw 振荡的正向 shaping。20 代结果：
+
+| 指标 | 结果 |
+|---|---:|
+| 真实送工地材料 | 55 |
+| strict worksite completion | 11 |
+| nonzero-delivery episodes | 23/40 |
+| 入库 | 251 |
+| survivor-episodes | 400 |
+| throw attempts | 23019 |
+| completion 出现代数 | gen77/82/83/86/88/91/94/95 |
+| last5（gen92-95） | 11 送料 / 2 completion / 58 入库 / 82 survivor-episodes |
+
+最重要的是 tail trace 直接记录了长时间跨度的自主补料：
+
+- gen94 ep0：protagonist `3` 先在 tick1567 送 stone；protagonist `12` 在 tick3450/4010 送两根 stick，并在 tick4010 开始 assembly，tick4086 建成。完成后 protagonist `12` 又在 tick4470 开始给第二个工地送 stick。
+- gen95 ep0：protagonist `7` 在 tick1968/1979 送两根 stick；protagonist `11` 在 tick4345 送 stone，随后 assembly，tick4402 建成。完成后 protagonist `11` 又在 tick4430 开始给第二个工地送 stone。
+
+这说明行为不是被动吸收，也不是单 tick 巧合：agent 能在很长时间间隔后补齐缺失材料，并在完成后转向下一个工地。它仍不是完全稳定的“工业文明”：不少 episode 为 0，第二个工地通常来不及完成，completion 仍集中在部分 episode。可信表述应为：**在去掉规则 GoalManager、去掉 action assist、清空旧 archive、给物体操作真实成本并消除 pickup 振荡奖励后，population 仍能自发维持一条间歇但反复出现的 strict 建设链**。
+
+物种空间分布也开始符合“分化而非挤角落”的方向。costalign 末期主角 centroid 约 `(79,99)`，靠近 base/worksite 定居点且 corner fraction 仅约 `0.05`，更像定居/建设聚集而不是边界伪影；large herbivore 与 small forager entropy 约 `0.98/0.95`，几乎全图分散；pack predator 偏右侧，ambush predator 偏左边缘，scavenger 偏下方，omnivore 偏左中。捕食者仍有明显边缘偏好，尚需和 niche/boundary 分支合并验证，但至少不同物种已经不再共享同一个角落模式。
+
+下一步已从 costalign `checkpoint_gen95` 继续训练 seed120：物理/奖励语义不变、保留当前新 archive、episode 延长到 800 tick。目标不是再证明脑结构，而是测试这条群体能否从“单工地间歇建成”走向“多工地连续建设”。
