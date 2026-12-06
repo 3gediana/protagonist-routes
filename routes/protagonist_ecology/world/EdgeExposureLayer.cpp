@@ -15,7 +15,8 @@ void EdgeExposureLayer::onAttach(IWorld& world) {
 }
 
 void EdgeExposureLayer::tick(IWorld& world, float dt) {
-    if (dt <= 0.0f || coeffs_.margin <= 0.0f || coeffs_.energy_drain_per_second <= 0.0f) return;
+    if (dt <= 0.0f || coeffs_.margin <= 0.0f
+        || (coeffs_.energy_drain_per_second <= 0.0f && coeffs_.inward_push_per_second <= 0.0f)) return;
     auto* agent_layer = world.getLayer<AgentLayer>();
     if (agent_layer == nullptr) return;
     const Vec2 size = world.size();
@@ -27,15 +28,32 @@ void EdgeExposureLayer::tick(IWorld& world, float dt) {
         if (edge_dist >= coeffs_.margin) continue;
         const float linear = 1.0f - std::max(0.0f, edge_dist) / coeffs_.margin;
         const float exposure = linear * linear;
-        const float drain = coeffs_.energy_drain_per_second * exposure * dt;
-        if (drain >= agent->energy()) {
-            agent->killWithCause(Agent::DeathCause::Starvation);
-            world.eventBus().publish(events::Event{events::EventType::AgentDied,
-                                                   events::AgentDied{agent->id(), "edge_exposure"},
-                                                   world.currentTick(),
-                                                   world.currentTimeSeconds()});
-        } else {
+        if (coeffs_.energy_drain_per_second > 0.0f) {
+            const float drain = coeffs_.energy_drain_per_second * exposure * dt;
+            if (drain >= agent->energy()) {
+                agent->killWithCause(Agent::DeathCause::Starvation);
+                world.eventBus().publish(events::Event{events::EventType::AgentDied,
+                                                       events::AgentDied{agent->id(), "edge_exposure"},
+                                                       world.currentTick(),
+                                                       world.currentTimeSeconds()});
+                continue;
+            }
             agent->setEnergy(agent->energy() - drain);
+        }
+        if (coeffs_.inward_push_per_second > 0.0f) {
+            Vec2 push{0.0f, 0.0f};
+            const auto side_exposure = [&](float dist) {
+                const float side_linear = 1.0f - std::max(0.0f, dist) / coeffs_.margin;
+                return side_linear * side_linear;
+            };
+            if (pos.x < coeffs_.margin) push.x += side_exposure(pos.x);
+            if (size.x - pos.x < coeffs_.margin) push.x -= side_exposure(size.x - pos.x);
+            if (pos.y < coeffs_.margin) push.y += side_exposure(pos.y);
+            if (size.y - pos.y < coeffs_.margin) push.y -= side_exposure(size.y - pos.y);
+            Vec2 shifted = pos + push * (coeffs_.inward_push_per_second * dt);
+            shifted.x = std::clamp(shifted.x, 0.0f, size.x);
+            shifted.y = std::clamp(shifted.y, 0.0f, size.y);
+            agent->setPosition(shifted);
         }
     }
 }

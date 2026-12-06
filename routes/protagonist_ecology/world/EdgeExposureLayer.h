@@ -4,8 +4,9 @@
 
 namespace neuro::routes::protagonist {
 
-// Exposed-border badlands: cells near the hard map edge cost extra energy.
-// This removes the geometric "corner is safer" exploit without directly
+// Exposed-border badlands: cells near the hard map edge cost extra energy and
+// can optionally exert an inward pressure, like difficult sloping terrain.
+// This reduces the geometric "edge is safer" exploit without directly
 // rewarding or penalizing any particular behavior.
 class EdgeExposureLayer final : public IWorldLayer {
 public:
@@ -14,6 +15,7 @@ public:
     struct Coefficients {
         float margin = 20.0f;
         float energy_drain_per_second = 0.08f;
+        float inward_push_per_second = 0.0f;
     };
 
     explicit EdgeExposureLayer(Coefficients coeffs) : coeffs_(coeffs) {}

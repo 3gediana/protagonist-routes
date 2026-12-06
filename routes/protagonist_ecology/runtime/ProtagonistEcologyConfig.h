@@ -545,6 +545,7 @@ struct ProtagonistEcologyConfig {
         bool enabled{false};
         float margin{20.0f};
         float energy_drain_per_second{0.08f};
+    float inward_push_per_second{0.0f};
     };
 
     bool terrain_enabled{true};
