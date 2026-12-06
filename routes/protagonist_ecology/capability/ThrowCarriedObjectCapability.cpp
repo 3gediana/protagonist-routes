@@ -127,7 +127,11 @@ void ThrowCarriedObjectCapability::apply(IAgent& agent, IWorld& world, std::span
     carried->carried = false;
     carried->velocity = agent.velocity() + dir * throw_speed_;
     carried->pos = best_target != nullptr ? best_target->position() : agent.position() + dir * 2.0f;
-    concrete->setCarriedObject(0);
+    for (auto* carrier : agents->agents()) {
+        if (carrier != nullptr && carrier->carriedObject() == carried->id) {
+            carrier->setCarriedObject(0);
+        }
+    }
     concrete->setEnergy(concrete->energy() - energy_cost_ * dt);
 
     if (best_target != nullptr) {
