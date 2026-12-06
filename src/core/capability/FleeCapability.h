@@ -24,7 +24,8 @@ public:
     FleeCapability(float flee_radius, float flee_speed_boost, float flee_cost,
                    TwoStageFleeParams params,
                    float refuge_seek_strength = 0.0f,
-                   float refuge_search_radius = 100.0f);
+                   float refuge_search_radius = 100.0f,
+                   bool multi_threat_flee = false);
 
     std::size_t consumedOutputs() const override;
     void apply(IAgent& agent, IWorld& world, std::span<const float> outputs, float dt) override;
@@ -37,6 +38,7 @@ private:
     TwoStageFleeParams params_;
     float refuge_seek_strength_;
     float refuge_search_radius_;
+    bool multi_threat_flee_;
     bool refuge_cache_built_ = false;
     std::vector<Vec2> refuge_cells_;
     // Burst/rest cycle state (two-stage mode only).

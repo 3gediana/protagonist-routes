@@ -146,6 +146,9 @@ struct PreyConfig {
     float flee_burst_seconds{0.4f};
     float flee_rest_seconds{2.5f};
     float flee_damage_memory_seconds{6.0f};
+    // Multi-threat flee: sum inverse-distance threat gradients instead of
+    // fleeing only the nearest threat. This makes surrounding prey matter.
+    bool multi_threat_flee{false};
     // G2 cooperative prey: LargeHerbivore kill-burst threshold. 0 keeps
     // the built-in 9.0; raise (e.g. 22) so a single protagonist cannot
     // break it alone and hunters must stack damage together.

@@ -206,6 +206,7 @@ ProtagonistEcologyConfig ProtagonistEcologyConfig::fromConfig(const config::Conf
     out.prey.flee_burst_seconds = config.getOr<float>("world.prey.burst_s", out.prey.flee_burst_seconds);
     out.prey.flee_rest_seconds = config.getOr<float>("world.prey.rest_s", out.prey.flee_rest_seconds);
     out.prey.flee_damage_memory_seconds = config.getOr<float>("world.prey.damage_memory_s", out.prey.flee_damage_memory_seconds);
+    out.prey.multi_threat_flee = config.getOr<bool>("world.prey.multi_threat_flee", out.prey.multi_threat_flee);
     out.prey.large_herbivore_damage_threshold = config.getOr<float>("world.prey.large_herbivore_damage_threshold", out.prey.large_herbivore_damage_threshold);
 
     out.water.enabled = config.getOr<bool>("world.water.enabled", out.water.enabled);

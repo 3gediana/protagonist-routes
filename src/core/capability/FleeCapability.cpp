@@ -20,13 +20,15 @@ FleeCapability::FleeCapability(float flee_radius, float flee_speed_boost, float 
 FleeCapability::FleeCapability(float flee_radius, float flee_speed_boost, float flee_cost,
                                TwoStageFleeParams params,
                                float refuge_seek_strength,
-                               float refuge_search_radius)
+                               float refuge_search_radius,
+                               bool multi_threat_flee)
     : flee_radius_(flee_radius),
       flee_speed_boost_(flee_speed_boost),
       flee_cost_(flee_cost),
       params_(params),
       refuge_seek_strength_(refuge_seek_strength),
-      refuge_search_radius_(refuge_search_radius) {}
+      refuge_search_radius_(refuge_search_radius),
+      multi_threat_flee_(multi_threat_flee) {}
 
 std::size_t FleeCapability::consumedOutputs() const {
     return 1;  // flee intensity [0,1]
@@ -61,6 +63,8 @@ void FleeCapability::apply(IAgent& agent, IWorld& world, std::span<const float> 
     float nearest_dx = 0.0f;
     float nearest_dy = 0.0f;
     float nearest_dist = flee_radius_;
+    float summed_dx = 0.0f;
+    float summed_dy = 0.0f;
     bool threat_found = false;
 
     for (const auto* other : agent_layer->agents()) {
@@ -82,11 +86,18 @@ void FleeCapability::apply(IAgent& agent, IWorld& world, std::span<const float> 
         const float dy = agent.position().y - other->position().y;
         const float dist = std::sqrt(dx * dx + dy * dy);
 
+        if (dist < flee_radius_) {
+            threat_found = true;
+            if (dist > 0.001f) {
+                const float weight = 1.0f / std::max(dist, 1.0f);
+                summed_dx += (dx / dist) * weight;
+                summed_dy += (dy / dist) * weight;
+            }
+        }
         if (dist < nearest_dist) {
             nearest_dist = dist;
             nearest_dx = dx;
             nearest_dy = dy;
-            threat_found = true;
         }
     }
 
@@ -122,15 +133,20 @@ void FleeCapability::apply(IAgent& agent, IWorld& world, std::span<const float> 
         time_mult = 0.6f + 0.4f * light;
     }
 
-    // Flee direction: away from predator
-    const float len = std::sqrt(nearest_dx * nearest_dx + nearest_dy * nearest_dy);
+    // Flee direction: legacy mode uses the nearest threat only. Multi-threat
+    // mode integrates inverse-distance threat gradients, so attackers on one
+    // side produce a coherent escape direction while attackers on opposite
+    // sides cancel the prey's escape vector.
+    const float flee_x = multi_threat_flee_ ? summed_dx : nearest_dx;
+    const float flee_y = multi_threat_flee_ ? summed_dy : nearest_dy;
+    const float len = std::sqrt(flee_x * flee_x + flee_y * flee_y);
     if (len < 0.001f) return;
 
     // Refuge-seeking prey have an innate close-range panic response; the
     // evolved output can still increase the intensity above that floor.
     const float flee_intensity = reflexive_refuge_flee ? std::max(outputs[0], 0.75f) : outputs[0];
     const float boost = flee_speed_boost_ * flee_intensity * time_mult;
-    Vec2 flee_dir{nearest_dx / len, nearest_dy / len};
+    Vec2 flee_dir{flee_x / len, flee_y / len};
 
     if (refuge_seeker) {
         if (!refuge_cache_built_) {
