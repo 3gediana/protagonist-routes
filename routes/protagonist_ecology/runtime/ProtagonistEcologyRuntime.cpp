@@ -1745,7 +1745,8 @@ void evaluatePopulation(World2D& world,
                         // data/runs/_*.csv across every ablation ever run
                         // (which previously grew to multi-GB; see
                         // 2026-05-23 7.07 GB / 110M-row incident).
-                        const std::filesystem::path& debug_csv_dir = {}) {
+                        const std::filesystem::path& debug_csv_dir = {},
+                        std::unordered_map<GenomeId, std::size_t>* out_worksite_materials = nullptr) {
     auto* agent_layer = world.getLayer<AgentLayer>();
     if (agent_layer == nullptr) {
         throw std::runtime_error("AgentLayer missing from protagonist training world");
@@ -2600,6 +2601,9 @@ void evaluatePopulation(World2D& world,
                             : "deposited_stick";
                         record_episode(agent_pos, kind, 0.30f);
                         if (deposit.required_for_active_site) {
+                            if (out_worksite_materials != nullptr) {
+                                ++(*out_worksite_materials)[agent->genomeId()];
+                            }
                             ++behavior.worksite_material_deposits_total;
                             if (deposit.material_type == static_cast<std::uint8_t>(ObjectType::Stone)) {
                                 ++behavior.worksite_material_deposits_stone;
@@ -4239,6 +4243,7 @@ int ProtagonistEcologyRuntime::runTraining() {
     std::vector<std::unique_ptr<IGenome>> population;
     std::size_t start_generation = 0;
     double best_fitness_seen = -std::numeric_limits<double>::infinity();
+    std::size_t best_constructor_count_seen = 0;
     // When resuming a full checkpoint, this points at that checkpoint's
     // triple_world snapshot subdir so the TripleWorldRuntime can restore
     // its borderland/main pools below (empty otherwise = fresh start).
@@ -4289,6 +4294,8 @@ int ProtagonistEcologyRuntime::runTraining() {
             }
             copyIfExists(checkpoint_dir / "best_genome_overall.bin", run_dir / "best_genome_overall.bin");
             copyIfExists(checkpoint_dir / "best_genome_latest.bin", run_dir / "best_genome_latest.bin");
+            copyIfExists(checkpoint_dir / "best_constructor_overall.bin", run_dir / "best_constructor_overall.bin");
+            copyIfExists(checkpoint_dir / "best_constructor_latest.bin", run_dir / "best_constructor_latest.bin");
             resume_triple_world_dir = checkpoint_dir / "triple_world";
             LOG_INFO("ProtagonistEcologyRuntime: resumed full checkpoint from {} (generation={} protagonist_count={} background_species={})",
                      checkpoint_path,
@@ -4310,6 +4317,8 @@ int ProtagonistEcologyRuntime::runTraining() {
             }
             copyIfExists(checkpoint_dir / "best_genome_overall.bin", run_dir / "best_genome_overall.bin");
             copyIfExists(checkpoint_dir / "best_genome_latest.bin", run_dir / "best_genome_latest.bin");
+            copyIfExists(checkpoint_dir / "best_constructor_overall.bin", run_dir / "best_constructor_overall.bin");
+            copyIfExists(checkpoint_dir / "best_constructor_latest.bin", run_dir / "best_constructor_latest.bin");
             LOG_INFO("ProtagonistEcologyRuntime: resumed protagonist population count={} from {}",
                      population.size(),
                      checkpoint_path);
@@ -4717,6 +4726,7 @@ int ProtagonistEcologyRuntime::runTraining() {
             // episode (chop/build/craft/hunt/signal counts). Merged across
             // episodes into the generation-level archive after waitAll.
             std::unordered_map<GenomeId, BehaviorDescriptor> behavior_per_genome;
+            std::unordered_map<GenomeId, std::size_t> worksite_materials_per_genome;
             // L1 #1 in-world reproduction → cross-episode NEAT pool. Drained
             // from this episode's PopulationLayer and grouped by background
             // species slot. Owning entries (genome_clone) are moved into
@@ -4845,7 +4855,7 @@ int ProtagonistEcologyRuntime::runTraining() {
                 }
 
                 EpisodeResult& result = episode_results[episode];
-                evaluatePopulation(*world, generation_route, episode_params, population, background_view, result.behavior, stop_requested_, trace_recorder.get());
+                evaluatePopulation(*world, generation_route, episode_params, population, background_view, result.behavior, stop_requested_, trace_recorder.get(), nullptr, {}, &result.worksite_materials_per_genome);
                 if (episode_runner != nullptr) {
                     LOG_INFO("Batched brain runner: dense_batch={} dense_gpu={} cfc_batch={} cfc_gpu={}",
                              episode_runner->lastBatchSize(),
@@ -4989,6 +4999,7 @@ int ProtagonistEcologyRuntime::runTraining() {
         // submitted to the QualityDiversityArchive after evaluated[] is
         // assembled.
         std::unordered_map<GenomeId, BehaviorDescriptor> behavior_per_genome;
+        std::unordered_map<GenomeId, std::size_t> worksite_materials_per_genome;
 
         // Merge per-episode results into the generation's accumulators.
         for (auto& r : episode_results) {
@@ -4999,6 +5010,9 @@ int ProtagonistEcologyRuntime::runTraining() {
                 for (const auto& [id, fit] : r.species_fitness_sum[i]) {
                     species_fitness_sum[i][id] += fit;
                 }
+            }
+            for (const auto& [id, count] : r.worksite_materials_per_genome) {
+                worksite_materials_per_genome[id] += count;
             }
             for (const auto& [id, bd] : r.behavior_per_genome) {
                 auto& dst = behavior_per_genome[id];
@@ -5660,6 +5674,24 @@ int ProtagonistEcologyRuntime::runTraining() {
 
         // ---- save best protagonist genome ----
         if (!evaluated.empty()) {
+            const auto constructor_it = std::max_element(
+                worksite_materials_per_genome.begin(), worksite_materials_per_genome.end(),
+                [](const auto& a, const auto& b) { return a.second < b.second; });
+            if (constructor_it != worksite_materials_per_genome.end() && constructor_it->second > 0) {
+                for (const auto& genome : population) {
+                    if (genome == nullptr || genome->id() != constructor_it->first) continue;
+                    if (const auto* protagonist_genome = dynamic_cast<const ProtagonistGenome*>(genome.get()); protagonist_genome != nullptr) {
+                        protagonist_genome->saveToFile(run_dir / "best_constructor_latest.bin");
+                        if (constructor_it->second > best_constructor_count_seen) {
+                            best_constructor_count_seen = constructor_it->second;
+                            protagonist_genome->saveToFile(run_dir / "best_constructor_overall.bin");
+                        }
+                        LOG_INFO("Constructor genome {} delivered {} required worksite materials in gen {}",
+                                 constructor_it->first.value, constructor_it->second, generation);
+                    }
+                    break;
+                }
+            }
             auto best_it = std::max_element(evaluated.begin(), evaluated.end(),
                 [](const EvaluatedIndividual& a, const EvaluatedIndividual& b) {
                     return a.fitness < b.fitness;
@@ -5828,6 +5860,8 @@ int ProtagonistEcologyRuntime::runTraining() {
                 });
             copyIfExists(run_dir / "best_genome_overall.bin", checkpoint_dir / "best_genome_overall.bin");
             copyIfExists(run_dir / "best_genome_latest.bin", checkpoint_dir / "best_genome_latest.bin");
+            copyIfExists(run_dir / "best_constructor_overall.bin", checkpoint_dir / "best_constructor_overall.bin");
+            copyIfExists(run_dir / "best_constructor_latest.bin", checkpoint_dir / "best_constructor_latest.bin");
 
             // L6: persist the TripleWorldRuntime borderland + main_world
             // pools (plus curriculum unlock state) INTO the checkpoint so a
