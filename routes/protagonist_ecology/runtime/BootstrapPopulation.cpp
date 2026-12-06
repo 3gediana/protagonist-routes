@@ -623,7 +623,8 @@ std::unique_ptr<Agent> makeProtagonistAgent(AgentId id,
             config.protagonist.mate_seek_speed,
             config.protagonist.mate_seek_cost,
             config.protagonist.mate_seek_threat_abort_radius,
-            config.protagonist.mate_seek_min_energy));
+            std::max(config.protagonist.mate_seek_min_energy,
+                     config.population.reproduction_min_energy)));
     }
     agent->addCapability(std::make_unique<EatCapability>(kEatRadius, kEatRate));
     if (config.signal.enabled) {
