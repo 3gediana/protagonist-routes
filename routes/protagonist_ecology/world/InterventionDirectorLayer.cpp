@@ -254,6 +254,22 @@ bool InterventionDirectorLayer::execute(const Request& request, IWorld& world) {
                      return Vec2::distanceSquared(candidate, base_->stockpileCenter()) > pickup_safe_radius * pickup_safe_radius
                          && !overlaps_active_worksite(candidate);
                  };
+                 const Worksite* transport_target = nullptr;
+                 float transport_target_dist_sq = 0.0f;
+                 if (worksite_ != nullptr) {
+                     for (const auto& site : worksite_->sites()) {
+                         if (!site.active || site.completed
+                             || (site.stored_stones >= site.required_stones
+                                 && site.stored_heavy_stones >= site.required_heavy_stones)) {
+                             continue;
+                         }
+                         const float dist_sq = Vec2::distanceSquared(site.position, base_->stockpileCenter());
+                         if (transport_target == nullptr || dist_sq < transport_target_dist_sq) {
+                             transport_target = &site;
+                             transport_target_dist_sq = dist_sq;
+                         }
+                     }
+                 }
                  bool found_transport_position = false;
                  if (agents_ != nullptr) {
                      std::vector<Agent*> empty_protagonists;
@@ -300,7 +316,12 @@ bool InterventionDirectorLayer::execute(const Request& request, IWorld& world) {
                      if (best_cluster_size < 2) {
                          find_best_cluster(empty_protagonists);
                      }
-                     if (best_cluster_size >= 2) {
+                     bool use_cluster = best_cluster_size >= 2;
+                     if (use_cluster && transport_target != nullptr
+                         && Vec2::distanceSquared(best_centroid, transport_target->position) > 35.0f * 35.0f) {
+                         use_cluster = false;
+                     }
+                     if (use_cluster) {
                          std::uniform_real_distribution<float> jitter(-1.5f, 1.5f);
                          for (int attempt = 0; attempt < 12 && !found_transport_position; ++attempt) {
                              const Vec2 candidate = clampToWorld(
@@ -310,6 +331,26 @@ bool InterventionDirectorLayer::execute(const Request& request, IWorld& world) {
                                  spawn_position = candidate;
                                  found_transport_position = true;
                              }
+                         }
+                     }
+                 }
+                 if (!found_transport_position && transport_target != nullptr) {
+                     const Vec2 target_trail = transport_target->position - base_->stockpileCenter();
+                     const float target_trail_len = target_trail.length();
+                     Vec2 target_normal{0.0f, 1.0f};
+                     if (target_trail_len > 0.0001f) {
+                         target_normal = Vec2{-target_trail.y / target_trail_len, target_trail.x / target_trail_len};
+                     }
+                     std::uniform_real_distribution<float> target_progress_dist(0.35f, 0.70f);
+                     std::uniform_real_distribution<float> target_lateral_dist(-2.5f, 2.5f);
+                     for (int attempt = 0; attempt < 16 && !found_transport_position; ++attempt) {
+                         const Vec2 candidate = clampToWorld(
+                             base_->stockpileCenter() + target_trail * target_progress_dist(rng_)
+                                 + target_normal * target_lateral_dist(rng_),
+                             world.size());
+                         if (valid_transport_position(candidate)) {
+                             spawn_position = candidate;
+                             found_transport_position = true;
                          }
                      }
                  }
