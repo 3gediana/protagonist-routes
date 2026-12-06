@@ -3569,6 +3569,34 @@ void accumulateGenomeFitness(World2D& world,
     }
 }
 
+BehaviorDescriptor behaviorDescriptorForAgent(const Agent& agent) {
+    BehaviorDescriptor bd;
+    bd.chop_count       = agent.goalCompletionTotal(static_cast<int>(GoalType::ChopTree));
+    bd.build_count      = agent.goalCompletionTotal(static_cast<int>(GoalType::BuildWorksite));
+    bd.craft_count      = agent.goalCompletionTotal(static_cast<int>(GoalType::CraftWeapon));
+    bd.hunt_count       = agent.goalCompletionTotal(static_cast<int>(GoalType::Hunt));
+    bd.signal_emits     = agent.goalCompletionTotal(static_cast<int>(GoalType::EmitSignal));
+    bd.respond_signals  = agent.goalCompletionTotal(static_cast<int>(GoalType::RespondSignal));
+    bd.explore_count    = agent.goalCompletionTotal(static_cast<int>(GoalType::Explore));
+    bd.find_water_count = agent.goalCompletionTotal(static_cast<int>(GoalType::FindWater));
+    bd.find_food_count  = agent.goalCompletionTotal(static_cast<int>(GoalType::FindFood));
+    bd.rest_count       = agent.goalCompletionTotal(static_cast<int>(GoalType::RestNearFire));
+    return bd;
+}
+
+void mergeBehaviorDescriptor(BehaviorDescriptor& dst, const BehaviorDescriptor& src) {
+    dst.chop_count       += src.chop_count;
+    dst.build_count      += src.build_count;
+    dst.craft_count      += src.craft_count;
+    dst.hunt_count       += src.hunt_count;
+    dst.signal_emits     += src.signal_emits;
+    dst.respond_signals  += src.respond_signals;
+    dst.explore_count    += src.explore_count;
+    dst.find_water_count += src.find_water_count;
+    dst.find_food_count  += src.find_food_count;
+    dst.rest_count       += src.rest_count;
+}
+
 // L2.8 v14 ME-NEAT: collect per-genome behavioural descriptor at the end
 // of an episode. We read each protagonist agent's lifetime
 // goalCompletionTotal counters (chops/builds/crafts/hunts/signal_emits)
@@ -3600,18 +3628,8 @@ void accumulateGenomeBehavior(
         if (concrete == nullptr) {
             continue;
         }
-        auto& bd = behavior_per_genome[concrete->genomeId()];
-        bd.chop_count    += concrete->goalCompletionTotal(static_cast<int>(GoalType::ChopTree));
-        bd.build_count   += concrete->goalCompletionTotal(static_cast<int>(GoalType::BuildWorksite));
-        bd.craft_count   += concrete->goalCompletionTotal(static_cast<int>(GoalType::CraftWeapon));
-        bd.hunt_count    += concrete->goalCompletionTotal(static_cast<int>(GoalType::Hunt));
-        bd.signal_emits  += concrete->goalCompletionTotal(static_cast<int>(GoalType::EmitSignal));
-        // A1 (v18) expansion axes (social / explore / provision).
-        bd.respond_signals  += concrete->goalCompletionTotal(static_cast<int>(GoalType::RespondSignal));
-        bd.explore_count    += concrete->goalCompletionTotal(static_cast<int>(GoalType::Explore));
-        bd.find_water_count += concrete->goalCompletionTotal(static_cast<int>(GoalType::FindWater));
-        bd.find_food_count  += concrete->goalCompletionTotal(static_cast<int>(GoalType::FindFood));
-        bd.rest_count       += concrete->goalCompletionTotal(static_cast<int>(GoalType::RestNearFire));
+        mergeBehaviorDescriptor(behavior_per_genome[concrete->genomeId()],
+                                behaviorDescriptorForAgent(*concrete));
     }
 }
 
@@ -4713,6 +4731,7 @@ int ProtagonistEcologyRuntime::runTraining() {
             struct EpisodeBorn {
                 std::unique_ptr<IGenome> genome;
                 double fitness = 0.0;
+                BehaviorDescriptor behavior;
             };
             std::vector<std::vector<EpisodeBorn>> born_per_species;
             std::vector<EpisodeBorn> born_protagonists;
@@ -4895,12 +4914,17 @@ int ProtagonistEcologyRuntime::runTraining() {
                         auto* agent_layer_for_births = world->getLayer<AgentLayer>();
                         // Build a quick map: agent_id → fitness.
                         std::unordered_map<std::uint64_t, double> fitness_by_aid;
+                        std::unordered_map<std::uint64_t, BehaviorDescriptor> behavior_by_aid;
                         if (agent_layer_for_births != nullptr) {
                             for (const auto* a : agent_layer_for_births->agents()) {
                                 if (a == nullptr) continue;
                                 const auto* concrete = dynamic_cast<const Agent*>(a);
                                 if (concrete == nullptr) continue;
                                 fitness_by_aid.emplace(concrete->id().value, concrete->fitness());
+                                if (concrete->archetypeTag() == static_cast<std::uint8_t>(SpeciesArchetype::Protagonist)) {
+                                    behavior_by_aid.emplace(concrete->id().value,
+                                                            behaviorDescriptorForAgent(*concrete));
+                                }
                             }
                         }
                         for (auto& bc : births) {
@@ -4910,6 +4934,10 @@ int ProtagonistEcologyRuntime::runTraining() {
                             EpisodeResult::EpisodeBorn eb;
                             eb.genome = std::move(bc.genome_clone);
                             eb.fitness = fit;
+                            if (const auto behavior_it = behavior_by_aid.find(bc.agent_id.value);
+                                behavior_it != behavior_by_aid.end()) {
+                                eb.behavior = behavior_it->second;
+                            }
                             if (bc.archetype_tag == static_cast<std::uint8_t>(SpeciesArchetype::Protagonist)) {
                                 result.born_protagonists.push_back(std::move(eb));
                                 continue;
@@ -4990,18 +5018,7 @@ int ProtagonistEcologyRuntime::runTraining() {
                 }
             }
             for (const auto& [id, bd] : r.behavior_per_genome) {
-                auto& dst = behavior_per_genome[id];
-                dst.chop_count    += bd.chop_count;
-                dst.build_count   += bd.build_count;
-                dst.craft_count   += bd.craft_count;
-                dst.hunt_count    += bd.hunt_count;
-                dst.signal_emits  += bd.signal_emits;
-                // A1 (v18) expansion axes.
-                dst.respond_signals  += bd.respond_signals;
-                dst.explore_count    += bd.explore_count;
-                dst.find_water_count += bd.find_water_count;
-                dst.find_food_count  += bd.find_food_count;
-                dst.rest_count       += bd.rest_count;
+                mergeBehaviorDescriptor(behavior_per_genome[id], bd);
             }
             // Merge behavior counters.
             behavior.deposits_total += r.behavior.deposits_total;
@@ -5065,6 +5082,7 @@ int ProtagonistEcologyRuntime::runTraining() {
                 const GenomeId gid{next_born_id++};
                 assignPopulationGenomeId(*eb.genome, gid);
                 fitness_sum[gid] += eb.fitness * static_cast<double>(episodes_per_generation);
+                mergeBehaviorDescriptor(behavior_per_genome[gid], eb.behavior);
                 population.push_back(std::move(eb.genome));
                 ++injected_protagonists;
             }
