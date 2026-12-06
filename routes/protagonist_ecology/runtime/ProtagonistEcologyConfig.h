@@ -425,6 +425,7 @@ struct ProtagonistBrainConfig {
 struct SpeciesSlotConfig {
     std::string archetype{"large_herbivore"};
     std::size_t count{0};
+    std::size_t max_living{0};
 };
 
 // L2.4 v2 (SPECIES_DIFFERENTIATION_SPEC.md § 4 autocurriculum). A

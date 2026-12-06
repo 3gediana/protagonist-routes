@@ -100,6 +100,10 @@ public:
         // training when reward shaping accidentally makes life cheap.
         std::size_t max_living_agents = 600;
 
+        // Optional per-archetype carrying capacity, indexed by archetypeTag.
+        // Zero means uncapped.
+        std::array<std::size_t, 16> max_living_by_archetype{};
+
         // Random seed (0 => from random_device).
         std::uint32_t seed = 0;
 

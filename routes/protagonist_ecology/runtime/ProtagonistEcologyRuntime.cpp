@@ -332,6 +332,15 @@ struct TrainingParams {
     std::array<float, 16> goal_completion_rewards{};
 };
 
+struct SpeciesSpatialAccumulator {
+    double sum_x{0.0};
+    double sum_y{0.0};
+    double sum_x2{0.0};
+    double sum_y2{0.0};
+    std::size_t samples{0};
+    std::array<std::size_t, 25> grid5x5{};
+};
+
 struct BehaviorAccumulator {
     std::size_t deposits_total{0};
     std::size_t deposits_stick{0};
@@ -388,6 +397,7 @@ struct BehaviorAccumulator {
     double dnc_read_peak_sum{0.0};
     double dnc_precedence_peak_sum{0.0};
     std::size_t dnc_samples{0};
+    std::array<SpeciesSpatialAccumulator, 16> species_spatial{};
 };
 
 struct GenerationStats {
@@ -1078,6 +1088,18 @@ void mergeBehaviorAccumulator(BehaviorAccumulator& dst, const BehaviorAccumulato
     dst.dnc_read_peak_sum += src.dnc_read_peak_sum;
     dst.dnc_precedence_peak_sum += src.dnc_precedence_peak_sum;
     dst.dnc_samples += src.dnc_samples;
+    for (std::size_t i = 0; i < dst.species_spatial.size(); ++i) {
+        auto& out = dst.species_spatial[i];
+        const auto& in = src.species_spatial[i];
+        out.sum_x += in.sum_x;
+        out.sum_y += in.sum_y;
+        out.sum_x2 += in.sum_x2;
+        out.sum_y2 += in.sum_y2;
+        out.samples += in.samples;
+        for (std::size_t cell = 0; cell < out.grid5x5.size(); ++cell) {
+            out.grid5x5[cell] += in.grid5x5[cell];
+        }
+    }
 }
 
 double averagePerEpisode(double total, std::size_t episodes) {
@@ -2077,6 +2099,25 @@ void evaluatePopulation(World2D& world,
         {
             TrainingProfiler::Scope world_scope(TrainingProfiler::Phase::kWorldTick);
             world.tick(dt);
+        }
+        if (world.currentTick() % 20 == 0) {
+            const Vec2 world_size = world.size();
+            for (const auto* agent : agent_layer->agents()) {
+                if (agent == nullptr || !agent->alive()) continue;
+                const std::size_t tag = agent->archetypeTag();
+                if (tag >= behavior.species_spatial.size()) continue;
+                auto& spatial = behavior.species_spatial[tag];
+                const double x = static_cast<double>(agent->position().x);
+                const double y = static_cast<double>(agent->position().y);
+                spatial.sum_x += x;
+                spatial.sum_y += y;
+                spatial.sum_x2 += x * x;
+                spatial.sum_y2 += y * y;
+                ++spatial.samples;
+                const int cell_x = std::clamp(static_cast<int>((x / world_size.x) * 5.0), 0, 4);
+                const int cell_y = std::clamp(static_cast<int>((y / world_size.y) * 5.0), 0, 4);
+                ++spatial.grid5x5[static_cast<std::size_t>(cell_y * 5 + cell_x)];
+            }
         }
         elapsed_seconds += dt_seconds;
         bool any_alive = false;
@@ -4379,6 +4420,13 @@ int ProtagonistEcologyRuntime::runTraining() {
     }
     species_csv << "generation,species,population,avg_fitness,best_fitness,min_fitness,avg_complexity\n";
 
+    std::ofstream species_spatial_csv(run_dir / "species_spatial_metrics.csv", std::ios::out | std::ios::trunc);
+    if (!species_spatial_csv.is_open()) {
+        LOG_ERROR("ProtagonistEcologyRuntime: failed to open species spatial metrics output file");
+        return 1;
+    }
+    species_spatial_csv << "generation,species,samples,centroid_x,centroid_y,spatial_spread,occupancy_entropy,max_cell_fraction,corner_fraction\n";
+
     // L6 R3 stage 3 commit H: per-generation borderland pool metrics.
     // One row per (generation, archetype) once the triple-world pipeline
     // is active. Lets analysis scripts watch borderland evolve — pool
@@ -5060,6 +5108,18 @@ int ProtagonistEcologyRuntime::runTraining() {
             behavior.dnc_read_peak_sum += r.behavior.dnc_read_peak_sum;
             behavior.dnc_precedence_peak_sum += r.behavior.dnc_precedence_peak_sum;
             behavior.dnc_samples += r.behavior.dnc_samples;
+            for (std::size_t i = 0; i < behavior.species_spatial.size(); ++i) {
+                auto& out = behavior.species_spatial[i];
+                const auto& in = r.behavior.species_spatial[i];
+                out.sum_x += in.sum_x;
+                out.sum_y += in.sum_y;
+                out.sum_x2 += in.sum_x2;
+                out.sum_y2 += in.sum_y2;
+                out.samples += in.samples;
+                for (std::size_t cell = 0; cell < out.grid5x5.size(); ++cell) {
+                    out.grid5x5[cell] += in.grid5x5[cell];
+                }
+            }
         }
         // Capability counters are global atomics; read once at end (sum across episodes).
         behavior.chop_attempts = ChopTreeCapability::chop_attempts.load();
@@ -5613,6 +5673,42 @@ int ProtagonistEcologyRuntime::runTraining() {
                         << cx_i << '\n';
         }
         species_csv.flush();
+
+        for (std::size_t tag = 0; tag < behavior.species_spatial.size(); ++tag) {
+            const auto& spatial = behavior.species_spatial[tag];
+            if (spatial.samples == 0) continue;
+            const double n = static_cast<double>(spatial.samples);
+            const double mean_x = spatial.sum_x / n;
+            const double mean_y = spatial.sum_y / n;
+            const double var_x = std::max(0.0, spatial.sum_x2 / n - mean_x * mean_x);
+            const double var_y = std::max(0.0, spatial.sum_y2 / n - mean_y * mean_y);
+            const double spread = std::sqrt(var_x + var_y);
+            double entropy = 0.0;
+            std::size_t max_cell = 0;
+            for (const std::size_t count : spatial.grid5x5) {
+                max_cell = std::max(max_cell, count);
+                if (count == 0) continue;
+                const double p = static_cast<double>(count) / n;
+                entropy -= p * std::log(p);
+            }
+            entropy /= std::log(static_cast<double>(spatial.grid5x5.size()));
+            const double max_cell_fraction = static_cast<double>(max_cell) / n;
+            const double corner_fraction = static_cast<double>(
+                spatial.grid5x5[0] + spatial.grid5x5[4] + spatial.grid5x5[20] + spatial.grid5x5[24]) / n;
+            const std::string_view species_name = tag <= static_cast<std::size_t>(SpeciesArchetype::Rabbit)
+                ? speciesArchetypeName(static_cast<SpeciesArchetype>(tag))
+                : std::string_view{"unknown"};
+            species_spatial_csv << generation << ','
+                                << species_name << ','
+                                << spatial.samples << ','
+                                << mean_x << ','
+                                << mean_y << ','
+                                << spread << ','
+                                << entropy << ','
+                                << max_cell_fraction << ','
+                                << corner_fraction << '\n';
+        }
+        species_spatial_csv.flush();
 
         // ---- log to stdout ----
         std::string species_log;

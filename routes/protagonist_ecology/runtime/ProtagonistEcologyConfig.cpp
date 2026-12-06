@@ -463,6 +463,9 @@ ProtagonistEcologyConfig ProtagonistEcologyConfig::fromConfig(const config::Conf
                 if (const auto& count = (*slot_table)["count"]; count.is_integer()) {
                     slot.count = static_cast<std::size_t>(count.value<std::int64_t>().value_or(0));
                 }
+                if (const auto& max_living = (*slot_table)["max_living"]; max_living.is_integer()) {
+                    slot.max_living = static_cast<std::size_t>(max_living.value<std::int64_t>().value_or(0));
+                }
                 if (slot.count > 0) {
                     out.background.slots.push_back(std::move(slot));
                 }
