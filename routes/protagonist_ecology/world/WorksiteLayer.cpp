@@ -261,7 +261,7 @@ void WorksiteLayer::absorbToCompletedStorages(IWorld& world) {
 
             world.eventBus().publish(events::Event{
                 events::EventType::WorksiteMaterialDeposited,
-                events::WorksiteMaterialDeposited{depositor, site.id, material_type, now},
+                events::WorksiteMaterialDeposited{depositor, site.id, material_type, now, false},
                 now_tick,
                 now});
         }
