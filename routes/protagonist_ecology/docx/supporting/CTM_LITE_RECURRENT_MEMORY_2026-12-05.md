@@ -572,3 +572,24 @@ seed122 从 gen123 checkpoint 继续同难度训练到 gen143，用来判断这�
 物种空间分化在 seed122 末尾反而更清楚：protagonist centroid `(57,102)`，entropy `0.78` / corner `0.11`，集中在营地-工地圈；large herbivore / small forager / scavenger entropy 分别约 `0.93 / 0.97 / 0.92`，omnivore `0.82`。捕食者仍偏边缘（apex/pack/ambush corner 约 `0.65/0.61/0.62`），但所有 7 个背景物种在 gen143 都有大量 spatial samples，不再是单角落单调集群。
 
 当前结论：**这条 lineage 可以在完全自治条件下升级到 `3 stick + 1 stone`，但 completion 仍间歇性出现，没有稳定固定**。下一步 seed123 不再继续证明记忆或对照，而是向目标世界推进：保持 `3+1` 难度，从 gen143 checkpoint 扩展到 4 个连续混合类型 worksites（wall/shelter/storage/lookout），测试完成后能否持续扩张成一个更可见的营地，而不是只反复建同一种小工地。
+
+### seed123：4 个连续工地槽位下的营地扩张证据，以及类型语义修正
+
+seed123 从 materialscale `checkpoint_gen143` 恢复，保持 `3 stick + 1 stone`、goaloff、无 action assist、自然 progression、strict passive absorption 关闭、object-cost 和 gather-neutral 奖励，同时把 worksite 数量从 2 扩到 4，生成半径改为更紧凑的 `16`，并配置 wall/shelter/storage/lookout 混合类型分布。gen144–163 共 20 代 / 40 episodes 结果：
+
+| 指标 | 结果 |
+|---|---:|
+| 真实送工地材料 | 110 |
+| strict worksite completion | 12 |
+| nonzero-delivery episodes | 30/40 |
+| 入库 | 235 |
+| survivor-episodes | 424/480 |
+| throw attempts | 30274 |
+| completion 出现位置 | gen145/150(ep0+ep1)/151/152/153/155/158/160/162(ep0+ep1)/163 |
+| gen152 以后 | 71 送料 / 8 completion / 19 nonzero episodes / 271 survivor-episodes |
+
+最重要的是后期没有衰退：gen162 的两个 episodes 都交付 `3 stick + 2 stone` 并各建成 1 个工地；gen163 ep0 也交付 `3 stick + 2 stone` 并建成。gen163 ep0 的直接 trace 显示 protagonist `11` 在 tick2124/2160/2165/2252 连续送 `1 stone + 3 stick`，随后 protagonist `11` 与 agent `14` 共同 assembly，tick2277 建成工地1；protagonist `10` 又在 tick3670 给下一个工地送 stone。这里要注意：agent `14` 是背景物种而不是主角，所以这轮 completion 的 assembly 可能包含跨物种/背景个体助力；不过 seed120 gen107 已记录过 protagonist-only 的多 agent assembly，因此“主角可以独立完成 assembly”仍有更早证据。严格说，seed123 证明的是：在混合生态中，主角能持续供料并触发连续工地建设，而不是每一次 assembly 都由主角独立完成。
+
+不过必须同时记录一个实验语义 bug：这轮虽配置了混合 building type，但 `WorksiteLayer` 会把 capability-disabled 状态产生的默认 Wall 投票计入建筑类型决策，导致类型分布实际上可能仍偏向/等同 Wall。因此 seed123 的数字是**多槽位连续建设能力的有效证据**，不是墙/庇护所/仓库/瞭望塔混合营地功能的有效证据。已修复为只有 `building_type_choice_enabled` 时才统计投票，并新增 regression test：禁用 choice capability 时默认 Wall 不再覆盖预设分布。seed124 已从同一 gen163 checkpoint 用修复后的 binary 继续训练，后续 completion 才能作为真正 mixed-type colony 证据。
+
+物种空间分布在 seed123 末尾继续改善：protagonist entropy `0.83` / corner `0.11`，large herbivore `0.99 / 0.17`，small forager `0.91 / 0.25`，omnivore `0.96 / 0.25`，scavenger `0.89 / 0.38`；pack/ambush predator 仍有边缘/角落偏好。可是长 episode 内的物种持续性仍是明显瓶颈：gen163 ep1 从 t5 到 t800，small forager `16→3`、scavenger `8→0`、omnivore `16→1`；large herbivore 保持 `20`，pack hunter `8→6`，主角 `12→11`。这说明“看起来分散”不等于“长期繁荣”：空间熵显示活动范围分化，但小型采集者/清道夫/杂食者在长 episode 里仍会衰减。后续不应只优化主角建设，还需要结合其他 session 的资源可达性、niche 和繁殖结果，优先修复小型物种持续补给问题。
