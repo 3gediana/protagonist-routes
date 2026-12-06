@@ -6166,10 +6166,29 @@ int ProtagonistEcologyRuntime::runTraining() {
         const bool need_post_reproduction_state = !stop_requested_.load()
             && (continue_training || checkpoint_due);
 
+
+        auto limitEvaluatedForBreeding = [](const std::vector<EvaluatedIndividual>& input,
+                                            std::size_t target_size) {
+            if (target_size == 0 || input.size() <= target_size) {
+                return input;
+            }
+            auto limited = input;
+            std::sort(limited.begin(), limited.end(), [](const auto& lhs, const auto& rhs) {
+                return lhs.fitness > rhs.fitness;
+            });
+            limited.resize(target_size);
+            return limited;
+        };
+
         std::vector<std::unique_ptr<IGenome>> next_population;
         std::vector<std::vector<std::unique_ptr<IGenome>>> next_species_populations;
         if (need_post_reproduction_state) {
             auto raw = rawGenomePointers(population);
+            const std::size_t protagonist_breeding_size = route.protagonist.count > 0
+                ? route.protagonist.count
+                : evaluated.size();
+            const auto protagonist_evaluated_for_breeding = limitEvaluatedForBreeding(
+                evaluated, protagonist_breeding_size);
             // L2.9 v15: if archive_breeding is on, bypass EliteSelection +
             // Tournament entirely and breed by sampling parents uniformly
             // from filled archive cells (standard MAP-Elites). v14's
@@ -6192,7 +6211,7 @@ int ProtagonistEcologyRuntime::runTraining() {
                     next_population = protag_evolution->reproduceFromArchiveGenomes(
                         archive_genomes,
                         raw,
-                        evaluated.size(),
+                        protagonist_evaluated_for_breeding.size(),
                         generation,
                         route.me_neat_init_generations,
                         route.me_neat_line_sigma,
@@ -6202,7 +6221,7 @@ int ProtagonistEcologyRuntime::runTraining() {
                     next_population = protag_evolution->reproduceFromArchive(
                         archive_ids,
                         raw,
-                        evaluated.size(),
+                        protagonist_evaluated_for_breeding.size(),
                         generation,
                         route.me_neat_init_generations,
                         route.me_neat_line_sigma,
@@ -6212,10 +6231,10 @@ int ProtagonistEcologyRuntime::runTraining() {
                 // L2.8 v14 ME-NEAT (implicit fitness-shaped) or v8-v13
                 // plain NEAT: suppress non-cell-elite fitness if archive
                 // is enabled, then call the standard reproduce path.
-                const std::vector<EvaluatedIndividual>* breed_evaluated = &evaluated;
+                const std::vector<EvaluatedIndividual>* breed_evaluated = &protagonist_evaluated_for_breeding;
                 std::vector<EvaluatedIndividual> evaluated_for_breeding;
                 if (route.me_neat_enabled && !me_archive.cells().empty()) {
-                    evaluated_for_breeding = evaluated;
+                    evaluated_for_breeding = protagonist_evaluated_for_breeding;
                     const auto elite_set = me_archive.eliteIdSet();
                     for (auto& ev : evaluated_for_breeding) {
                         if (!elite_set.contains(ev.genome_id)) {
@@ -6233,8 +6252,10 @@ int ProtagonistEcologyRuntime::runTraining() {
                     continue;
                 }
                 auto raw_i = rawGenomePointers(species_contexts[i].population);
+                const auto species_evaluated_for_breeding = limitEvaluatedForBreeding(
+                    species_evaluated[i], species_contexts[i].configured_count);
                 next_species_populations.push_back(
-                    species_contexts[i].evolution->reproduce(species_evaluated[i], raw_i, nullptr));
+                    species_contexts[i].evolution->reproduce(species_evaluated_for_breeding, raw_i, nullptr));
             }
 
             std::uint64_t highest_genome_id = 0;
