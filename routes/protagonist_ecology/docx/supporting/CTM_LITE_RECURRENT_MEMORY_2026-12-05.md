@@ -653,3 +653,7 @@ seed127 从 inventoryshape `checkpoint_gen223` 恢复，保持库存塑形与 6 
 seed128 从 hardmaterial `checkpoint_gen243` 继续同条件训练。gen244–263 结果：`177` 次真实送料、`12` 次 strict completion、`35/40` 个 nonzero-delivery episodes、`357` 次入库、`433/480` survivor-episodes。相比 seed127，最重要变化是**送料行为稳定化**：最后两代四个 episode 全部有送料，last5 为 `9/10` nonzero。但 completion 在 gen259 后消失，末期常见 `2–3 stick + 2 stone` 的 near miss。
 
 world trace 显示这不是材料稀缺：gen263 后期 loose sticks 常有 `20–39`，loose stones 也逐渐积累。更准确的瓶颈是物流比例失衡：agent 仍会送 stone/部分 stick，但缺少把剩余 stick 补齐到 `4` 的稳定决策。seed129 因此不再继续加难度，而是保持 `4 stick`、把 stone 降回 `1`，测试重木材建设能否先稳定化；`4+2` 已在 seed127 被证明可行，不需要为了难度本身反复证明。
+
+### seed130：库存型营地的长稳态证据
+
+seed130 回到最强的 inventoryshape `checkpoint_gen223`，不再改变奖励/材料规则，连续训练 gen224–253。结果是目前最稳定的一轮：`283` 次真实送料、`48` 次 strict completion、`57/60` 个 nonzero-delivery episodes、`513` 次入库、`628/720` survivor-episodes。last5 仍有 `47` 送料、`8` completion、`9/10` nonzero。多个 episode 双建成，gen242 ep0 三建成；直到 gen252 两个 episodes 仍各建成 1 个工地。由此可以谨慎结论：库存塑形后的 lineage 已不是短暂高光，而是相对稳定地维持“采集—入库/缓冲—补料—多人 assembly—连续建设”的营地组织链。下一步主短板转向背景小型物种持续繁荣，而不是主角建设能力本身。
