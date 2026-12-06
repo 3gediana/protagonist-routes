@@ -968,6 +968,9 @@ std::unique_ptr<Agent> makeNeatSpeciesAgent(AgentId id,
             case SpeciesArchetype::Omnivore:
                 agent->addCapability(std::make_unique<MateSeekCapability>(90.0f, 8.0f, 0.9f, 0.0008f, 9.0f, 60.0f));
                 break;
+            case SpeciesArchetype::Scavenger:
+                agent->addCapability(std::make_unique<MateSeekCapability>(140.0f, 8.0f, 1.2f, 0.0007f, 10.0f, 60.0f));
+                break;
             case SpeciesArchetype::Rabbit:
                 agent->addCapability(std::make_unique<MateSeekCapability>(100.0f, 7.0f, 1.3f, 0.0007f, 9.0f, 60.0f));
                 break;

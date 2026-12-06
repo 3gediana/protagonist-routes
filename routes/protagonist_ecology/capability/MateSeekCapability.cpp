@@ -83,7 +83,7 @@ void MateSeekCapability::apply(IAgent& agent, IWorld& world, std::span<const flo
     const Vec2 delta = best_target->position() - self_pos;
     const Vec2 seek_dir = delta / dist;
     float terrain_cost_factor = 1.0f;
-    if (terrain != nullptr) {
+    if (terrain != nullptr && !concrete->isAerial()) {
         const Vec2 terrain_slope = terrain->slopeAt(self_pos.x, self_pos.y);
         const float slope_mag = terrain_slope.length();
         const float speed_factor = std::max(terrain->minVelocityFactor(),
