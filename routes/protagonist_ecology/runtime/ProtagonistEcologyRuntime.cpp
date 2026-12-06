@@ -2719,15 +2719,17 @@ void evaluatePopulation(World2D& world,
                     }
                     for (const auto& deposit : tick_deposits) {
                         const auto team_it = collective_carriers_by_object.find(deposit.object_id);
-                        const bool team_member = team_it != collective_carriers_by_object.end()
-                            && std::find(team_it->second.begin(), team_it->second.end(), agent->id()) != team_it->second.end();
+                        const std::vector<AgentId>* team_members = &deposit.carrier_ids;
+                        if (team_members->empty() && team_it != collective_carriers_by_object.end()) {
+                            team_members = &team_it->second;
+                        }
+                        const bool team_member = std::find(team_members->begin(), team_members->end(), agent->id()) != team_members->end();
                         const bool is_depositor = deposit.depositor == agent->id();
                         if (!is_depositor && !team_member) continue;
-                        const bool cooperative_deposit = team_it != collective_carriers_by_object.end()
-                            && team_it->second.size() > 1;
+                        const bool cooperative_deposit = team_members->size() > 1;
                         if (is_depositor && cooperative_deposit && deposit.required_for_active_site) {
                             ++behavior.cooperative_worksite_deliveries_total;
-                            behavior.cooperative_delivery_participations_total += team_it->second.size();
+                            behavior.cooperative_delivery_participations_total += team_members->size();
                         }
                         const char* kind = deposit.material_type == static_cast<std::uint8_t>(ObjectType::Stone)
                             ? "deposited_stone"

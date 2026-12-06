@@ -87,7 +87,7 @@ struct BuildStarted       { AgentId builder; std::size_t worksite_id; Vec2 site_
 // descending contribution_seconds, so consumers can do share-of-total credit
 // assignment without re-querying the worksite (which may already be reset).
 struct BuildCompleted     { std::size_t worksite_id; Vec2 site_pos; std::vector<AgentId> contributors; std::vector<float> contribution_seconds; double started_at_seconds; double duration_seconds; };
-struct WorksiteMaterialDeposited { AgentId depositor; std::size_t worksite_id; std::uint8_t material_type; double time_seconds; bool required_for_active_site{true}; bool net_new_storage_deposit{true}; std::uint64_t object_id{0}; };
+struct WorksiteMaterialDeposited { AgentId depositor; std::size_t worksite_id; std::uint8_t material_type; double time_seconds; bool required_for_active_site{true}; bool net_new_storage_deposit{true}; std::uint64_t object_id{0}; std::vector<AgentId> carrier_ids{}; };
 // CreditAssigned: emitted whenever the ContributionLedger pays out a share
 // of a cooperative reward (Stage 2 + A2.signal). source_kind:
 //   0 -> worksite_build (source_id = worksite_id, share = time-share among
