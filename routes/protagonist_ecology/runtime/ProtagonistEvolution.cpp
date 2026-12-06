@@ -17,13 +17,15 @@ ProtagonistEvolution::ProtagonistEvolution(double elite_ratio,
                                            double weight_reset_rate,
                                            double weight_perturb_sigma,
                                            std::uint32_t seed,
-                                           SelfAdaptiveSigma self_adaptive)
+                                           SelfAdaptiveSigma self_adaptive,
+                                           bool mutate_elites)
     : elite_ratio_(elite_ratio),
       tournament_size_(tournament_size),
       weight_perturb_rate_(weight_perturb_rate),
       weight_reset_rate_(weight_reset_rate),
       weight_perturb_sigma_(weight_perturb_sigma),
       self_adaptive_(self_adaptive),
+      mutate_elites_(mutate_elites),
       rng_(seed == 0 ? std::random_device{}() : seed) {}
 
 float ProtagonistEvolution::adaptSigma(float sigma) {
@@ -65,6 +67,9 @@ std::vector<std::unique_ptr<IGenome>> ProtagonistEvolution::reproduce(
 
         auto child = std::make_unique<ProtagonistGenome>(*elite_genome);
         child->setId(GenomeId{++max_id.value});
+        if (mutate_elites_) {
+            mutate(*child);
+        }
         next_generation.push_back(std::move(child));
     }
 
