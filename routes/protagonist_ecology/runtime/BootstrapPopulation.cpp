@@ -1088,6 +1088,9 @@ std::unique_ptr<Agent> makeBackgroundPredator(AgentId id,
     agent->addPerception(std::make_unique<NearestFoodPerception>());
     agent->addCapability(std::make_unique<MoveCapability>(2.0f, 0.006f, 0.0012f, 20));
     agent->addCapability(std::make_unique<PredatorHuntCapability>(5.0f, 12.0f, 8.0f, 0.02f));
+    if (config.background.prey_seek_enabled) {
+        agent->addCapability(std::make_unique<PreySeekCapability>(110.0f, 4.0f, 0.9f, 0.0009f));
+    }
     agent->addCapability(std::make_unique<DriveTickCapability>(/*sense_radius=*/18.0f));
     // L1 (Final Blueprint): thermal regulation R-001 for predator.
     agent->addCapability(std::make_unique<ThermalTickCapability>());
