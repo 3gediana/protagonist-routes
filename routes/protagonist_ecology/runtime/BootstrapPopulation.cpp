@@ -857,6 +857,8 @@ std::unique_ptr<Agent> makeNeatSpeciesAgent(AgentId id,
     prey_flee_params.burst_seconds = config.prey.flee_burst_seconds;
     prey_flee_params.rest_seconds = config.prey.flee_rest_seconds;
     prey_flee_params.damage_memory_seconds = config.prey.flee_damage_memory_seconds;
+    const float refuge_seek_strength = config.background.cave_refuge_seek_enabled ? 0.9f : 0.0f;
+    const float refuge_search_radius = config.background.cave_refuge_seek_enabled ? 120.0f : 0.0f;
     // G2 cooperative prey: 0 = built-in default (9.0).
     const float large_herbivore_threshold =
         config.prey.large_herbivore_damage_threshold > 0.0f
@@ -887,7 +889,8 @@ std::unique_ptr<Agent> makeNeatSpeciesAgent(AgentId id,
             agent->setDamageThreshold(0.0f);
             agent->addCapability(std::make_unique<MoveCapability>(2.3f, 0.005f, 0.0011f, 20, false, config.movement_velocity_inertia));
             agent->addCapability(std::make_unique<EatCapability>(3.5f, 44.0f));
-            agent->addCapability(std::make_unique<FleeCapability>(6.0f, 1.0f, 0.012f, prey_flee_params));
+            agent->addCapability(std::make_unique<FleeCapability>(
+                6.0f, 1.0f, 0.012f, prey_flee_params, refuge_seek_strength, refuge_search_radius));
             // outputs: Move 2 + Eat 0 + Flee 1 + CaveHide 0 = 3
             break;
 
@@ -975,7 +978,8 @@ std::unique_ptr<Agent> makeNeatSpeciesAgent(AgentId id,
             agent->setDamageThreshold(0.0f);  // single-bite kill
             agent->addCapability(std::make_unique<MoveCapability>(2.8f, 0.003f, 0.0008f, 20, false, config.movement_velocity_inertia));  // very fast
             agent->addCapability(std::make_unique<EatCapability>(3.0f, 38.0f));
-            agent->addCapability(std::make_unique<FleeCapability>(8.0f, 1.2f, 0.010f, prey_flee_params));
+            agent->addCapability(std::make_unique<FleeCapability>(
+                8.0f, 1.2f, 0.010f, prey_flee_params, refuge_seek_strength, refuge_search_radius));
             // outputs: Move 2 + Eat 0 + Flee 1 + CaveHide 0 = 3
             break;
 

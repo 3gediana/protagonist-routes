@@ -6,8 +6,10 @@
 #include "core/interfaces/IWorld.h"
 #include "core/world/layers/AgentLayer.h"
 #include "core/world/layers/TimeOfDayLayer.h"
+#include "core/world/layers/terrain/TerrainLayer.h"
 
 #include <cmath>
+#include <limits>
 
 namespace neuro {
 
@@ -15,11 +17,15 @@ FleeCapability::FleeCapability(float flee_radius, float flee_speed_boost, float 
     : FleeCapability(flee_radius, flee_speed_boost, flee_cost, TwoStageFleeParams{}) {}
 
 FleeCapability::FleeCapability(float flee_radius, float flee_speed_boost, float flee_cost,
-                               TwoStageFleeParams params)
+                               TwoStageFleeParams params,
+                               float refuge_seek_strength,
+                               float refuge_search_radius)
     : flee_radius_(flee_radius),
       flee_speed_boost_(flee_speed_boost),
       flee_cost_(flee_cost),
-      params_(params) {}
+      params_(params),
+      refuge_seek_strength_(refuge_seek_strength),
+      refuge_search_radius_(refuge_search_radius) {}
 
 std::size_t FleeCapability::consumedOutputs() const {
     return 1;  // flee intensity [0,1]
@@ -36,6 +42,9 @@ void FleeCapability::apply(IAgent& agent, IWorld& world, std::span<const float> 
     if (agent_layer == nullptr) return;
 
     const bool two_stage = params_.enabled;
+    const auto* terrain = world.getLayer<TerrainLayer>();
+    const bool refuge_seeker = refuge_seek_strength_ > 0.0f && terrain != nullptr;
+    const bool self_in_cave = concrete->isInCave();
     const SimTimeSeconds now = world.currentTimeSeconds();
     // Two-stage mode: protagonist-like hunters (archetype tag 0) only
     // count as threats while the prey was damaged recently. Legacy mode
@@ -55,6 +64,14 @@ void FleeCapability::apply(IAgent& agent, IWorld& world, std::span<const float> 
         if (other == &agent || !other->alive()) continue;
         const auto* other_concrete = dynamic_cast<const Agent*>(other);
         if (other_concrete == nullptr) continue;
+        if (refuge_seeker) {
+            const bool other_in_cave = other_concrete->isInCave();
+            if (self_in_cave != other_in_cave) continue;
+            if (self_in_cave && other_in_cave
+                && !terrain->sameCaveRegion(agent.position(), other->position())) {
+                continue;
+            }
+        }
         const bool is_predator = other_concrete->isPredator();
         if (!is_predator && !(hunters_are_threats && other_concrete->archetypeTag() == 0)) continue;
 
@@ -109,6 +126,43 @@ void FleeCapability::apply(IAgent& agent, IWorld& world, std::span<const float> 
     const float flee_intensity = outputs[0];
     const float boost = flee_speed_boost_ * flee_intensity * time_mult;
     Vec2 flee_dir{nearest_dx / len, nearest_dy / len};
+
+    if (refuge_seeker) {
+        if (!refuge_cache_built_) {
+            const auto& mask = terrain->caveMask();
+            const float cell_size = mask.cellSize();
+            for (std::size_t gy = 0; gy < mask.height(); ++gy) {
+                for (std::size_t gx = 0; gx < mask.width(); ++gx) {
+                    if (mask.at(gx, gy)) {
+                        refuge_cells_.push_back(Vec2{(static_cast<float>(gx) + 0.5f) * cell_size,
+                                                     (static_cast<float>(gy) + 0.5f) * cell_size});
+                    }
+                }
+            }
+            refuge_cache_built_ = true;
+        }
+        const Vec2* nearest_refuge = nullptr;
+        float best_refuge_d2 = refuge_search_radius_ * refuge_search_radius_;
+        for (const auto& cell : refuge_cells_) {
+            const float d2 = Vec2::distanceSquared(cell, agent.position());
+            if (d2 < best_refuge_d2) {
+                best_refuge_d2 = d2;
+                nearest_refuge = &cell;
+            }
+        }
+        if (nearest_refuge != nullptr) {
+            const Vec2 to_refuge = *nearest_refuge - agent.position();
+            const float refuge_len = to_refuge.length();
+            if (refuge_len > 0.001f) {
+                const Vec2 refuge_dir = to_refuge / refuge_len;
+                Vec2 blended = flee_dir + refuge_dir * refuge_seek_strength_;
+                const float blended_len = blended.length();
+                if (blended_len > 0.001f) {
+                    flee_dir = blended / blended_len;
+                }
+            }
+        }
+    }
 
     // Apply flee velocity boost on top of normal movement
     Vec2 flee_velocity = flee_dir * boost;
