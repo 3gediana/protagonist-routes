@@ -169,6 +169,7 @@ struct TrainingParams {
     float worksite_material_deposit_reward{0.0f};
     float cooperative_team_reward{0.0f};
     float cooperative_transport_progress_reward{0.0f};
+    float cooperative_ready_reward{0.0f};
     // L5 #11: hard "must build to survive" gate. When true, every
     // protagonist that finishes the episode without contributing to at
     // least one completed worksite receives a -must_build_penalty
@@ -644,6 +645,7 @@ TrainingParams loadTrainingParams(const config::Config& config) {
     params.worksite_material_deposit_reward = config.getOr<float>("reward.worksite_material_deposit_reward", params.worksite_material_deposit_reward);
     params.cooperative_team_reward = config.getOr<float>("reward.cooperative_team_reward", params.cooperative_team_reward);
     params.cooperative_transport_progress_reward = config.getOr<float>("reward.cooperative_transport_progress_reward", params.cooperative_transport_progress_reward);
+    params.cooperative_ready_reward = config.getOr<float>("reward.cooperative_ready_reward", params.cooperative_ready_reward);
     params.storage_deposit_reward = config.getOr<float>("reward.storage_deposit_reward", params.storage_deposit_reward);
     params.storage_forward_reward = config.getOr<float>("reward.storage_forward_reward", params.storage_forward_reward);
     params.object_drop_penalty = config.getOr<float>("reward.object_drop_penalty", params.object_drop_penalty);
@@ -2131,6 +2133,7 @@ void evaluatePopulation(World2D& world,
     std::unordered_map<std::uint64_t, std::vector<AgentId>> collective_carriers_by_object;
     std::unordered_set<std::uint64_t> active_collective_objects;
     std::unordered_set<std::uint64_t> cooperative_team_rewarded_objects;
+    std::unordered_set<std::uint64_t> cooperative_ready_rewarded_objects;
     std::unordered_map<std::uint64_t, std::pair<std::size_t, float>> cooperative_best_worksite_distance;
 
     const SimTimeSeconds effective_substep_dt = std::max<SimTimeSeconds>(1.0e-3, params.substep_dt);
@@ -3506,6 +3509,47 @@ void evaluatePopulation(World2D& world,
                 }
                 entry.settled = true;
                 it = signal_response_ledger.erase(it);
+            }
+        }
+
+        if (params.cooperative_ready_reward > 0.0f && object_layer != nullptr && agent_layer != nullptr) {
+            constexpr float kPickupRadius = 5.0f;
+            constexpr float kHelperRadius = 7.5f;
+            constexpr float kMaxPairDistance = 6.0f;
+            for (const auto& object : object_layer->objects()) {
+                if (!object.heavy || object.carried || object.carriers_required != 2
+                    || cooperative_ready_rewarded_objects.contains(object.id)) {
+                    continue;
+                }
+                std::vector<Agent*> nearby;
+                for (auto* candidate : agent_layer->agents()) {
+                    if (candidate == nullptr || !candidate->alive() || candidate->isCarrying()
+                        || candidate->archetypeTag() != 0 || !protagonist_ids.contains(candidate->genomeId())) {
+                        continue;
+                    }
+                    if (Vec2::distanceSquared(candidate->position(), object.pos) <= kHelperRadius * kHelperRadius) {
+                        nearby.push_back(candidate);
+                    }
+                }
+                bool formed_opportunity = false;
+                for (auto* lifter : nearby) {
+                    if (Vec2::distanceSquared(lifter->position(), object.pos) > kPickupRadius * kPickupRadius) {
+                        continue;
+                    }
+                    for (auto* helper : nearby) {
+                        if (helper == lifter) continue;
+                        if (Vec2::distanceSquared(helper->position(), lifter->position()) <= kMaxPairDistance * kMaxPairDistance) {
+                            const double amount = params.cooperation_weight * static_cast<double>(params.cooperative_ready_reward);
+                            lifter->addFitness(amount);
+                            helper->addFitness(amount);
+                            behavior.reward_construction_sum += amount * 2.0;
+                            cooperative_ready_rewarded_objects.insert(object.id);
+                            formed_opportunity = true;
+                            break;
+                        }
+                    }
+                    if (formed_opportunity) break;
+                }
             }
         }
 
