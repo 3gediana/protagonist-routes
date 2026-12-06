@@ -76,6 +76,7 @@ void MoveCapability::apply(IAgent& agent, IWorld& world, std::span<const float> 
     }
 
     auto* terrain = world.getLayer<TerrainLayer>();
+    Vec2 terrain_slope{0.0f, 0.0f};
     float terrain_cost_factor = 1.0f;
 
     // Day/night: darkness reduces movement speed — species-dependent
@@ -92,16 +93,12 @@ void MoveCapability::apply(IAgent& agent, IWorld& world, std::span<const float> 
 
     if (terrain != nullptr && !aerial_) {
         // Ground-bound agents are slowed by slope and benefit from cave shelter.
-        const Vec2 slope = terrain->slopeAt(previous_position.x, previous_position.y);
-        const float slope_mag = std::sqrt(slope.x * slope.x + slope.y * slope.y);
+        terrain_slope = terrain->slopeAt(previous_position.x, previous_position.y);
+        const float slope_mag = std::sqrt(terrain_slope.x * terrain_slope.x + terrain_slope.y * terrain_slope.y);
         const float terrain_factor = std::max(terrain->minVelocityFactor(),
                                               1.0f / (1.0f + slope_mag * terrain->slopeResistance()));
         velocity = velocity * terrain_factor;
 
-        const float uphill = velocity.x * slope.x + velocity.y * slope.y;
-        if (uphill > 0.0f) {
-            terrain_cost_factor += std::abs(uphill) * terrain->slopeResistance();
-        }
 
         if (terrain->inCave(previous_position.x, previous_position.y)) {
             float shelter = terrain->caveShelterFactor();
@@ -126,8 +123,12 @@ void MoveCapability::apply(IAgent& agent, IWorld& world, std::span<const float> 
     // component for the current brain command.
     if (velocity_inertia_ > 0.0f) {
         const Vec2 desired_velocity = velocity;
-        velocity = agent.velocity() * velocity_inertia_
-                 + desired_velocity * (1.0f - velocity_inertia_);
+        // velocity_inertia is the fraction of momentum retained after one
+        // simulated second. Raising it to dt makes the inertia timescale
+        // independent of the world update rate.
+        const float retention = std::pow(velocity_inertia_, std::max(0.0f, dt));
+        velocity = agent.velocity() * retention
+                 + desired_velocity * (1.0f - retention);
         const float speed = velocity.length();
         if (speed > max_speed_ && speed > 1.0e-6f) {
             velocity = velocity * (max_speed_ / speed);
@@ -156,6 +157,13 @@ void MoveCapability::apply(IAgent& agent, IWorld& world, std::span<const float> 
     }
     next_position.x = std::clamp(next_position.x, 0.0f, world_size.x);
     next_position.y = std::clamp(next_position.y, 0.0f, world_size.y);
+
+    if (terrain != nullptr && !aerial_) {
+        const float uphill = velocity.x * terrain_slope.x + velocity.y * terrain_slope.y;
+        if (uphill > 0.0f) {
+            terrain_cost_factor += uphill * terrain->slopeResistance();
+        }
+    }
 
     agent.setVelocity(velocity);
     agent.setPosition(next_position);

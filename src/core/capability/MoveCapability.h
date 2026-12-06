@@ -23,7 +23,7 @@ private:
     float movement_cost_factor_;
     std::size_t exploration_grid_size_;
     bool aerial_;  // aerial agents bypass terrain slope/cave penalties
-    float velocity_inertia_;  // 0 = legacy reactive control; >0 preserves prior velocity
+    float velocity_inertia_;  // fraction of momentum retained after one simulated second
 };
 
 }  // namespace neuro
