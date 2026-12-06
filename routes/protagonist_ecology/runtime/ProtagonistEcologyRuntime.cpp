@@ -2090,6 +2090,13 @@ void evaluatePopulation(World2D& world,
             // without memory the agent loses its heading mid-silence.
             next_controlled_signal_emit_seconds += controlled_emitter_period_seconds;
         }
+        std::vector<bool> completed_before_tick;
+        if (worksite_layer != nullptr) {
+            completed_before_tick.reserve(worksite_layer->sites().size());
+            for (const auto& site : worksite_layer->sites()) {
+                completed_before_tick.push_back(site.completed);
+            }
+        }
         {
             TrainingProfiler::Scope world_scope(TrainingProfiler::Phase::kWorldTick);
             world.tick(dt);
@@ -2110,20 +2117,27 @@ void evaluatePopulation(World2D& world,
                 // who are within 28m of any completed worksite this tick.
                 // Background NEAT species don't have GoalMemory, so we
                 // skip them; protagonists are filtered by genome id.
+                std::vector<Vec2> newly_completed_positions;
+                const auto& sites = worksite_layer->sites();
+                for (std::size_t site_index = 0; site_index < sites.size(); ++site_index) {
+                    const bool was_completed = site_index < completed_before_tick.size() && completed_before_tick[site_index];
+                    if (sites[site_index].completed && !was_completed) {
+                        newly_completed_positions.push_back(sites[site_index].position);
+                    }
+                }
                 for (auto* agent : agent_layer->agents()) {
                     if (agent == nullptr || !agent->alive()) continue;
                     if (!protagonist_ids.contains(agent->genomeId())) continue;
                     auto* concrete = dynamic_cast<Agent*>(agent);
                     if (concrete == nullptr) continue;
-                    bool near_any_site = false;
-                    for (const auto& site : worksite_layer->sites()) {
-                        if (!site.completed) continue;
-                        if (Vec2::distanceSquared(concrete->position(), site.position) <= 28.0f * 28.0f) {
-                            near_any_site = true;
+                    bool near_new_site = false;
+                    for (const auto& position : newly_completed_positions) {
+                        if (Vec2::distanceSquared(concrete->position(), position) <= 28.0f * 28.0f) {
+                            near_new_site = true;
                             break;
                         }
                     }
-                    if (near_any_site) {
+                    if (near_new_site) {
                         concrete->noteGoalCompletion(6, static_cast<int>(completed_this_tick));
                     }
                 }
