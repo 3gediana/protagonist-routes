@@ -439,6 +439,12 @@ bool InterventionDirectorLayer::execute(const Request& request, IWorld& world) {
                          }
                      };
                      if (!found_transport_position) {
+                         found_transport_position = stage_near_formable_pair(directional_protagonists);
+                     }
+                     if (!found_transport_position) {
+                         found_transport_position = stage_near_formable_pair(empty_protagonists);
+                     }
+                     if (!found_transport_position) {
                          find_best_cluster(directional_protagonists);
                          if (best_cluster_size < 2) {
                              find_best_cluster(empty_protagonists);
