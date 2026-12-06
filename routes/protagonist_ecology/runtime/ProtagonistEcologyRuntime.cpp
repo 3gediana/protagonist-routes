@@ -4775,6 +4775,12 @@ int ProtagonistEcologyRuntime::runTraining() {
                                  generation_route.protagonist.goal_action_assist_probability);
                     }
                 }
+                const bool split_unassisted_episode =
+                    generation_route.protagonist.goal_action_assist_episode_split_enabled
+                    && (episode % 2 == 1);
+                if (split_unassisted_episode) {
+                    generation_route.protagonist.goal_action_assist_probability = 0.0f;
+                }
                 generation_route.random_seed = route.random_seed
                     + static_cast<std::uint32_t>(generation * 9973 + 17)
                     + static_cast<std::uint32_t>(episode * 131);
@@ -4878,6 +4884,12 @@ int ProtagonistEcologyRuntime::runTraining() {
                 EpisodeResult& result = episode_results[episode];
                 evaluatePopulation(*world, generation_route, episode_params, population, background_view, result.behavior, stop_requested_, trace_recorder.get());
                 accumulateGenomeFitness(*world, population, result.fitness_sum);
+                if (split_unassisted_episode
+                    && generation_route.protagonist.goal_action_assist_unassisted_fitness_weight != 1.0f) {
+                    for (auto& [id, fitness] : result.fitness_sum) {
+                        fitness *= static_cast<double>(generation_route.protagonist.goal_action_assist_unassisted_fitness_weight);
+                    }
+                }
 
                 // Stone Bootstrap commit 2: episode-end OR-merge the
                 // current NurseryProgressionLayer unlock state back into

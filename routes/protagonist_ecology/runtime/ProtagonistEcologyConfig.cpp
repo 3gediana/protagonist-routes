@@ -432,6 +432,8 @@ ProtagonistEcologyConfig ProtagonistEcologyConfig::fromConfig(const config::Conf
     out.protagonist.goal_action_assist_probability = config.getOr<float>("population.protagonist.goal_action_assist_probability", out.protagonist.goal_action_assist_probability);
     out.protagonist.goal_action_assist_final_probability = config.getOr<float>("population.protagonist.goal_action_assist_final_probability", out.protagonist.goal_action_assist_final_probability);
     out.protagonist.goal_action_assist_fade_generations = static_cast<std::size_t>(std::max(0, config.getOr<int>("population.protagonist.goal_action_assist_fade_generations", static_cast<int>(out.protagonist.goal_action_assist_fade_generations))));
+    out.protagonist.goal_action_assist_episode_split_enabled = config.getOr<bool>("population.protagonist.goal_action_assist_episode_split_enabled", out.protagonist.goal_action_assist_episode_split_enabled);
+    out.protagonist.goal_action_assist_unassisted_fitness_weight = config.getOr<float>("population.protagonist.goal_action_assist_unassisted_fitness_weight", out.protagonist.goal_action_assist_unassisted_fitness_weight);
     out.protagonist.predator_warn_enabled = config.getOr<bool>("population.protagonist.predator_warn_enabled", out.protagonist.predator_warn_enabled);
     out.protagonist.hunt_enabled = config.getOr<bool>("population.protagonist.hunt_enabled", out.protagonist.hunt_enabled);
     out.protagonist.hunt_radius = config.getOr<float>("population.protagonist.hunt_radius", out.protagonist.hunt_radius);
