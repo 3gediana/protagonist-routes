@@ -284,7 +284,16 @@ reward 分量（每 protagonist-evaluation）也确认 rescale 生效：
 - construction reward 平均仍不到 `1`，因为 completion 太稀疏；真正瓶颈前移到“材料送达 active worksite”的 dense gradient。
 - throw spam 没消失，但 CTM 明显少于 dense64（`17k vs 30k`）。
 
-下一步已启动 `deliveryreward`：在 balancedreward 基础上把 `approach_worksite_reward` 从默认 `0.01` 提高到 `1.0`。原默认值即使搬运 50 格也只给约 `0.5` reward，几乎等于没有；提高后测试材料配送是否能成为可学习梯度。
+`deliveryreward` seed108 结果（balancedreward + `approach_worksite_reward=1.0`）：
+
+| 配置 | mean last5 fitness | deposits | craft | worksites | survivors | throw attempts |
+|---|---:|---:|---:|---:|---:|---:|
+| CTM h256 | 1083.1 | 61 | 24 | 1（gen3） | 130 | 16089 |
+| dense64 | 1169.6 | 55 | 10 | 3（gen4/5/7） | 44 | 48489 |
+
+对比 balancedreward：dense64 的 deposits 从 `19→55`、craft 从 `3→10`、worksites 从 `2→3`，CTM 的 deposits 从 `46→61`、craft 从 `20→24`。所以搬运趋近 shaping 确实能增强材料配送链；但两边 last5 都没有 worksite completion，且 CTM 的唯一 completion 从 gen12 提前到 gen3，说明行为仍不稳定，未能把配送转化为持续 assembly。
+
+关键代码审计发现：delivery chain 里“把材料送进 active worksite”这一瞬間原本只写 episodic memory，**没有直接 reward**。`WorksiteLayer` 只在站点仍缺材料时发出 `WorksiteMaterialDeposited`，因此这个事件天然有上限、不能被无限 farming；它正是缺失的中继奖励。已在 commit `7eefb06` 增加 `reward.worksite_material_deposit_reward`（默认 0，不改变旧实验），并排除 completed Storage overflow deposit，避免库存刷奖励。当前正在跑 `depositreward` seed108：在 deliveryreward 基础上设置 `worksite_material_deposit_reward=5.0`（乘 cooperation_weight 后每次有效材料交付约 30 fitness）。
 
 ## 诚实结论
 
