@@ -249,9 +249,36 @@ bool InterventionDirectorLayer::execute(const Request& request, IWorld& world) {
                  }
                  corridor_dir /= corridor_len;
                  const Vec2 corridor_normal{-corridor_dir.y, corridor_dir.x};
-                 std::uniform_real_distribution<float> forward_dist(anchor_radius + 0.75f, anchor_radius + 2.5f);
+                 std::uniform_real_distribution<float> forward_dist(anchor_radius + 0.75f, anchor_radius + 3.5f);
                  std::uniform_real_distribution<float> lateral_dist(-2.0f, 2.0f);
-                 spawn_position = anchor - corridor_dir * forward_dist(rng_) + corridor_normal * lateral_dist(rng_);
+                 const auto overlaps_active_worksite = [&](Vec2 candidate) {
+                     if (worksite_ == nullptr) {
+                         return false;
+                     }
+                     for (const auto& site : worksite_->sites()) {
+                         if (!site.active || site.completed) {
+                             continue;
+                         }
+                         const float radius = site.radius + 0.5f;
+                         if (Vec2::distanceSquared(candidate, site.position) <= radius * radius) {
+                             return true;
+                         }
+                     }
+                     return false;
+                 };
+                 bool found_transport_position = false;
+                 for (int attempt = 0; attempt < 12 && !found_transport_position; ++attempt) {
+                     const Vec2 candidate = clampToWorld(
+                         anchor - corridor_dir * forward_dist(rng_) + corridor_normal * lateral_dist(rng_),
+                         world.size());
+                     if (!base_->inStockpile(candidate) && !overlaps_active_worksite(candidate)) {
+                         spawn_position = candidate;
+                         found_transport_position = true;
+                     }
+                 }
+                 if (!found_transport_position) {
+                     return false;
+                 }
              } else {
                  const Vec2 trail_start = base_->nestCenter();
                  const Vec2 trail_end = base_->stockpileCenter();
