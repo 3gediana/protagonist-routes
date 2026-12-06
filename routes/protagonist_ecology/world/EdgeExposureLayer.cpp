@@ -1,6 +1,8 @@
 #include "world/EdgeExposureLayer.h"
 
 #include "core/agent/Agent.h"
+#include "core/events/EventBus.h"
+#include "core/events/EventPayloads.h"
 #include "core/interfaces/IWorld.h"
 #include "core/world/layers/AgentLayer.h"
 
@@ -28,6 +30,10 @@ void EdgeExposureLayer::tick(IWorld& world, float dt) {
         const float drain = coeffs_.energy_drain_per_second * exposure * dt;
         if (drain >= agent->energy()) {
             agent->killWithCause(Agent::DeathCause::Starvation);
+            world.eventBus().publish(events::Event{events::EventType::AgentDied,
+                                                   events::AgentDied{agent->id(), "edge_exposure"},
+                                                   world.currentTick(),
+                                                   world.currentTimeSeconds()});
         } else {
             agent->setEnergy(agent->energy() - drain);
         }
