@@ -12,6 +12,8 @@
 #include <cmath>
 #include <utility>
 
+#include <spdlog/spdlog.h>
+
 namespace neuro::routes::protagonist {
 
 namespace {
@@ -130,14 +132,15 @@ bool WorksiteLayer::activateNextDormant() {
     for (auto& site : sites_) {
         if (!site.active) {
             site.active = true;
+            const BuildingType seeded_type = site.building_type;
+            int votes[4] = {0, 0, 0, 0};
+            int total = 0;
             // L5 #6: per-activation protagonist vote override. If any
             // protagonist (archetype_tag==0) is within 3x interaction_radius
             // of this site, take the modal buildingTypeChoice() over them
             // and override the seeded type. Falls back to the seeded
             // distribution when no protagonists are nearby.
             if (building_type_votes_enabled_ && agents_ != nullptr) {
-                int votes[4] = {0, 0, 0, 0};
-                int total = 0;
                 const float vote_radius = interaction_radius_ * 3.0f;
                 const float r2 = vote_radius * vote_radius;
                 for (const auto* a : agents_->agents()) {
@@ -157,6 +160,13 @@ bool WorksiteLayer::activateNextDormant() {
                     site.building_type = static_cast<BuildingType>(best);
                 }
             }
+            spdlog::info("worksite activation decision: id={} seeded_type={} final_type={} votes={}/{}/{}/{} nearby_protagonists={} fallback={}",
+                         site.id,
+                         static_cast<int>(seeded_type),
+                         static_cast<int>(site.building_type),
+                         votes[0], votes[1], votes[2], votes[3],
+                         total,
+                         total == 0);
             return true;
         }
     }
