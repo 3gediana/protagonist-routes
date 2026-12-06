@@ -492,3 +492,17 @@ seed119 从 seed118 `checkpoint_gen75` 恢复，继续训练到 gen95，并同�
 archive-reset 并不是完全失去行为：gen95 ep0 的 tail trace 仍记录 protagonist `3` 在连续 tick 向 active site 交付 `1 stone + 1 stick`，只是缺少第二根 stick 而未完成。也就是说，部分低层配送能力确实保留在 population 里；但 lifetime archive 对“完整建设链”的保留贡献很大。没有 archive 时，行为多样性会被普通 fitness 快速磨掉，20 代内没有 completion。
 
 这给下一步一个很具体的方向：不要盲目崇拜 archive，也不能丢掉它。父 session 已经证明 reward/物理语义变化后 stale archive 会保留旧 exploit，所以正确做法不是永久信赖旧 archive，而是**在物理/奖励变化后清空 archive，同时用更真实的成本约束重新积累多样性**。当前已合并 object-logistics-cost 分支，并启动 goaloff + archive-reset + pickup/drop energy cost + 0.5s cooldown + drop penalty 的集成训练，测试反退化物理成本能否在不依赖旧 archive 的情况下保住真实物流链。
+
+### object-cost integration：反退化物理成本的初步正结果与 reward 漏洞
+
+合并 parent session 的 object-logistics-cost 分支后，先用同一 seed118 noarchive checkpoint 做了一轮 20 代 goaloff + archive-reset 集成训练。初步结果明显好于无成本对照：
+
+| 条件（20 代，goaloff/no assist/natural progression/strict） | 真实送料 | strict completion | nonzero episodes | 入库 | survivor-episodes | throw attempts |
+|---|---:|---:|---:|---:|---:|---:|
+| goaloff + lifetime archive，无 object cost | 42 | 4 | 21/40 | 184 | 348 | 72736 |
+| goaloff + archive reset，无 object cost | 16 | 0 | 11/40 | 78 | 369 | 80064 |
+| goaloff + archive reset + object cost（初步） | 49 | 8 | 24/40 | 278 | 410 | 17794 |
+
+这轮 object-cost run 的 completion 出现在 gen76/79/80/86/87，材料组成均为合理的 `2+ stick` 与 `1+ stone`；后期 completion 又消失，但 gen88–95 仍持续有零星送料和较多入库。因为它同时降低了 throw spam、提高了入库/配送/建成，parent session 的“给物体操作真实物理成本”方向值得集成。
+
+但必须诚实记录一个 reward 漏洞：这轮初步 run 仍设置 `gather_stick=2 / gather_stone=2 / throw_attempt=-0.2`，而 throw 不触发 `object_drop_penalty`。因此理论上 pickup+throw 同一件材料仍有每轮 `+1.8` goal reward 的振荡激励。strict delivery/completion 本身不是假阳性（仍必须真实送入工地），但 selection 可能受到了这个漏洞污染。 review 后已把后续 costalign 配置改为 `gather_stick=0 / gather_stone=0`：拾取本身不再给直接奖励，物流只通过入库/送工地获得正向回报。第一轮 gen76 没有立刻 completion，也说明初步 run 的 gen76 双建成可能包含运气成分；是否真正稳健，要看 gather-neutral 复跑的 20 代结果。
