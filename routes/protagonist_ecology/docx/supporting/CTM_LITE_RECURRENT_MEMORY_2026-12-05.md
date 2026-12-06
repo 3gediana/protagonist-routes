@@ -320,7 +320,21 @@ CTM 的真实交付从 strictbuild 的 `1` 提升到 `7`，且 gen10 单代出�
 | CTM h256 | 1151.5 | 5（2 stick/3 stone） | 0 | 18 | 140 |
 | dense64 | 1524.4 | 3（2 stick/1 stone） | 1（gen8） | 1 | 70 |
 
-dense64 gen8 的 `2 stick + 1 stone` 正好满足材料需求，并伴随 construction reward `605`，这是关闭被动吸收后的第一个可信建设完成信号。CTM 仍未完成，但 deliveries、craft、survival 更高。当前正在跑 `assisteasy`：启用仓库已有的 goal-action assist，把“决策/记忆失败”和“运动导航失败”分开。它是 scaffold，不会作为无辅助涌现证据。
+dense64 gen8 的 `2 stick + 1 stone` 正好满足材料需求，并伴随 construction reward `605`，这是关闭被动吸收后的第一个可信建设完成信号。CTM 仍未完成，但 deliveries、craft、survival 更高。
+
+`assisteasy` seed108 启用仓库已有 goal-action assist 后，CTM 第一次出现清楚的行为优势（scaffold 结果，不能当作无辅助涌现）：
+
+| 配置 | mean last5 fitness | stockpile deposits | 真实送工地材料 | worksite completion | craft | survivors |
+|---|---:|---:|---:|---:|---:|---:|
+| CTM h256 | 1196.8 | 98 | 18（11 stick/7 stone） | 5（gen0/1/5/8/9） | 26 | 161 |
+| dense64 | 1579.7 | 25 | 3（2 stick/1 stone） | 1（gen4） | 2 | 71 |
+
+解释：
+
+- 关闭被动吸收后，这些 completion 必须来自可归属的搬运交付，不再是环境噪声假阳性。
+- CTM 在 delivery、completion、craft、survival 四个目标行为上同时领先；dense64 的 fitness 仍高，主要说明 fitness 继续偏 food/hunt/goal，而不是 dense 更像目标群体。
+- 这说明无辅助 run 的主要瓶颈很可能在运动导航/执行层，而不是高层决策完全缺失。
+- 但 CTM 的 completion 集中在 gen0–9，last5 为 0；一个重要干扰是库存奖励被降低后，agent 常常不再入库，worksite 也就无法通过 progression 解锁。因此下一步 `assistpre` 会设置 `world.worksite.preactivate=true`，把“工地是否存在”与“是否学会配送/assembly”解耦。
 
 ## 诚实结论
 
