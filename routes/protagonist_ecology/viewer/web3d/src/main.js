@@ -7,7 +7,7 @@ import { OrbitControls } from 'three/addons/OrbitControls.js';
 import { GLTFLoader } from 'three/addons/GLTFLoader.js';
 
 // ----------------------------------------------------------------------------- config
-const WORLD = 600;                 // world is WORLD x WORLD
+let WORLD = 600;                   // world is WORLD x WORLD; updated from viewer_world.json
 const VEXAG = 6.5;                 // vertical exaggeration of the heightmap relief
 const BASE_FPS = 24;               // frames advanced per second at 1x
 const SPECIES = [
@@ -97,6 +97,15 @@ async function init() {
   try {
     setLoad(8, 'loading world…');
     world = await fetchJSON('./data/viewer_world.json');
+    if (Array.isArray(world.world_size) && world.world_size[0] > 0) {
+      WORLD = world.world_size[0];
+      camera.position.set(0, WORLD * 0.38, WORLD * 0.93);
+      controls.target.set(0, WORLD * 0.07, 0);
+      controls.minDistance = WORLD * 0.10;
+      controls.maxDistance = WORLD * 2.7;
+      scene.fog.near = WORLD * 1.15;
+      scene.fog.far = WORLD * 2.85;
+    }
     setLoad(30, 'loading frames…');
     const fr = await fetchJSON('./data/frames.json');
     frames = fr.frames; nFrames = frames.length;
@@ -130,11 +139,19 @@ async function init() {
 //   site   W: [id, buildingType, x, y, progress, active, complete]
 //   fire   F: [x, y, intensity, active]
 function normalizeFrame(f) {
-  f.A = (f.agents    || []).map(a => [a.id|0, a.a|0, +a.x, +a.y, +a.e || 0, a.L|0, a.al|0]);
-  f.T = (f.trees     || []).map(t => [t.id|0, +t.x, +t.y, +t.iv || 0, t.av|0]);
-  f.O = (f.objects   || []).map(o => [+o.x, +o.y, o.t|0, o.c|0, +o.vx || 0, +o.vy || 0]);
-  f.W = (f.worksites || []).map(w => [w.id|0, w.bt|0, +w.x, +w.y, +w.p || 0, w.a|0, w.c|0]);
-  f.F = (f.fires     || []).map(fr => [+fr.x, +fr.y, +fr.i || 0, fr.a|0]);
+  // Bundled replay files are already compact arrays; live panel appends may
+  // still be named objects. Preserve the compact form instead of overwriting
+  // it with empty arrays, and coerce both forms into one numeric layout.
+  f.A = Array.isArray(f.A) ? f.A.map(a => [a[0]|0, a[1]|0, +a[2], +a[3], +a[4] || 0, a[5]|0, a[6]|0])
+    : (f.agents    || []).map(a => [a.id|0, a.a|0, +a.x, +a.y, +a.e || 0, a.L|0, a.al|0]);
+  f.T = Array.isArray(f.T) ? f.T.map(t => [t[0]|0, +t[1], +t[2], +t[3] || 0, t[4]|0])
+    : (f.trees     || []).map(t => [t.id|0, +t.x, +t.y, +t.iv || 0, t.av|0]);
+  f.O = Array.isArray(f.O) ? f.O.map(o => [+o[0], +o[1], o[2]|0, o[3]|0, +o[4] || 0, +o[5] || 0])
+    : (f.objects   || []).map(o => [+o.x, +o.y, o.t|0, o.c|0, +o.vx || 0, +o.vy || 0]);
+  f.W = Array.isArray(f.W) ? f.W.map(w => [w[0]|0, w[1]|0, +w[2], +w[3], +w[4] || 0, w[5]|0, w[6]|0])
+    : (f.worksites || []).map(w => [w.id|0, w.bt|0, +w.x, +w.y, +w.p || 0, w.a|0, w.c|0]);
+  f.F = Array.isArray(f.F) ? f.F.map(fr => [+fr[0], +fr[1], +fr[2] || 0, fr[3]|0])
+    : (f.fires     || []).map(fr => [+fr.x, +fr.y, +fr.i || 0, fr.a|0]);
 }
 function normalizeFrames() {
   for (const f of frames) normalizeFrame(f);
@@ -338,18 +355,27 @@ function mergeBoxes(parts) {
 function mergeBoxesFromGeos(geosIn) {
   const geos = geosIn.map(g => g.index ? g.toNonIndexed() : g);
   let tot = 0; for (const g of geos) tot += g.attributes.position.count;
+  const hasColor = geos.some(g => g.attributes.color);
   const pos = new Float32Array(tot * 3), nrm = new Float32Array(tot * 3);
+  const col = hasColor ? new Float32Array(tot * 3) : null;
   let o = 0;
   for (const g of geos) {
-    const P = g.attributes.position, N = g.attributes.normal;
+    const P = g.attributes.position, N = g.attributes.normal, C = g.attributes.color;
     for (let i = 0; i < P.count; i++) {
       pos[o * 3] = P.getX(i); pos[o * 3 + 1] = P.getY(i); pos[o * 3 + 2] = P.getZ(i);
-      nrm[o * 3] = N.getX(i); nrm[o * 3 + 1] = N.getY(i); nrm[o * 3 + 2] = N.getZ(i); o++;
+      nrm[o * 3] = N.getX(i); nrm[o * 3 + 1] = N.getY(i); nrm[o * 3 + 2] = N.getZ(i);
+      if (col) {
+        col[o * 3] = C ? C.getX(i) : 1;
+        col[o * 3 + 1] = C ? C.getY(i) : 1;
+        col[o * 3 + 2] = C ? C.getZ(i) : 1;
+      }
+      o++;
     }
   }
   const out = new THREE.BufferGeometry();
   out.setAttribute('position', new THREE.BufferAttribute(pos, 3));
   out.setAttribute('normal', new THREE.BufferAttribute(nrm, 3));
+  if (col) out.setAttribute('color', new THREE.BufferAttribute(col, 3));
   return out;
 }
 // generic quadruped; o overrides defaults (lengths in PE world units, ~adult ≈ 9 long)
@@ -446,14 +472,42 @@ const SPECIES_GEO = [
 const _gltf = new GLTFLoader();
 // species idx -> { url, targetH (height in box-model units, pre lifeScale), yaw (offset to face +Z) }
 const SPECIES_GLB = {
-  0: { url: './assets/animals/DLptRuewTn_DLptRuewTn.glb', targetH: 10.0, yaw: 0 },   // Protagonist -> human
-  1: { url: './assets/animals/tQdzbZ1Cmw_tQdzbZ1Cmw.glb', targetH: 9.5,  yaw: 0 },   // Large grazer -> Stag
-  2: { url: './assets/animals/Bc97C66HKi_Bc97C66HKi.glb', targetH: 4.2,  yaw: 0 },   // Small forager -> Fox
-  3: { url: './assets/animals/P1gU3Qkr9r_P1gU3Qkr9r.glb', targetH: 6.6,  yaw: 0 },   // Apex predator -> Wolf
-  4: { url: './assets/animals/y4wdQpg767_y4wdQpg767.glb', targetH: 5.0,  yaw: 0 },   // Pack hunter -> Shiba (dog)
-  6: { url: './assets/animals/qmX6nhnvp7_qmX6nhnvp7.glb', targetH: 7.0,  yaw: 0 },   // Scavenger -> Donkey
-  7: { url: './assets/animals/26zM1outCr_26zM1outCr.glb', targetH: 7.5,  yaw: 0 },   // Omnivore -> Cow
+  0: { url: './assets/animals/human.glb',  targetH: 10.0, yaw: 0 },   // Protagonist -> human
+  1: { url: './assets/animals/stag.glb',   targetH: 9.5,  yaw: 0 },   // Large grazer -> Stag
+  2: { url: './assets/animals/fox.glb',    targetH: 4.2,  yaw: 0 },   // Small forager -> Fox
+  3: { url: './assets/animals/wolf.glb',   targetH: 6.6,  yaw: 0 },   // Apex predator -> Wolf
+  4: { url: './assets/animals/shiba.glb',  targetH: 5.0,  yaw: 0 },   // Pack hunter -> Shiba (dog)
+  6: { url: './assets/animals/donkey.glb', targetH: 7.0,  yaw: 0 },   // Scavenger -> Donkey
+  7: { url: './assets/animals/cow.glb',    targetH: 7.5,  yaw: 0 },   // Omnivore -> Cow
 };
+const _textureSamples = new WeakMap();
+function textureSampler(texture) {
+  if (!texture || !texture.image) return null;
+  const cached = _textureSamples.get(texture);
+  if (cached) return cached;
+  const img = texture.image;
+  const w = img.width | 0, h = img.height | 0;
+  if (!w || !h) return null;
+  const canvas = document.createElement('canvas');
+  canvas.width = w; canvas.height = h;
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
+  if (!ctx) return null;
+  try {
+    ctx.drawImage(img, 0, 0);
+    const out = { w, h, data: ctx.getImageData(0, 0, w, h).data };
+    _textureSamples.set(texture, out);
+    return out;
+  } catch (e) { console.warn('texture sampling failed', e); }
+  return null;
+}
+function sampleTexture(smp, u, v, mc) {
+  const x = Math.min(smp.w - 1, Math.max(0, Math.floor((u - Math.floor(u)) * smp.w)));
+  const y = Math.min(smp.h - 1, Math.max(0, Math.floor((v - Math.floor(v)) * smp.h)));
+  const p = (y * smp.w + x) * 4;
+  // glTF base-color textures are sRGB; vertex colors are fed to the shader linearly.
+  const sr = smp.data[p] / 255, sg = smp.data[p + 1] / 255, sb = smp.data[p + 2] / 255;
+  return [Math.pow(sr, 2.2) * mc.r, Math.pow(sg, 2.2) * mc.g, Math.pow(sb, 2.2) * mc.b];
+}
 function bakeGLBGeometry(gltf, { targetH = 6, yaw = 0 }) {
   const geos = [];
   gltf.scene.updateMatrixWorld(true);
@@ -465,10 +519,21 @@ function bakeGLBGeometry(gltf, { targetH = 6, yaw = 0 }) {
     const ng = new THREE.BufferGeometry();
     ng.setAttribute('position', g.attributes.position.clone());
     ng.setAttribute('normal', g.attributes.normal.clone());
+    const mat = Array.isArray(o.material) ? o.material[0] : o.material;
+    const mc = mat && mat.color ? mat.color : new THREE.Color(1, 1, 1);
+    const smp = mat && mat.map ? textureSampler(mat.map) : null;
+    const uv = smp ? g.attributes.uv : null;
+    const colors = new Float32Array(ng.attributes.position.count * 3);
+    for (let i = 0; i < ng.attributes.position.count; i++) {
+      const rgb = uv ? sampleTexture(smp, uv.getX(i), uv.getY(i), mc) : [mc.r, mc.g, mc.b];
+      colors[i * 3] = rgb[0]; colors[i * 3 + 1] = rgb[1]; colors[i * 3 + 2] = rgb[2];
+    }
+    ng.setAttribute('color', new THREE.BufferAttribute(colors, 3));
     geos.push(ng);
   });
   if (!geos.length) return null;
   const merged = mergeBoxesFromGeos(geos);
+  merged.userData.vertexColored = true;
   // models are Y-up (DP renders them standing as-is). Align the long body axis to Z (forward).
   merged.computeBoundingBox();
   let bb = merged.boundingBox;
@@ -719,8 +784,15 @@ function buildEntities() {
 
   layers.agents = group('agents');
   inst.species = SPECIES.map((s, si) => {
-    const m = new THREE.MeshStandardMaterial({ color: s.color, roughness: 0.7, metalness: 0.03 });
-    const im = new THREE.InstancedMesh(SPECIES_GEO[si] || SPECIES_GEO[0], m, capAgents);
+    const geo = SPECIES_GEO[si] || SPECIES_GEO[0];
+    const vertexColored = !!geo.userData.vertexColored;
+    const m = new THREE.MeshStandardMaterial({
+      color: vertexColored ? 0xffffff : s.color,
+      vertexColors: vertexColored,
+      roughness: 0.7,
+      metalness: 0.03,
+    });
+    const im = new THREE.InstancedMesh(geo, m, capAgents);
     im.count = capAgents; im.frustumCulled = false;
     layers.agents.add(im);
     return im;
@@ -943,10 +1015,10 @@ function updateFrame(fi, alpha) {
     inst.shadows.setMatrixAt(shN++, _m);
   }
   for (let s = 0; s < inst.species.length; s++) {
-    for (let k = spN[s]; k < inst.species[s].count; k++) hideInstance(inst.species[s], k);
+    inst.species[s].count = spN[s];
     inst.species[s].instanceMatrix.needsUpdate = true;
   }
-  for (let k = shN; k < inst.shadows.count; k++) hideInstance(inst.shadows, k);
+  inst.shadows.count = shN;
   inst.shadows.instanceMatrix.needsUpdate = true;
 
   // ---- trees (real GLB nodes; height scales with integrity, only alive shown)
@@ -978,7 +1050,7 @@ function updateFrame(fi, alpha) {
     inst.objects[ti].setMatrixAt(objN[ti]++, _m);
   }
   for (let t = 0; t < inst.objects.length; t++) {
-    for (let k = objN[t]; k < inst.objects[t].count; k++) hideInstance(inst.objects[t], k);
+    inst.objects[t].count = objN[t];
     inst.objects[t].instanceMatrix.needsUpdate = true;
   }
 
@@ -996,7 +1068,7 @@ function updateFrame(fi, alpha) {
   for (let i = 0; i < f.F.length; i++) {
     const fr = f.F[i], cf = fireSprites[i], lt = fireLights[i];
     if (!cf || !lt) continue;
-    const inten = fr[2];
+    const inten = fr[3] === 1 ? fr[2] : 0;
     if (inten > 0.08) {
       const v = place(fr[0], fr[1], 0);
       cf.position.copy(v); cf.visible = true;
@@ -1022,13 +1094,11 @@ function updateFrame(fi, alpha) {
   setText('popV', alive);
   let nBld = 0; for (let i = 0; i < f.W.length; i++) if (f.W[i][6] === 1) nBld++;
   setText('bldV', nBld);
-  let nFire = 0; for (let i = 0; i < f.F.length; i++) if (f.F[i][2] > 0.08) nFire++;
+  let nFire = 0; for (let i = 0; i < f.F.length; i++) if (f.F[i][3] === 1 && f.F[i][2] > 0.08) nFire++;
   setText('fireV', nFire);
   setText('tickV', f.tick ?? '—');
   pushEvents(f);
 }
-
-function hideInstance(mesh, i) { _m.compose(_p.set(0, -9999, 0), _q.identity(), _s.set(0.0001, 0.0001, 0.0001)); mesh.setMatrixAt(i, _m); }
 
 // ----------------------------------------------------------------------------- day/night
 function updateDayNight(tod, light, weather) {
