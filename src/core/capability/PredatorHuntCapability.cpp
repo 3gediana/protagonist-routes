@@ -115,7 +115,10 @@ void PredatorHuntCapability::apply(IAgent& agent, IWorld& world, std::span<const
             float actual_gain = base_gain * time_damage_mult * satiety_mult * group_defense_mult * dt;
             actual_gain *= 0.85f + 0.3f * concrete->dietPreference();
             // Two-stage prey flee: note last combat damage on the victim.
-            other_concrete->noteDamageReceived(now);
+            const bool attack_landed = actual_damage > 0.0f;
+            if (attack_landed) {
+                other_concrete->noteDamageReceived(now);
+            }
 
             // L2.1 v2: scavenger bonus on low-vitality prey. Prey is
             // "low-vitality" if its energy is below 25% of its damage
@@ -159,12 +162,14 @@ void PredatorHuntCapability::apply(IAgent& agent, IWorld& world, std::span<const
             }
 
             concrete->setEnergy(concrete->energy() + actual_gain);
-            world.eventBus().publish(events::Event{
-                events::EventType::AgentAttacked,
-                events::AgentAttacked{agent.id(), other->id(), actual_damage},
-                world.currentTick(),
-                world.currentTimeSeconds()});
-            concrete->noteDamageDealt(actual_damage);
+            if (attack_landed) {
+                world.eventBus().publish(events::Event{
+                    events::EventType::AgentAttacked,
+                    events::AgentAttacked{agent.id(), other->id(), actual_damage},
+                    world.currentTick(),
+                    world.currentTimeSeconds()});
+                concrete->noteDamageDealt(actual_damage);
+            }
             if (actual_gain > 0.0f) {
                 concrete->noteMeatFood(actual_gain);
             }
