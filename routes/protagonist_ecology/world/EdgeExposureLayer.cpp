@@ -26,7 +26,11 @@ void EdgeExposureLayer::tick(IWorld& world, float dt) {
         const float linear = 1.0f - std::max(0.0f, edge_dist) / coeffs_.margin;
         const float exposure = linear * linear;
         const float drain = coeffs_.energy_drain_per_second * exposure * dt;
-        agent->setEnergy(std::max(0.0f, agent->energy() - drain));
+        if (drain >= agent->energy()) {
+            agent->killWithCause(Agent::DeathCause::Starvation);
+        } else {
+            agent->setEnergy(agent->energy() - drain);
+        }
     }
 }
 

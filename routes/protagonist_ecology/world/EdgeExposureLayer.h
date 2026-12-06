@@ -19,6 +19,7 @@ public:
     explicit EdgeExposureLayer(Coefficients coeffs) : coeffs_(coeffs) {}
 
     const char* layerName() const override { return kName; }
+    int tickOrder() const override { return 101; }
     void onAttach(IWorld& world) override;
     void tick(IWorld& world, float dt) override;
 
