@@ -75,8 +75,18 @@ void WorksiteLayer::tick(IWorld& world, float dt) {
             ++active_incomplete_count;
         }
     }
+    const auto active_materials_ready = [&]() {
+        for (const auto& site : sites_) {
+            if (site.active && !site.completed
+                && (site.stored_sticks < site.required_sticks
+                    || site.stored_stones < site.required_stones)) {
+                return false;
+            }
+        }
+        return true;
+    };
     while (has_unlocked_site && active_incomplete_count < max_active_incomplete_sites_
-           && activateNextDormant()) {
+           && active_materials_ready() && activateNextDormant()) {
         ++active_incomplete_count;
     }
     // Layer 5 R2: completed Storage buildings keep absorbing into retrievable depots.
