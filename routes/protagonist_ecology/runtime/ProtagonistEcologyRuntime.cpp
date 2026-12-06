@@ -1528,7 +1528,7 @@ std::vector<std::unique_ptr<IGenome>> loadProtagonistCheckpointPopulation(const 
         // action columns, so old behavior is preserved while phases D/E reserve
         // their output slots. Only the action dimension may differ; every other
         // dimension must still match the shape check below.
-        if (route.protagonist_unified_encoding_enabled
+        if ((route.protagonist_unified_encoding_enabled || route.protagonist.building_type_choice_enabled)
             && route.protagonist.action_dim > genome->actionDim()) {
             if (!genome->extendActionDim(route.protagonist.action_dim)) {
                 throw std::runtime_error("failed to extend protagonist checkpoint genome action dimension: " + path.string());
@@ -1568,7 +1568,7 @@ std::vector<std::unique_ptr<IGenome>> createPopulationFromGenomeFile(const Prota
     // One-pot warmstart: grow a smaller-action_dim genome to the configured
     // (locked) action_dim, zero-filling new action columns (see checkpoint
     // population path above for rationale).
-    if (route.protagonist_unified_encoding_enabled
+    if ((route.protagonist_unified_encoding_enabled || route.protagonist.building_type_choice_enabled)
         && route.protagonist.action_dim > loaded->actionDim()) {
         if (!loaded->extendActionDim(route.protagonist.action_dim)) {
             throw std::runtime_error("failed to extend protagonist genome action dimension");

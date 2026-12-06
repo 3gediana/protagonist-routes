@@ -611,11 +611,6 @@ std::unique_ptr<Agent> makeProtagonistAgent(AgentId id,
         agent->addCapability(std::make_unique<GoalAwareDropCapability>(config.objects.drop_energy_cost,
                                                                        config.objects.action_cooldown_seconds));
     }
-    // L5 #6: protagonist's BuildingType vote (4 outputs). Order matches
-    // the required_action_dim summation above (last, after objects).
-    if (config.protagonist.building_type_choice_enabled) {
-        agent->addCapability(std::make_unique<ChooseBuildingTypeCapability>());
-    }
     // Realism (2026-06): agent-driven fire making. Claims the LAST action
     // output (1), so it appends after the building-type vote -- order MUST
     // match the final term in required_action_dim above. Lets a protagonist
@@ -636,6 +631,13 @@ std::unique_ptr<Agent> makeProtagonistAgent(AgentId id,
     if (reserved_action_dim > 0) {
         agent->addCapability(
             std::make_unique<SocialActionCapability>(reserved_action_dim, kSocialSenseRadius));
+    }
+
+    // L5 #6: protagonist's BuildingType vote consumes the final four
+    // output-consuming slots. Keeping it after campfire/reserved outputs lets
+    // extendActionDim append the new columns without re-indexing older skills.
+    if (config.protagonist.building_type_choice_enabled) {
+        agent->addCapability(std::make_unique<ChooseBuildingTypeCapability>());
     }
 
     // L2.2 v2: drive tick (last so it sees foodEatenThisTick from
