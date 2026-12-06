@@ -1178,7 +1178,10 @@ void stampLifecycleAndLineage(Agent& agent,
         // We detect "founder vs child" via lineage_id: PopulationLayer
         // passes 0 here for children and overwrites it later, founders
         // get a positive lineage from seedBootstrapPopulation.
-        if (archetype != SpeciesArchetype::Protagonist && lineage_id != 0) {
+        const bool protagonist_inworld_reproduction =
+            archetype == SpeciesArchetype::Protagonist
+            && config.population.protagonist_inworld_reproduction_enabled;
+        if ((archetype != SpeciesArchetype::Protagonist || protagonist_inworld_reproduction) && lineage_id != 0) {
             std::uniform_real_distribution<double> age_frac(0.0, 0.85);
             agent.setAgeSeconds(static_cast<SimTimeSeconds>(my_max_age * age_frac(jitter_rng)));
         }
@@ -1250,6 +1253,9 @@ void seedTrainingPopulation(World2D& world,
         }
         auto agent = makeProtagonistAgent(AgentId{next_agent_id++}, *genome, config, rng, base_layer);
         stampLifecycleAndLineage(*agent, SpeciesArchetype::Protagonist, config, next_lineage++, rng);
+        if (config.population.protagonist_inworld_reproduction_enabled) {
+            agent->setGenomeArchive(genome->clone());
+        }
         agent_layer->addAgent(std::move(agent), world);
     }
 
@@ -1272,10 +1278,60 @@ std::unique_ptr<Agent> makeChildFromParents(const Agent& parent_a,
                                             GenomeId new_genome_id,
                                             const ProtagonistEcologyConfig& config,
                                             std::mt19937& rng) {
-    // Protagonist breeding happens cross-episode through ProtagonistEvolution;
-    // skip in-world for now.
     const auto archetype = static_cast<SpeciesArchetype>(parent_a.archetypeTag());
-    if (archetype == SpeciesArchetype::Protagonist) return nullptr;
+
+    auto perturb = [&rng](std::vector<float>& values, float sigma) {
+        std::normal_distribution<float> noise(0.0f, sigma);
+        for (float& value : values) {
+            value = std::clamp(value + noise(rng), -5.0f, 5.0f);
+        }
+    };
+
+    if (archetype == SpeciesArchetype::Protagonist) {
+        if (!config.population.protagonist_inworld_reproduction_enabled) return nullptr;
+
+        const Agent& src = (parent_a.fitness() >= parent_b.fitness()) ? parent_a : parent_b;
+        const IGenome* src_genome = src.genomeArchive();
+        if (src_genome == nullptr) return nullptr;
+
+        auto child_genome_base = src_genome->clone();
+        auto* child_proto = dynamic_cast<ProtagonistGenome*>(child_genome_base.get());
+        if (child_proto == nullptr) return nullptr;
+        child_proto->setId(new_genome_id);
+
+        const float sigma = std::clamp(child_proto->mutationSigma() * 0.3f, 0.01f, 0.06f);
+        perturb(child_proto->inputHiddenWeights(), sigma);
+        perturb(child_proto->hiddenBias(), sigma);
+        perturb(child_proto->hiddenActionWeights(), sigma);
+        perturb(child_proto->actionBias(), sigma);
+        perturb(child_proto->hiddenInterfaceWeights(), sigma);
+        perturb(child_proto->interfaceBias(), sigma);
+        perturb(child_proto->cfcBackboneWeights(), sigma);
+        perturb(child_proto->cfcBackboneBias(), sigma);
+        perturb(child_proto->cfcGateWeights(), sigma);
+        perturb(child_proto->cfcGateBias(), sigma);
+        perturb(child_proto->cfcActionWeights(), sigma);
+        perturb(child_proto->cfcActionBias(), sigma);
+        perturb(child_proto->nrmRecurrentWeights(), sigma);
+        perturb(child_proto->nrmRecurrentBias(), sigma);
+        perturb(child_proto->nrmModulatorWeights(), sigma);
+        perturb(child_proto->nrmModulatorBias(), sigma);
+        perturb(child_proto->nrmGainWeights(), sigma);
+        perturb(child_proto->nrmTauWeights(), sigma);
+        perturb(child_proto->nrmTauBias(), sigma);
+        perturb(child_proto->nrmActionWeights(), sigma);
+        perturb(child_proto->nrmActionBias(), sigma);
+
+        auto child = makeProtagonistAgent(new_agent_id, *child_proto, config, rng);
+        const Vec2 pa = parent_a.position();
+        const Vec2 pb = parent_b.position();
+        std::uniform_real_distribution<float> jitter(-1.5f, 1.5f);
+        child->setPosition(Vec2{(pa.x + pb.x) * 0.5f + jitter(rng),
+                                (pa.y + pb.y) * 0.5f + jitter(rng)});
+        stampLifecycleAndLineage(*child, archetype, config, /*lineage=*/0, rng);
+        child->setGenomeArchive(std::move(child_genome_base));
+        return child;
+    }
 
     // Pick the more fit parent's genome as the source for cloning.
     const Agent& src = (parent_a.fitness() >= parent_b.fitness()) ? parent_a : parent_b;

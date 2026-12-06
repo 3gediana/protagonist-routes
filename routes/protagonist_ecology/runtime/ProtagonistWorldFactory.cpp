@@ -385,6 +385,7 @@ std::unique_ptr<World2D> createBootstrapWorld(const ProtagonistEcologyConfig& co
     // Layer 4 (FINAL_BLUEPRINT.md): population / lifecycle / reproduction.
     if (config.population.enabled) {
         PopulationLayer::Coefficients pc;
+        pc.protagonist_reproduction_enabled = config.population.protagonist_inworld_reproduction_enabled;
         pc.reproduction_check_interval     = config.population.reproduction_check_interval;
         pc.reproduction_radius             = config.population.reproduction_radius;
         pc.reproduction_min_energy         = config.population.reproduction_min_energy;

@@ -149,11 +149,10 @@ void PopulationLayer::tick(IWorld& world, float dt) {
         if (a->lifecycleStage() != Agent::LifecycleStage::Adult) continue;
         if (a->energy() < coeffs_.reproduction_min_energy) continue;
         if (a->reproductionCooldown() > 0.0f) continue;
-        // Protagonist breeding goes through cross-episode evolution; we
-        // never produce protagonist children here. Skipping protagonists
-        // at the candidate-building stage keeps the O(N^2) pair search
-        // bounded to background species only.
-        if (a->archetypeTag() == 0) continue;
+        // Protagonists normally breed only through cross-episode evolution.
+        // The opt-in in-world path keeps them eligible here so births can
+        // enter the next generation through the BornChild bridge.
+        if (a->archetypeTag() == 0 && !coeffs_.protagonist_reproduction_enabled) continue;
         candidates.push_back({a, a->archetypeTag()});
     }
     if (candidates.size() < 2) return;

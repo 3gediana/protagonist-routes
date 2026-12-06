@@ -4695,6 +4695,7 @@ int ProtagonistEcologyRuntime::runTraining() {
                 double fitness = 0.0;
             };
             std::vector<std::vector<EpisodeBorn>> born_per_species;
+            std::vector<EpisodeBorn> born_protagonists;
         };
         std::vector<EpisodeResult> episode_results(episodes_per_generation);
         for (auto& r : episode_results) {
@@ -4884,6 +4885,15 @@ int ProtagonistEcologyRuntime::runTraining() {
                         }
                         for (auto& bc : births) {
                             if (bc.genome_clone == nullptr) continue;
+                            const auto fit_it = fitness_by_aid.find(bc.agent_id.value);
+                            const double fit = fit_it == fitness_by_aid.end() ? 0.0 : fit_it->second;
+                            EpisodeResult::EpisodeBorn eb;
+                            eb.genome = std::move(bc.genome_clone);
+                            eb.fitness = fit;
+                            if (bc.archetype_tag == static_cast<std::uint8_t>(SpeciesArchetype::Protagonist)) {
+                                result.born_protagonists.push_back(std::move(eb));
+                                continue;
+                            }
                             // archetype_tag follows SpeciesArchetype enum (0=Protagonist).
                             // Background species slots in species_contexts are indexed
                             // 0..N-1 in the order they were registered; match by archetype.
@@ -4895,11 +4905,6 @@ int ProtagonistEcologyRuntime::runTraining() {
                                 }
                             }
                             if (slot >= species_contexts.size()) continue;  // unknown archetype
-                            const auto fit_it = fitness_by_aid.find(bc.agent_id.value);
-                            const double fit = fit_it == fitness_by_aid.end() ? 0.0 : fit_it->second;
-                            EpisodeResult::EpisodeBorn eb;
-                            eb.genome = std::move(bc.genome_clone);
-                            eb.fitness = fit;
                             result.born_per_species[slot].push_back(std::move(eb));
                         }
                     }
@@ -5007,6 +5012,57 @@ int ProtagonistEcologyRuntime::runTraining() {
         behavior.hunt_attempts = ProtagonistHuntCapability::hunt_attempts.load();
         behavior.hunt_successes = ProtagonistHuntCapability::hunt_successes.load();
 
+        // L1 #1: inject in-world born children BEFORE collectEvaluated.
+        // Protagonist births enter the protagonist pool; other archetypes enter
+        // their matching background species pool. Single-episode child fitness
+        // is pre-multiplied by episodes_per_generation so collectEvaluated's
+        // average yields that observed fitness.
+        std::uint64_t next_born_id = 1;
+        auto observe_genome_id = [&next_born_id](const std::vector<std::unique_ptr<IGenome>>& genomes) {
+            for (const auto& genome : genomes) {
+                if (genome != nullptr) {
+                    next_born_id = std::max(next_born_id, genome->id().value + 1);
+                }
+            }
+        };
+        observe_genome_id(population);
+        for (const auto& ctx : species_contexts) {
+            observe_genome_id(ctx.population);
+        }
+
+        std::size_t injected_protagonists = 0;
+        for (auto& r : episode_results) {
+            for (auto& eb : r.born_protagonists) {
+                if (eb.genome == nullptr) continue;
+                const GenomeId gid{next_born_id++};
+                assignPopulationGenomeId(*eb.genome, gid);
+                fitness_sum[gid] += eb.fitness * static_cast<double>(episodes_per_generation);
+                population.push_back(std::move(eb.genome));
+                ++injected_protagonists;
+            }
+            r.born_protagonists.clear();
+        }
+
+        std::size_t injected_species = 0;
+        for (std::size_t i = 0; i < species_contexts.size(); ++i) {
+            for (auto& r : episode_results) {
+                if (i >= r.born_per_species.size()) continue;
+                for (auto& eb : r.born_per_species[i]) {
+                    if (eb.genome == nullptr) continue;
+                    const GenomeId gid{next_born_id++};
+                    assignPopulationGenomeId(*eb.genome, gid);
+                    species_fitness_sum[i][gid] += eb.fitness * static_cast<double>(episodes_per_generation);
+                    species_contexts[i].population.push_back(std::move(eb.genome));
+                    ++injected_species;
+                }
+                r.born_per_species[i].clear();
+            }
+        }
+        if (injected_protagonists + injected_species > 0) {
+            spdlog::info("PopulationLayer→evolution bridge: injected {} protagonist and {} species in-world born children into next-gen pools",
+                         injected_protagonists, injected_species);
+        }
+
         const auto evaluated = collectEvaluated(population, fitness_sum, episodes_per_generation);
         const auto stats = computeStats(evaluated);
 
@@ -5057,47 +5113,6 @@ int ProtagonistEcologyRuntime::runTraining() {
             return n == 0 ? 0.0 : total / static_cast<double>(n);
         };
 
-        // L1 #1: inject in-world born children into each background species'
-        // population BEFORE collectEvaluated. Each born child's per-genome
-        // fitness is stored in species_fitness_sum[] pre-multiplied by
-        // episodes_per_generation so the subsequent /=episodes inside
-        // collectEvaluated yields the child's actual single-episode fitness.
-        // Children that survived multiple episodes (they're created mid-
-        // episode and don't carry across episodes today, so this is always
-        // "one episode") have their genomes only inserted in the slot
-        // matching their archetype.
-        std::uint64_t next_born_id = 1;
-        auto observe_genome_id = [&next_born_id](const std::vector<std::unique_ptr<IGenome>>& genomes) {
-            for (const auto& genome : genomes) {
-                if (genome != nullptr) {
-                    next_born_id = std::max(next_born_id, genome->id().value + 1);
-                }
-            }
-        };
-        observe_genome_id(population);
-        for (const auto& ctx : species_contexts) {
-            observe_genome_id(ctx.population);
-        }
-
-        std::size_t injected_total = 0;
-        for (std::size_t i = 0; i < species_contexts.size(); ++i) {
-            for (auto& r : episode_results) {
-                if (i >= r.born_per_species.size()) continue;
-                for (auto& eb : r.born_per_species[i]) {
-                    if (eb.genome == nullptr) continue;
-                    const GenomeId gid{next_born_id++};
-                    assignPopulationGenomeId(*eb.genome, gid);
-                    species_fitness_sum[i][gid] += eb.fitness * static_cast<double>(episodes_per_generation);
-                    species_contexts[i].population.push_back(std::move(eb.genome));
-                    ++injected_total;
-                }
-                r.born_per_species[i].clear();
-            }
-        }
-        if (injected_total > 0) {
-            spdlog::info("PopulationLayer→NEAT bridge: injected {} in-world born children into next-gen pools",
-                         injected_total);
-        }
 
         for (std::size_t i = 0; i < species_contexts.size(); ++i) {
             auto eval_i = collectEvaluated(species_contexts[i].population, species_fitness_sum[i], episodes_per_generation);

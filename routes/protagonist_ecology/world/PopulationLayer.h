@@ -75,6 +75,10 @@ public:
         GenomeId new_genome_id)>;
 
     struct Coefficients {
+        // Protagonist in-world reproduction is opt-in because it changes the
+        // evolutionary population size and requires genome archives on agents.
+        bool protagonist_reproduction_enabled = false;
+
         // Pair-finding cadence. We don't need to scan every tick; sec=5
         // is fine and keeps O(N^2) cost low.
         SimTimeSeconds reproduction_check_interval = 5.0;
