@@ -3741,15 +3741,19 @@ void ProtagonistEcologyRuntime::initialize() {
         route.protagonist.read_heads,
         route.compute.protagonist_dense_gpu_enabled,
         route.compute.agent_decision_threads);
-    const ProtagonistBrain brain_probe(
+    const ProtagonistGenome brain_probe_genome(
+        GenomeId{0},
         protagonistSensoryDim(route),
-        route.protagonist.hidden_dim,
+        configuredHiddenDim(route),
         route.protagonist.memory_cells,
         route.protagonist.memory_slots,
         route.protagonist.read_heads,
         route.protagonist.action_dim,
-        route.random_seed,
-        route.compute.protagonist_dense_gpu_enabled);
+        configuredBrainArchitecture(route),
+        route.compute.protagonist_recurrent_cfc_backbone_dim,
+        route.compute.protagonist_ctm_lite_internal_ticks,
+        route.compute.protagonist_ctm_lite_trace_length);
+    const ProtagonistBrain brain_probe(brain_probe_genome, route.compute.protagonist_dense_gpu_enabled);
     LOG_INFO("ProtagonistEcologyRuntime: protagonist brain parameters per agent={}", brain_probe.parameterCount());
 
     if (const auto* agent_layer = world_->getLayer<AgentLayer>(); agent_layer != nullptr) {
