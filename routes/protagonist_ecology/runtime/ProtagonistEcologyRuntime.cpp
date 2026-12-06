@@ -16,6 +16,7 @@
 #include "capability/CraftSpearCapability.h"
 #include "capability/ProtagonistHuntCapability.h"
 #include "capability/ThrowCarriedObjectCapability.h"
+#include "capability/IgniteFireCapability.h"
 #include "perception/AgentSocialPerception.h"
 #include "perception/CarriedObjectPerception.h"
 #include "perception/ObjectLogisticsPerception.h"
@@ -363,6 +364,8 @@ struct BehaviorAccumulator {
     std::size_t worksite_material_deposits_stone{0};
     std::size_t completed_worksites{0};
     std::size_t active_fires{0};
+    std::size_t ignite_attempts{0};
+    std::size_t ignite_successes{0};
     std::size_t harvested_trees{0};
     std::size_t chop_attempts{0};
     std::size_t chop_successes{0};
@@ -1073,6 +1076,8 @@ void mergeBehaviorAccumulator(BehaviorAccumulator& dst, const BehaviorAccumulato
     dst.worksite_material_deposits_stone += src.worksite_material_deposits_stone;
     dst.completed_worksites += src.completed_worksites;
     dst.active_fires += src.active_fires;
+    dst.ignite_attempts += src.ignite_attempts;
+    dst.ignite_successes += src.ignite_successes;
     dst.harvested_trees += src.harvested_trees;
     dst.chop_attempts += src.chop_attempts;
     dst.chop_successes += src.chop_successes;
@@ -3648,6 +3653,8 @@ void evaluatePopulation(World2D& world,
     behavior.throw_hits += ThrowCarriedObjectCapability::throw_hits.load();
     behavior.hunt_attempts += ProtagonistHuntCapability::hunt_attempts.load();
     behavior.hunt_successes += ProtagonistHuntCapability::hunt_successes.load();
+    behavior.ignite_attempts += IgniteFireCapability::ignite_attempts.load();
+    behavior.ignite_successes += IgniteFireCapability::ignite_successes.load();
     for (const auto* agent : agent_layer->agents()) {
         if (agent == nullptr) continue;
         if (agent->archetypeTag() != 0) continue;
@@ -3963,6 +3970,7 @@ void ProtagonistEcologyRuntime::initialize() {
     CraftSpearCapability::resetCounters();
     ProtagonistHuntCapability::resetCounters();
     ThrowCarriedObjectCapability::resetCounters();
+    IgniteFireCapability::resetCounters();
     world_ = createBootstrapWorld(route);
     auto preview_population = createConfiguredPreviewPopulation(config_, route);
     std::uint64_t next_agent_id = 1;
@@ -4134,6 +4142,7 @@ int ProtagonistEcologyRuntime::runMemoryAblation() {
                 CraftSpearCapability::resetCounters();
                 ProtagonistHuntCapability::resetCounters();
                 ThrowCarriedObjectCapability::resetCounters();
+    IgniteFireCapability::resetCounters();
 
                 auto world = createBootstrapWorld(episode_route);
                 std::uint64_t next_agent_id = 1;
@@ -4637,7 +4646,7 @@ int ProtagonistEcologyRuntime::runTraining() {
     }
     behavior_csv << "generation,episodes,total_protagonists,survived_protagonists,deposits_total,deposits_stick,deposits_stone,"
                  << "worksite_material_deposits_total,worksite_material_deposits_stick,worksite_material_deposits_stone,"
-                 << "completed_worksites,worksite_completion_events,active_fires,chop_attempts,chop_successes,"
+                 << "completed_worksites,worksite_completion_events,active_fires,ignite_attempts,ignite_successes,chop_attempts,chop_successes,"
                  << "craft_attempts,craft_successes,throw_attempts,throw_hits,hunt_attempts,hunt_successes,"
                  << "drank_water_events,signal_emits,signal_response_events,signal_co_attendance,cooperative_co_presence_seconds,"
                  << "deaths_starvation,deaths_dehydration,deaths_predation,deaths_combat,deaths_old_age,deaths_disease,deaths_thermal,deaths_unknown,"
@@ -5015,6 +5024,7 @@ int ProtagonistEcologyRuntime::runTraining() {
         CraftSpearCapability::resetCounters();
         ProtagonistHuntCapability::resetCounters();
         ThrowCarriedObjectCapability::resetCounters();
+    IgniteFireCapability::resetCounters();
 
         // Per-episode results (each worker writes to its own slot, no contention).
         struct EpisodeResult {
@@ -5402,6 +5412,8 @@ int ProtagonistEcologyRuntime::runTraining() {
         behavior.throw_hits = ThrowCarriedObjectCapability::throw_hits.load();
         behavior.hunt_attempts = ProtagonistHuntCapability::hunt_attempts.load();
         behavior.hunt_successes = ProtagonistHuntCapability::hunt_successes.load();
+        behavior.ignite_attempts = IgniteFireCapability::ignite_attempts.load();
+        behavior.ignite_successes = IgniteFireCapability::ignite_successes.load();
 
         // L1 #1: inject in-world born children BEFORE collectEvaluated.
         // Protagonist births enter the protagonist pool; other archetypes enter
@@ -5932,6 +5944,8 @@ int ProtagonistEcologyRuntime::runTraining() {
                      << behavior.completed_worksites << ','
                      << behavior.worksite_completion_events << ','
                      << behavior.active_fires << ','
+                     << behavior.ignite_attempts << ','
+                     << behavior.ignite_successes << ','
                      << behavior.chop_attempts << ','
                      << behavior.chop_successes << ','
                      << behavior.craft_attempts << ','
