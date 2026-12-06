@@ -62,7 +62,7 @@ struct AgentAttacked      { AgentId attacker; AgentId victim; float damage; };
 struct AgentFled          { AgentId id; Vec2 from; Vec2 to; float intensity; };
 
 // ---- F-TOOL ----
-struct ObjectPickedUp     { AgentId id; std::uint64_t object_id; };
+struct ObjectPickedUp     { AgentId id; std::uint64_t object_id; Vec2 pos{}; std::uint8_t object_type{255}; };
 struct ObjectDropped      { AgentId id; std::uint64_t object_id; };
 
 // ---- F-MATE ----

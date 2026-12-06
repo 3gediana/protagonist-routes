@@ -2147,23 +2147,19 @@ void evaluatePopulation(World2D& world,
             world.tick(dt);
         }
         if (!tick_object_pickups.empty() && worksite_layer != nullptr) {
-            const auto* object_layer = world.getLayer<ObjectLayer>();
-            if (object_layer != nullptr) {
-                for (const auto& pickup : tick_object_pickups) {
-                    const auto* object = object_layer->findById(pickup.object_id);
-                    if (object == nullptr
-                        || !worksite_layer->buildingAt(object->pos, BuildingType::Storage).has_value()) {
-                        continue;
-                    }
-                    ++behavior.storage_retrievals_total;
-                    if (object->type == ObjectType::Stone) {
-                        ++behavior.storage_retrievals_stone;
-                    } else if (object->type == ObjectType::Stick) {
-                        ++behavior.storage_retrievals_stick;
-                    }
-                    if (worksite_layer->wasObjectDepositedToStorage(pickup.object_id)) {
-                        storage_sourced_object_ids.insert(pickup.object_id);
-                    }
+            for (const auto& pickup : tick_object_pickups) {
+                if (pickup.object_type == 255
+                    || !worksite_layer->buildingAt(pickup.pos, BuildingType::Storage).has_value()) {
+                    continue;
+                }
+                ++behavior.storage_retrievals_total;
+                if (pickup.object_type == static_cast<std::uint8_t>(ObjectType::Stone)) {
+                    ++behavior.storage_retrievals_stone;
+                } else if (pickup.object_type == static_cast<std::uint8_t>(ObjectType::Stick)) {
+                    ++behavior.storage_retrievals_stick;
+                }
+                if (worksite_layer->wasObjectDepositedToStorage(pickup.object_id)) {
+                    storage_sourced_object_ids.insert(pickup.object_id);
                 }
             }
         }

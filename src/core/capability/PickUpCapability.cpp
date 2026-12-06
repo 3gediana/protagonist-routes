@@ -49,7 +49,7 @@ void PickUpCapability::apply(IAgent& agent, IWorld& world, std::span<const float
     concrete->setCarriedObject(obj->id);
     concrete->setEnergy(concrete->energy() - energy_cost_);
     world.eventBus().publish(events::Event{events::EventType::ObjectPickedUp,
-                                           events::ObjectPickedUp{agent.id(), obj->id},
+                                           events::ObjectPickedUp{agent.id(), obj->id, obj->pos, static_cast<std::uint8_t>(obj->type)},
                                            world.currentTick(),
                                            world.currentTimeSeconds()});
 }
