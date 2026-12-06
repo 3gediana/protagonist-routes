@@ -2691,6 +2691,7 @@ void evaluatePopulation(World2D& world,
                                 }
                                 if (params.storage_deposit_reward > 0.0f
                                     && !deposit.required_for_active_site
+                                    && deposit.net_new_storage_deposit
                                     && site.completed
                                     && site.building_type == BuildingType::Storage) {
                                     add_reward_component(params.cooperation_weight

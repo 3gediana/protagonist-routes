@@ -51,9 +51,9 @@ struct Worksite {
     std::size_t stored_stones;
     std::size_t required_sticks;
     std::size_t required_stones;
-    // L5 R2: Storage building's overflow stockpile (after construction
-    // completes, agents can keep depositing into Storage; these are
-    // 'second-tier' resources protected from environmental loss).
+    // L5 R2: current loose-material inventory physically inside a completed
+    // Storage building. Objects remain retrievable; these counts are refreshed
+    // from object positions each tick rather than being a hidden sink.
     std::size_t stored_sticks_overflow{0};
     std::size_t stored_stones_overflow{0};
     float build_progress;
@@ -112,7 +112,7 @@ public:
     // Spawns a worksite that is already 100% completed at `position`. Used
     // by tasks that need a pre-built wall in the eval (e.g. before the
     // protagonists themselves can build).
-    void spawnCompletedAt(Vec2 position);
+    void spawnCompletedAt(Vec2 position, BuildingType type = BuildingType::Wall);
 
     // Layer 5: returns the highest-priority building of `type` whose radius
     // contains `pos`, or nullopt. Used by other layers to query buffs.
@@ -131,9 +131,10 @@ private:
     void seedSites(Vec2 world_size);
     void absorbCarriedMaterials(IWorld& world);
     void absorbNearbyMaterials();
-    // L5 R2: completed Storage buildings keep absorbing carried sticks/stones
-    // into their overflow stockpile. Protected against tree-fall etc.
+    // L5 R2: completed Storage buildings absorb carried sticks/stones into a
+    // physical, retrievable depot pile inside their radius.
     void absorbToCompletedStorages(IWorld& world);
+    void refreshStorageInventoryCounts();
     void progressConstruction(IWorld& world, float dt);
     // Pushes predators that walked into a completed wall back out to its
     // boundary. Called from tick() at tickOrder=155 (after AgentLayer
@@ -153,6 +154,7 @@ private:
     bool passive_absorption_enabled_{true};
     std::mt19937 rng_;
     std::vector<Worksite> sites_;
+    std::unordered_set<std::uint64_t> storage_rewarded_object_ids_;
     // L5 R2: building type distribution. Normalized so it sums to 1.
     std::array<float, 4> building_type_weights_{1.0f, 0.0f, 0.0f, 0.0f};
 };

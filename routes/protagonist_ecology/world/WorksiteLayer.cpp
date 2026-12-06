@@ -76,8 +76,9 @@ void WorksiteLayer::tick(IWorld& world, float dt) {
     if (has_unlocked_site && !has_active_incomplete) {
         activateNextDormant();
     }
-    // Layer 5 R2: completed Storage buildings keep absorbing.
+    // Layer 5 R2: completed Storage buildings keep absorbing into retrievable depots.
     absorbToCompletedStorages(world);
+    refreshStorageInventoryCounts();
     // Layer 5 R3: update per-agent sense-radius scale based on Lookout proximity.
     if (agents_ != nullptr) {
         for (auto* a : agents_->agents()) {
@@ -256,6 +257,29 @@ std::size_t WorksiteLayer::totalStorageStones() const {
     return total;
 }
 
+void WorksiteLayer::refreshStorageInventoryCounts() {
+    for (auto& site : sites_) {
+        if (!site.completed || site.building_type != BuildingType::Storage) continue;
+        site.stored_sticks_overflow = 0;
+        site.stored_stones_overflow = 0;
+    }
+    if (objects_ == nullptr) return;
+
+    for (auto& site : sites_) {
+        if (!site.completed || site.building_type != BuildingType::Storage) continue;
+        const float radius_sq = site.radius * site.radius;
+        for (const auto& object : objects_->objects()) {
+            if (object.carried) continue;
+            if (Vec2::distanceSquared(object.pos, site.position) > radius_sq) continue;
+            if (object.type == ObjectType::Stick) {
+                ++site.stored_sticks_overflow;
+            } else if (object.type == ObjectType::Stone) {
+                ++site.stored_stones_overflow;
+            }
+        }
+    }
+}
+
 void WorksiteLayer::absorbToCompletedStorages(IWorld& world) {
     if (objects_ == nullptr || agents_ == nullptr) return;
 
@@ -277,37 +301,41 @@ void WorksiteLayer::absorbToCompletedStorages(IWorld& world) {
 
             std::uint8_t material_type = 0;
             if (object->type == ObjectType::Stick) {
-                ++site.stored_sticks_overflow;
                 material_type = static_cast<std::uint8_t>(ObjectType::Stick);
             } else if (object->type == ObjectType::Stone) {
-                ++site.stored_stones_overflow;
                 material_type = static_cast<std::uint8_t>(ObjectType::Stone);
             } else {
                 continue;
             }
 
+            std::uniform_real_distribution<float> angle_dist(0.0f, 6.28318530718f);
+            std::uniform_real_distribution<float> radius_dist(0.15f, 0.65f);
+            const float angle = angle_dist(rng_);
+            const float radius = site.radius * radius_dist(rng_);
             object->velocity = kZeroVec2;
-            object->pos = site.position;
-            object->carried = true;
+            object->pos = clampToWorld(site.position + Vec2{std::cos(angle) * radius, std::sin(angle) * radius}, world.size());
+            object->carried = false;
+            const bool net_new_storage_deposit = storage_rewarded_object_ids_.insert(object->id).second;
             const AgentId depositor = agent->id();
             agent->setCarriedObject(0);
 
             world.eventBus().publish(events::Event{
                 events::EventType::WorksiteMaterialDeposited,
-                events::WorksiteMaterialDeposited{depositor, site.id, material_type, now, false},
+                events::WorksiteMaterialDeposited{depositor, site.id, material_type, now, false, net_new_storage_deposit},
                 now_tick,
                 now});
         }
     }
 }
 
-void WorksiteLayer::spawnCompletedAt(Vec2 position) {
+void WorksiteLayer::spawnCompletedAt(Vec2 position, BuildingType type) {
     Worksite site{};
     site.id = sites_.size() + 1u;
     site.position = position;
     site.radius = interaction_radius_;
     site.active = true;
     site.completed = true;
+    site.building_type = type;
     site.stored_sticks = required_sticks_;
     site.stored_stones = required_stones_;
     site.required_sticks = required_sticks_;
