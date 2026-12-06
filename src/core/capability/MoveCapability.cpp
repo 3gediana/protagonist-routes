@@ -21,12 +21,14 @@ MoveCapability::MoveCapability(float max_speed,
                                float decision_cost,
                                float movement_cost_factor,
                                std::size_t exploration_grid_size,
-                               bool aerial)
+                               bool aerial,
+                               float velocity_inertia)
     : max_speed_(max_speed),
       decision_cost_(decision_cost),
       movement_cost_factor_(movement_cost_factor),
       exploration_grid_size_(exploration_grid_size),
-      aerial_(aerial) {}
+      aerial_(aerial),
+      velocity_inertia_(std::clamp(velocity_inertia, 0.0f, 0.95f)) {}
 
 std::size_t MoveCapability::consumedOutputs() const {
     return 2;
@@ -113,6 +115,23 @@ void MoveCapability::apply(IAgent& agent, IWorld& world, std::span<const float> 
         // Aerial agents (e.g. vultures) glide over terrain: small base cost surcharge
         // representing flight metabolism, but no slope penalty.
         terrain_cost_factor *= 1.15f;
+    }
+
+    // Optional momentum makes boundary reflection physically meaningful. In
+    // legacy reactive mode (inertia=0) the brain re-commands velocity from
+    // scratch every tick, so reflecting the instantaneous velocity has no
+    // effect on the next tick and outward-facing random brains can pin
+    // themselves to the border. With inertia, Agent::velocity carries part of
+    // the reflected velocity forward while still leaving a controllable
+    // component for the current brain command.
+    if (velocity_inertia_ > 0.0f) {
+        const Vec2 desired_velocity = velocity;
+        velocity = agent.velocity() * velocity_inertia_
+                 + desired_velocity * (1.0f - velocity_inertia_);
+        const float speed = velocity.length();
+        if (speed > max_speed_ && speed > 1.0e-6f) {
+            velocity = velocity * (max_speed_ / speed);
+        }
     }
 
     Vec2 next_position = previous_position + velocity * dt;

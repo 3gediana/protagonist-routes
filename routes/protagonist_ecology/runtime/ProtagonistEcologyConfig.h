@@ -512,6 +512,7 @@ struct ProtagonistEcologyConfig {
     std::string world_role{"train"};
     std::string scenario_name{"bootstrap"};
     Vec2 world_size{200.0f, 200.0f};
+    float movement_velocity_inertia{0.0f};
     SimulationTimeConfig sim_time{};
     ComputeConfig compute{};
     bool terrain_enabled{true};

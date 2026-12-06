@@ -578,7 +578,7 @@ std::unique_ptr<Agent> makeProtagonistAgent(AgentId id,
         agent->addPerception(std::make_unique<MemoryTrialPerception>());
     }
 
-    agent->addCapability(std::make_unique<MoveCapability>(2.2f, kMoveCost, kMovementFactor, 20));
+    agent->addCapability(std::make_unique<MoveCapability>(2.2f, kMoveCost, kMovementFactor, 20, false, config.movement_velocity_inertia));
     // Realism (2026-06): a protagonist that enters a cave becomes invisible to
     // out-of-cave observers (same hide_in_terrain mechanic SmallForager uses),
     // so caves are a real predator-safe refuge. Passive (consumedOutputs()==0),
@@ -862,7 +862,7 @@ std::unique_ptr<Agent> makeNeatSpeciesAgent(AgentId id,
             // 3+ wolves. With Spear (×1.6=16) the kill is even faster.
             agent->setDietPreference(0.05f);  // pure herbivore
             agent->setDamageThreshold(large_herbivore_threshold);
-            agent->addCapability(std::make_unique<MoveCapability>(1.8f, 0.0035f, 0.0009f, 20));
+            agent->addCapability(std::make_unique<MoveCapability>(1.8f, 0.0035f, 0.0009f, 20, false, config.movement_velocity_inertia));
             agent->addCapability(std::make_unique<EatCapability>(4.5f, 40.0f));
             agent->addCapability(std::make_unique<FleeCapability>(10.0f, 0.7f, 0.012f, prey_flee_params));
             // outputs: Move 2 + Eat 0 + Flee 1 = 3
@@ -875,7 +875,7 @@ std::unique_ptr<Agent> makeNeatSpeciesAgent(AgentId id,
             // observers when they actually enter a cave terrain cell.
             agent->setDietPreference(0.10f);
             agent->setDamageThreshold(0.0f);
-            agent->addCapability(std::make_unique<MoveCapability>(2.3f, 0.005f, 0.0011f, 20));
+            agent->addCapability(std::make_unique<MoveCapability>(2.3f, 0.005f, 0.0011f, 20, false, config.movement_velocity_inertia));
             agent->addCapability(std::make_unique<EatCapability>(3.5f, 44.0f));
             agent->addCapability(std::make_unique<FleeCapability>(6.0f, 1.0f, 0.012f, prey_flee_params));
             agent->addCapability(std::make_unique<CaveHideCapability>());
@@ -889,7 +889,7 @@ std::unique_ptr<Agent> makeNeatSpeciesAgent(AgentId id,
             // arms digest_satiety_until = now + 60s and damage scales
             // to 0.2x during that window (apex sleeps it off).
             agent->setDietPreference(0.95f);
-            agent->addCapability(std::make_unique<MoveCapability>(1.6f, 0.008f, 0.0014f, 20));
+            agent->addCapability(std::make_unique<MoveCapability>(1.6f, 0.008f, 0.0014f, 20, false, config.movement_velocity_inertia));
             agent->addCapability(std::make_unique<PredatorHuntCapability>(6.0f, 18.0f, 14.0f, 0.025f));
             agent->addCapability(std::make_unique<AttackCapability>(5.0f, 0.85f, 0.0f, 0.03f));
             // outputs: Move 2 + Hunt 1 + Attack 3 = 6
@@ -901,7 +901,7 @@ std::unique_ptr<Agent> makeNeatSpeciesAgent(AgentId id,
             // 3+ accumulates >= 12 in window and lands a kill burst,
             // forcing emergent group attack.
             agent->setDietPreference(0.90f);
-            agent->addCapability(std::make_unique<MoveCapability>(2.0f, 0.006f, 0.0012f, 20));
+            agent->addCapability(std::make_unique<MoveCapability>(2.0f, 0.006f, 0.0012f, 20, false, config.movement_velocity_inertia));
             agent->addCapability(std::make_unique<PredatorHuntCapability>(5.0f, 4.0f, 5.0f, 0.02f));
             agent->addCapability(std::make_unique<AttackCapability>(4.0f, 0.50f, 0.0f, 0.022f));
             // outputs: Move 2 + Hunt 1 + Attack 3 = 6
@@ -915,7 +915,7 @@ std::unique_ptr<Agent> makeNeatSpeciesAgent(AgentId id,
             // First strike out of stealth deals 2x damage, then stealth
             // dissolves (handled in PredatorHuntCapability).
             agent->setDietPreference(0.92f);
-            agent->addCapability(std::make_unique<MoveCapability>(2.6f, 0.009f, 0.0015f, 20));
+            agent->addCapability(std::make_unique<MoveCapability>(2.6f, 0.009f, 0.0015f, 20, false, config.movement_velocity_inertia));
             agent->addCapability(std::make_unique<PredatorHuntCapability>(4.5f, 14.0f, 10.0f, 0.022f));
             agent->addCapability(std::make_unique<AttackCapability>(3.5f, 0.75f, 0.0f, 0.028f));
             agent->addCapability(std::make_unique<StealthCapability>(3.0f, 0.05f));
@@ -932,7 +932,7 @@ std::unique_ptr<Agent> makeNeatSpeciesAgent(AgentId id,
             // resource channel lands.
             agent->setDietPreference(0.85f);
             agent->setScavengeEfficiency(3.0f);
-            agent->addCapability(std::make_unique<MoveCapability>(2.2f, 0.004f, 0.001f, 20, /*aerial=*/true));
+            agent->addCapability(std::make_unique<MoveCapability>(2.2f, 0.004f, 0.001f, 20, /*aerial=*/true, config.movement_velocity_inertia));
             agent->addCapability(std::make_unique<EatCapability>(5.0f, 54.0f));
             agent->addCapability(std::make_unique<PredatorHuntCapability>(4.0f, 7.0f, 5.0f, 0.018f));
             agent->addCapability(std::make_unique<AttackCapability>(3.0f, 0.10f, 0.0f, 0.018f));
@@ -949,7 +949,7 @@ std::unique_ptr<Agent> makeNeatSpeciesAgent(AgentId id,
             // still needs help to kill an omnivore.
             agent->setDietPreference(0.50f);  // balanced omnivore
             agent->setDamageThreshold(6.0f);
-            agent->addCapability(std::make_unique<MoveCapability>(1.7f, 0.005f, 0.0011f, 20));
+            agent->addCapability(std::make_unique<MoveCapability>(1.7f, 0.005f, 0.0011f, 20, false, config.movement_velocity_inertia));
             agent->addCapability(std::make_unique<EatCapability>(4.0f, 42.0f));
             agent->addCapability(std::make_unique<PredatorHuntCapability>(4.0f, 7.0f, 5.0f, 0.02f));
             agent->addCapability(std::make_unique<AttackCapability>(3.8f, 0.35f, 0.0f, 0.022f));
@@ -964,7 +964,7 @@ std::unique_ptr<Agent> makeNeatSpeciesAgent(AgentId id,
             // applied below). High flee speed (3.0) but no combat.
             agent->setDietPreference(0.05f);  // strict herbivore
             agent->setDamageThreshold(0.0f);  // single-bite kill
-            agent->addCapability(std::make_unique<MoveCapability>(2.8f, 0.003f, 0.0008f, 20));  // very fast
+            agent->addCapability(std::make_unique<MoveCapability>(2.8f, 0.003f, 0.0008f, 20, false, config.movement_velocity_inertia));  // very fast
             agent->addCapability(std::make_unique<EatCapability>(3.0f, 38.0f));
             agent->addCapability(std::make_unique<FleeCapability>(8.0f, 1.2f, 0.010f, prey_flee_params));
             // outputs: Move 2 + Eat 0 + Flee 1 = 3
@@ -1080,7 +1080,7 @@ std::unique_ptr<Agent> makeBackgroundForager(AgentId id,
     if (config.background.border_perception_enabled) {
         agent->addPerception(std::make_unique<BorderPerception>());
     }
-    agent->addCapability(std::make_unique<MoveCapability>(1.7f, 0.004f, 0.001f, 20));
+    agent->addCapability(std::make_unique<MoveCapability>(1.7f, 0.004f, 0.001f, 20, false, config.movement_velocity_inertia));
     agent->addCapability(std::make_unique<EatCapability>(4.0f, 42.0f));
     agent->addCapability(std::make_unique<DriveTickCapability>(/*sense_radius=*/18.0f));
     // L1 (Final Blueprint): thermal regulation R-001 for forager.
@@ -1126,7 +1126,7 @@ std::unique_ptr<Agent> makeBackgroundPredator(AgentId id,
     if (config.background.border_perception_enabled) {
         agent->addPerception(std::make_unique<BorderPerception>());
     }
-    agent->addCapability(std::make_unique<MoveCapability>(2.0f, 0.006f, 0.0012f, 20));
+    agent->addCapability(std::make_unique<MoveCapability>(2.0f, 0.006f, 0.0012f, 20, false, config.movement_velocity_inertia));
     agent->addCapability(std::make_unique<PredatorHuntCapability>(5.0f, 12.0f, 8.0f, 0.02f));
     agent->addCapability(std::make_unique<DriveTickCapability>(/*sense_radius=*/18.0f));
     // L1 (Final Blueprint): thermal regulation R-001 for predator.
