@@ -121,6 +121,7 @@ ProtagonistEcologyConfig ProtagonistEcologyConfig::fromConfig(const config::Conf
     out.signal.enabled = config.getOr<bool>("world.signal.enabled", out.signal.enabled);
     out.signal.protagonist_emit_enabled = config.getOr<bool>("world.signal.protagonist_emit_enabled", out.signal.protagonist_emit_enabled);
     out.signal.channels = config.getOr<std::size_t>("world.signal.channels", out.signal.channels);
+    out.signal.emit_energy_cost = config.getOr<float>("world.signal.emit_energy_cost", out.signal.emit_energy_cost);
     out.signal.grid_resolution = config.getOr<std::size_t>("world.signal.grid_resolution", out.signal.grid_resolution);
     out.signal.decay_rate = config.getOr<float>("world.signal.decay_rate", out.signal.decay_rate);
     out.signal.diffusion_rate = config.getOr<float>("world.signal.diffusion_rate", out.signal.diffusion_rate);
