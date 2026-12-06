@@ -247,7 +247,7 @@ bool InterventionDirectorLayer::execute(const Request& request, IWorld& world) {
                  }
                  corridor_dir /= corridor_len;
                  const Vec2 corridor_normal{-corridor_dir.y, corridor_dir.x};
-                 std::uniform_real_distribution<float> forward_dist(base_->stockpileRadius() + 0.75f, base_->stockpileRadius() + 3.5f);
+                 std::uniform_real_distribution<float> forward_dist(base_->stockpileRadius() + 6.0f, base_->stockpileRadius() + 8.5f);
                  std::uniform_real_distribution<float> lateral_dist(-4.0f, 4.0f);
                  const auto overlaps_active_worksite = [&](Vec2 candidate) {
                      if (worksite_ == nullptr) {
@@ -265,7 +265,9 @@ bool InterventionDirectorLayer::execute(const Request& request, IWorld& world) {
                      return false;
                  };
                  const auto valid_transport_position = [&](Vec2 candidate) {
-                     return !base_->inStockpile(candidate) && !overlaps_active_worksite(candidate);
+                     const float pickup_safe_radius = base_->stockpileRadius() + 5.5f;
+                     return Vec2::distanceSquared(candidate, base_->stockpileCenter()) > pickup_safe_radius * pickup_safe_radius
+                         && !overlaps_active_worksite(candidate);
                  };
                  bool found_transport_position = false;
                  for (int attempt = 0; attempt < 12 && !found_transport_position; ++attempt) {
@@ -284,7 +286,7 @@ bool InterventionDirectorLayer::execute(const Request& request, IWorld& world) {
                      // position, rather than leaving the heavy-stone request
                      // stuck at the front of the intervention queue.
                      std::uniform_real_distribution<float> angle_dist(0.0f, 6.28318530718f);
-                     std::uniform_real_distribution<float> ring_dist(base_->stockpileRadius() + 0.75f, base_->stockpileRadius() + 3.5f);
+                     std::uniform_real_distribution<float> ring_dist(base_->stockpileRadius() + 6.0f, base_->stockpileRadius() + 8.5f);
                      for (int attempt = 0; attempt < 24 && !found_transport_position; ++attempt) {
                          const float angle = angle_dist(rng_);
                          const float ring = ring_dist(rng_);
