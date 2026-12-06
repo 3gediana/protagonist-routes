@@ -12,6 +12,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 #include <random>
 #include <vector>
 #include <utility>
@@ -139,8 +140,32 @@ bool InterventionDirectorLayer::canExecute(const Request& request, const IWorld&
             return worksite_ != nullptr;
         case RequestKind::ScatterStone:
             return objects_ != nullptr && base_ != nullptr;
-        case RequestKind::ScatterHeavyStone:
-            return objects_ != nullptr && base_ != nullptr;
+        case RequestKind::ScatterHeavyStone: {
+            if (objects_ == nullptr || base_ == nullptr || agents_ == nullptr) {
+                return false;
+            }
+            // Wait for a real assembly opportunity instead of spending the
+            // scarce heavy-stone intervention at a moment when every
+            // protagonist is already dispersed or carrying light materials.
+            // For a two-carrier team a pair within 5.5m can form inside the
+            // carriage layer's 3m centroid tolerance when the object is
+            // staged near the pair midpoint.
+            std::vector<Agent*> empty_protagonists;
+            for (auto* agent : agents_->agents()) {
+                if (agent != nullptr && agent->alive() && !agent->isCarrying() && agent->archetypeTag() == 0) {
+                    empty_protagonists.push_back(agent);
+                }
+            }
+            for (auto* first : empty_protagonists) {
+                for (auto* second : empty_protagonists) {
+                    if (first != second
+                        && Vec2::distanceSquared(first->position(), second->position()) <= 5.5f * 5.5f) {
+                        return true;
+                    }
+                }
+            }
+            return false;
+        }
     }
 
     return false;
@@ -303,6 +328,40 @@ bool InterventionDirectorLayer::execute(const Request& request, IWorld& world) {
                              }
                          }
                      }
+                     const auto stage_near_formable_pair = [&](const std::vector<Agent*>& pool) {
+                         Vec2 best_midpoint{};
+                         float best_pair_dist_sq = std::numeric_limits<float>::infinity();
+                         bool found_pair = false;
+                         for (auto* first : pool) {
+                             for (auto* second : pool) {
+                                 if (first == second) continue;
+                                 const float dist_sq = Vec2::distanceSquared(first->position(), second->position());
+                                 if (dist_sq <= 5.5f * 5.5f && dist_sq < best_pair_dist_sq) {
+                                     best_pair_dist_sq = dist_sq;
+                                     best_midpoint = (first->position() + second->position()) * 0.5f;
+                                     found_pair = true;
+                                 }
+                             }
+                         }
+                         if (!found_pair) {
+                             return false;
+                         }
+                         std::uniform_real_distribution<float> jitter(-0.5f, 0.5f);
+                         for (int attempt = 0; attempt < 12 && !found_transport_position; ++attempt) {
+                             const Vec2 candidate = clampToWorld(
+                                 best_midpoint + Vec2{jitter(rng_), jitter(rng_)},
+                                 world.size());
+                             if (valid_transport_position(candidate)) {
+                                 spawn_position = candidate;
+                                 found_transport_position = true;
+                             }
+                         }
+                         return found_transport_position;
+                     };
+                     if (!stage_near_formable_pair(directional_protagonists)) {
+                         stage_near_formable_pair(empty_protagonists);
+                     }
+
                      Vec2 best_centroid{};
                      std::size_t best_cluster_size = 0;
                      const auto find_best_cluster = [&](const std::vector<Agent*>& pool) {
@@ -323,20 +382,22 @@ bool InterventionDirectorLayer::execute(const Request& request, IWorld& world) {
                              }
                          }
                      };
-                     find_best_cluster(directional_protagonists);
-                     if (best_cluster_size < 2) {
-                         find_best_cluster(empty_protagonists);
-                     }
-                     const bool use_cluster = best_cluster_size >= 2;
-                     if (use_cluster) {
-                         std::uniform_real_distribution<float> jitter(-1.5f, 1.5f);
-                         for (int attempt = 0; attempt < 12 && !found_transport_position; ++attempt) {
-                             const Vec2 candidate = clampToWorld(
-                                 best_centroid + Vec2{jitter(rng_), jitter(rng_)},
-                                 world.size());
-                             if (valid_transport_position(candidate)) {
-                                 spawn_position = candidate;
-                                 found_transport_position = true;
+                     if (!found_transport_position) {
+                         find_best_cluster(directional_protagonists);
+                         if (best_cluster_size < 2) {
+                             find_best_cluster(empty_protagonists);
+                         }
+                         const bool use_cluster = best_cluster_size >= 2;
+                         if (use_cluster) {
+                             std::uniform_real_distribution<float> jitter(-1.5f, 1.5f);
+                             for (int attempt = 0; attempt < 12 && !found_transport_position; ++attempt) {
+                                 const Vec2 candidate = clampToWorld(
+                                     best_centroid + Vec2{jitter(rng_), jitter(rng_)},
+                                     world.size());
+                                 if (valid_transport_position(candidate)) {
+                                     spawn_position = candidate;
+                                     found_transport_position = true;
+                                 }
                              }
                          }
                      }
