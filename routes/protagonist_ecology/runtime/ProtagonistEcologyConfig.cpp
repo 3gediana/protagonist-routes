@@ -444,6 +444,7 @@ ProtagonistEcologyConfig ProtagonistEcologyConfig::fromConfig(const config::Conf
     out.protagonist.hunt_damage = config.getOr<float>("population.protagonist.hunt_damage", out.protagonist.hunt_damage);
     out.protagonist.hunt_energy_gain = config.getOr<float>("population.protagonist.hunt_energy_gain", out.protagonist.hunt_energy_gain);
     out.protagonist.hunt_cost = config.getOr<float>("population.protagonist.hunt_cost", out.protagonist.hunt_cost);
+    out.protagonist.hunt_toughness_energy_gain_coefficient = config.getOr<float>("population.protagonist.hunt_toughness_energy_gain_coefficient", out.protagonist.hunt_toughness_energy_gain_coefficient);
     out.protagonist.throw_skip_protagonist_targets = config.getOr<bool>("population.protagonist.throw_skip_protagonist_targets", out.protagonist.throw_skip_protagonist_targets);
     out.protagonist.hunger_forage_seek_enabled = config.getOr<bool>("population.protagonist.hunger_forage_seek_enabled", out.protagonist.hunger_forage_seek_enabled);
     out.protagonist.hunger_forage_sense_radius = config.getOr<float>("population.protagonist.hunger_forage_sense_radius", out.protagonist.hunger_forage_sense_radius);

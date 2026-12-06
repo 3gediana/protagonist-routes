@@ -9,6 +9,7 @@
 #include "core/world/layers/AgentLayer.h"
 #include "core/world/layers/object/ObjectLayer.h"
 
+#include <algorithm>
 #include <cmath>
 
 namespace neuro::routes::protagonist {
@@ -17,12 +18,14 @@ ProtagonistHuntCapability::ProtagonistHuntCapability(float hunt_radius,
                                                      float damage,
                                                      float energy_gain,
                                                      float cost,
-                                                     bool enabled)
+                                                     bool enabled,
+                                                     float toughness_energy_gain_coefficient)
     : hunt_radius_(hunt_radius),
       damage_(damage),
       energy_gain_(energy_gain),
       cost_(cost),
-      enabled_(enabled) {}
+      enabled_(enabled),
+      toughness_energy_gain_coefficient_(toughness_energy_gain_coefficient) {}
 
 void ProtagonistHuntCapability::apply(IAgent& agent, IWorld& world, std::span<const float> outputs, float dt) {
     if (!enabled_ || outputs.empty() || outputs[0] < 0.3f) {
@@ -91,7 +94,9 @@ void ProtagonistHuntCapability::apply(IAgent& agent, IWorld& world, std::span<co
         }
 
         const float actual_damage = damage_ * weapon_mult * dt;
-        const float actual_gain = energy_gain_ * dt;
+        const float toughness_multiplier = 1.0f
+            + toughness_energy_gain_coefficient_ * (target->damageThreshold() / std::max(damage_, 1.0e-6f));
+        const float actual_gain = energy_gain_ * toughness_multiplier * dt;
         // Two-stage prey flee: record when the target last took combat
         // damage so its FleeCapability can treat the attacker's kind as
         // threats for a short memory window. Purely a state note; the

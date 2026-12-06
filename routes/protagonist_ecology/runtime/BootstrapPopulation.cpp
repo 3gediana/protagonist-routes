@@ -615,7 +615,8 @@ std::unique_ptr<Agent> makeProtagonistAgent(AgentId id,
             config.protagonist.hunt_damage,
             config.protagonist.hunt_energy_gain,
             config.protagonist.hunt_cost,
-            config.protagonist.hunt_enabled));
+            config.protagonist.hunt_enabled,
+            config.protagonist.hunt_toughness_energy_gain_coefficient));
         agent->addCapability(std::make_unique<FleeCapability>(16.0f, 3.0f, 0.03f));
     }
     if (has_tree_curriculum) {
