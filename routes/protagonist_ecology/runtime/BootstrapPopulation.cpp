@@ -690,6 +690,9 @@ std::size_t computeBackgroundSensoryDim(const ProtagonistEcologyConfig& config) 
     if (config.background.border_perception_enabled) {
         dim += BorderPerception::kDim;
     }
+    if (config.background.cave_perception_enabled) {
+        dim += CavePerception::kDim;
+    }
     if (config.day_night.enabled) {
         dim += TimeOfDayPerception::kDim;
     }
@@ -734,6 +737,9 @@ void attachBackgroundCommonSensors(Agent& agent,
     agent.addPerception(std::make_unique<AgentSocialPerception>(social_sense_radius));
     if (config.background.border_perception_enabled) {
         agent.addPerception(std::make_unique<BorderPerception>());
+    }
+    if (config.background.cave_perception_enabled) {
+        agent.addPerception(std::make_unique<CavePerception>());
     }
     if (config.day_night.enabled) {
         agent.addPerception(std::make_unique<TimeOfDayPerception>());
@@ -971,7 +977,8 @@ std::unique_ptr<Agent> makeNeatSpeciesAgent(AgentId id,
             agent->addCapability(std::make_unique<MoveCapability>(2.8f, 0.003f, 0.0008f, 20, false, config.movement_velocity_inertia));  // very fast
             agent->addCapability(std::make_unique<EatCapability>(3.0f, 38.0f));
             agent->addCapability(std::make_unique<FleeCapability>(8.0f, 1.2f, 0.010f, prey_flee_params));
-            // outputs: Move 2 + Eat 0 + Flee 1 = 3
+            agent->addCapability(std::make_unique<CaveHideCapability>());
+            // outputs: Move 2 + Eat 0 + Flee 1 + CaveHide 0 = 3
             break;
 
         default:
