@@ -8,6 +8,7 @@
 #include <filesystem>
 #include <fstream>
 #include <unordered_map>
+#include <unordered_set>
 
 namespace neuro {
 class World2D;
@@ -94,6 +95,7 @@ private:
     std::ofstream event_trace_;
     std::ofstream combat_trace_;
     std::ofstream agent_trace_;
+    std::ofstream protagonist_genomes_;
     std::ofstream world_trace_;
     std::ofstream viewer_frames_;  // L7 R1
     events::SubscriptionId event_subscription_{0};
@@ -103,6 +105,7 @@ private:
     bool event_cap_warned_{false};
     bool combat_cap_warned_{false};
     std::unordered_map<std::uint64_t, SimTimeSeconds> last_signal_write_time_;
+    std::unordered_set<std::uint64_t> protagonist_genomes_written_;
     bool agent_cap_warned_{false};
     bool world_cap_warned_{false};
     bool viewer_cap_warned_{false};
