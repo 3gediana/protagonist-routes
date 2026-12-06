@@ -14,6 +14,7 @@
 #include "brain/ProtagonistBrain.h"
 #include "capability/ChopTreeCapability.h"
 #include "capability/CraftSpearCapability.h"
+#include "capability/IgniteFireCapability.h"
 #include "capability/ProtagonistHuntCapability.h"
 #include "capability/ThrowCarriedObjectCapability.h"
 #include "perception/AgentSocialPerception.h"
@@ -364,6 +365,8 @@ struct BehaviorAccumulator {
     std::size_t throw_hits{0};
     std::size_t hunt_attempts{0};
     std::size_t hunt_successes{0};
+    std::size_t fire_ignite_attempts{0};
+    std::size_t fire_ignite_successes{0};
     std::size_t drank_water_events{0};
     std::size_t signal_emits{0};
     std::size_t signal_response_events{0};
@@ -1067,6 +1070,8 @@ void mergeBehaviorAccumulator(BehaviorAccumulator& dst, const BehaviorAccumulato
     dst.throw_hits += src.throw_hits;
     dst.hunt_attempts += src.hunt_attempts;
     dst.hunt_successes += src.hunt_successes;
+    dst.fire_ignite_attempts += src.fire_ignite_attempts;
+    dst.fire_ignite_successes += src.fire_ignite_successes;
     dst.drank_water_events += src.drank_water_events;
     dst.signal_emits += src.signal_emits;
     dst.signal_response_events += src.signal_response_events;
@@ -3611,6 +3616,8 @@ void evaluatePopulation(World2D& world,
     behavior.throw_hits += ThrowCarriedObjectCapability::throw_hits.load();
     behavior.hunt_attempts += ProtagonistHuntCapability::hunt_attempts.load();
     behavior.hunt_successes += ProtagonistHuntCapability::hunt_successes.load();
+    behavior.fire_ignite_attempts += IgniteFireCapability::ignite_attempts.load();
+    behavior.fire_ignite_successes += IgniteFireCapability::ignite_successes.load();
     for (const auto* agent : agent_layer->agents()) {
         if (agent == nullptr) continue;
         if (!protagonist_ids.contains(agent->genomeId())) continue;
@@ -3789,6 +3796,7 @@ void ProtagonistEcologyRuntime::initialize() {
     CraftSpearCapability::resetCounters();
     ProtagonistHuntCapability::resetCounters();
     ThrowCarriedObjectCapability::resetCounters();
+    IgniteFireCapability::resetCounters();
     world_ = createBootstrapWorld(route);
     auto preview_population = createConfiguredPreviewPopulation(config_, route);
     std::uint64_t next_agent_id = 1;
@@ -3962,6 +3970,7 @@ int ProtagonistEcologyRuntime::runMemoryAblation() {
                 CraftSpearCapability::resetCounters();
                 ProtagonistHuntCapability::resetCounters();
                 ThrowCarriedObjectCapability::resetCounters();
+                IgniteFireCapability::resetCounters();
 
                 auto world = createBootstrapWorld(episode_route);
                 std::uint64_t next_agent_id = 1;
@@ -4466,13 +4475,13 @@ int ProtagonistEcologyRuntime::runTraining() {
     }
     behavior_csv << "generation,episodes,total_protagonists,survived_protagonists,deposits_total,deposits_stick,deposits_stone,"
                  << "worksite_material_deposits_total,worksite_material_deposits_stick,worksite_material_deposits_stone,"
-                 << "completed_worksites,worksite_completion_events,active_fires,chop_attempts,chop_successes,"
+                 << "completed_worksites,worksite_completion_events,active_fires,fire_ignite_attempts,fire_ignite_successes,chop_attempts,chop_successes,"
                  << "craft_attempts,craft_successes,throw_attempts,throw_hits,hunt_attempts,hunt_successes,"
                  << "drank_water_events,signal_emits,signal_response_events,signal_co_attendance,cooperative_co_presence_seconds,"
                  << "reward_survival,reward_food,reward_intrinsic,reward_approach,reward_goal_completion,reward_drive,"
                  << "reward_combat,reward_construction,reward_communication,reward_social,reward_hunt_credit,"
                  << "dnc_usage_mean_avg,dnc_write_peak_avg,dnc_read_peak_avg,dnc_precedence_peak_avg,dnc_samples\n";
-    episode_behavior_csv << "generation,episode,assist_probability,total_protagonists,survived_protagonists,deposits_total,worksite_material_deposits_total,worksite_material_deposits_stick,worksite_material_deposits_stone,worksite_completion_events,craft_successes,chop_successes,hunt_successes,throw_attempts,drank_water_events,active_fires,cooperative_co_presence_seconds,reward_construction,reward_goal_completion\n";
+    episode_behavior_csv << "generation,episode,assist_probability,total_protagonists,survived_protagonists,deposits_total,worksite_material_deposits_total,worksite_material_deposits_stick,worksite_material_deposits_stone,worksite_completion_events,craft_successes,chop_successes,hunt_successes,fire_ignite_attempts,fire_ignite_successes,throw_attempts,drank_water_events,active_fires,cooperative_co_presence_seconds,reward_construction,reward_goal_completion\n";
 
     std::ofstream species_csv(run_dir / "species_metrics.csv", std::ios::out | std::ios::trunc);
     if (!species_csv.is_open()) {
@@ -4825,6 +4834,7 @@ int ProtagonistEcologyRuntime::runTraining() {
         CraftSpearCapability::resetCounters();
         ProtagonistHuntCapability::resetCounters();
         ThrowCarriedObjectCapability::resetCounters();
+        IgniteFireCapability::resetCounters();
 
         // Per-episode results (each worker writes to its own slot, no contention).
         struct EpisodeResult {
@@ -5222,6 +5232,8 @@ int ProtagonistEcologyRuntime::runTraining() {
         behavior.throw_hits = ThrowCarriedObjectCapability::throw_hits.load();
         behavior.hunt_attempts = ProtagonistHuntCapability::hunt_attempts.load();
         behavior.hunt_successes = ProtagonistHuntCapability::hunt_successes.load();
+        behavior.fire_ignite_attempts = IgniteFireCapability::ignite_attempts.load();
+        behavior.fire_ignite_successes = IgniteFireCapability::ignite_successes.load();
 
         const auto evaluated = collectEvaluated(population, fitness_sum, episodes_per_generation);
         const auto stats = computeStats(evaluated);
@@ -5722,6 +5734,8 @@ int ProtagonistEcologyRuntime::runTraining() {
                      << behavior.completed_worksites << ','
                      << behavior.worksite_completion_events << ','
                      << behavior.active_fires << ','
+                     << behavior.fire_ignite_attempts << ','
+                     << behavior.fire_ignite_successes << ','
                      << behavior.chop_attempts << ','
                      << behavior.chop_successes << ','
                      << behavior.craft_attempts << ','
@@ -5759,7 +5773,8 @@ int ProtagonistEcologyRuntime::runTraining() {
                                  << rb.deposits_total << ',' << rb.worksite_material_deposits_total << ','
                                  << rb.worksite_material_deposits_stick << ',' << rb.worksite_material_deposits_stone << ','
                                  << rb.worksite_completion_events << ',' << rb.craft_successes << ','
-                                 << rb.chop_successes << ',' << rb.hunt_successes << ',' << rb.throw_attempts << ','
+                                 << rb.chop_successes << ',' << rb.hunt_successes << ','
+                                 << rb.fire_ignite_attempts << ',' << rb.fire_ignite_successes << ',' << rb.throw_attempts << ','
                                  << rb.drank_water_events << ',' << rb.active_fires << ','
                                  << rb.cooperative_co_presence_seconds << ',' << rb.reward_construction_sum << ','
                                  << rb.reward_goal_completion_sum << '\n';

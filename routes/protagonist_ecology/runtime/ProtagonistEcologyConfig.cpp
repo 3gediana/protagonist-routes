@@ -647,7 +647,7 @@ ProtagonistEcologyConfig ProtagonistEcologyConfig::fromConfig(const config::Conf
         0.0f,   // EmitSignal (11)
         0.0f,   // RestNearFire (12)
         0.0f,   // ThrowAttempt (13) — default off; set negative via toml to penalise
-        0.0f,   // reserved (14)
+        0.0f,   // MaintainFire (14)
         0.0f,   // reserved (15)
     };
     out.goal_completion_rewards = kDefaultGoalRewards;
@@ -665,6 +665,7 @@ ProtagonistEcologyConfig ProtagonistEcologyConfig::fromConfig(const config::Conf
     out.goal_completion_rewards[11] = config.getOr<float>("reward.goal_completion.emit_signal",     out.goal_completion_rewards[11]);
     out.goal_completion_rewards[12] = config.getOr<float>("reward.goal_completion.rest_near_fire",  out.goal_completion_rewards[12]);
     out.goal_completion_rewards[13] = config.getOr<float>("reward.goal_completion.throw_attempt",   out.goal_completion_rewards[13]);
+    out.goal_completion_rewards[14] = config.getOr<float>("reward.goal_completion.maintain_fire",   out.goal_completion_rewards[14]);
     // L2.6 v12: ACCEL regret-based dynamic weight (default true).
     out.task_template_dynamic_weight = config.getOr<bool>(
         "evolution.task_template_dynamic_weight",

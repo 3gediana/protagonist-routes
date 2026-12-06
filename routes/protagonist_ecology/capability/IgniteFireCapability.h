@@ -24,7 +24,8 @@ public:
     IgniteFireCapability(float ignite_radius = 6.0f,
                          float fuel_per_stick = 150.0f,
                          float energy_cost = 4.0f,
-                         float activation_threshold = 0.5f);
+                         float activation_threshold = 0.5f,
+                         float refuel_fuel_threshold = 120.0f);
 
     std::size_t consumedOutputs() const override { return 1; }
     void apply(IAgent& agent, IWorld& world, std::span<const float> outputs, float dt) override;
@@ -43,6 +44,7 @@ private:
     float fuel_per_stick_;
     float energy_cost_;
     float activation_threshold_;
+    float refuel_fuel_threshold_;
 };
 
 }  // namespace neuro::routes::protagonist
