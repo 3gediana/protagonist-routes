@@ -510,7 +510,7 @@ struct BackgroundMemoryConfig {
 
 struct BackgroundBrainConfig {
     bool mate_seek_enabled{false};
-    bool prey_seek_enabled{false}; (pe: let pack hunters scent-track prey)
+    bool prey_seek_enabled{false};
     std::size_t forager_count{0};
     std::size_t predator_count{0};
     std::size_t ambient_count{0};

@@ -454,7 +454,7 @@ ProtagonistEcologyConfig ProtagonistEcologyConfig::fromConfig(const config::Conf
     out.protagonist.building_type_choice_enabled = config.getOr<bool>("population.protagonist.building_type_choice_enabled", out.protagonist.building_type_choice_enabled);
 
     out.background.mate_seek_enabled = config.getOr<bool>("population.background.mate_seek_enabled", out.background.mate_seek_enabled);
-    out.background.prey_seek_enabled = config.getOr<bool>("population.background.prey_seek_enabled", out.background.prey_seek_enabled); (pe: let pack hunters scent-track prey)
+    out.background.prey_seek_enabled = config.getOr<bool>("population.background.prey_seek_enabled", out.background.prey_seek_enabled);
     out.background.forager_count = config.getOr<std::size_t>("population.background.forager_count", out.background.forager_count);
     out.background.predator_count = config.getOr<std::size_t>("population.background.predator_count", out.background.predator_count);
     out.background.ambient_count = config.getOr<std::size_t>("population.background.ambient_count", out.background.ambient_count);
