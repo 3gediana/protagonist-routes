@@ -352,6 +352,9 @@ struct SpeciesSpatialAccumulator {
     double sum_x2{0.0};
     double sum_y2{0.0};
     std::size_t samples{0};
+    std::size_t edge10m_samples{0};
+    std::size_t edge20m_samples{0};
+    std::size_t corner20m_samples{0};
     std::array<std::size_t, 25> grid5x5{};
 };
 
@@ -1153,6 +1156,9 @@ void mergeBehaviorAccumulator(BehaviorAccumulator& dst, const BehaviorAccumulato
         out.sum_x2 += in.sum_x2;
         out.sum_y2 += in.sum_y2;
         out.samples += in.samples;
+        out.edge10m_samples += in.edge10m_samples;
+        out.edge20m_samples += in.edge20m_samples;
+        out.corner20m_samples += in.corner20m_samples;
         for (std::size_t cell = 0; cell < out.grid5x5.size(); ++cell) {
             out.grid5x5[cell] += in.grid5x5[cell];
         }
@@ -2281,6 +2287,13 @@ void evaluatePopulation(World2D& world,
                 spatial.sum_x2 += x * x;
                 spatial.sum_y2 += y * y;
                 ++spatial.samples;
+                const double edge_dist = std::min(std::min(x, static_cast<double>(world_size.x) - x),
+                                                  std::min(y, static_cast<double>(world_size.y) - y));
+                if (edge_dist < 10.0) ++spatial.edge10m_samples;
+                if (edge_dist < 20.0) ++spatial.edge20m_samples;
+                const double corner_dx = std::min(x, static_cast<double>(world_size.x) - x);
+                const double corner_dy = std::min(y, static_cast<double>(world_size.y) - y);
+                if (corner_dx < 20.0 && corner_dy < 20.0) ++spatial.corner20m_samples;
                 const int cell_x = std::clamp(static_cast<int>((x / world_size.x) * 5.0), 0, 4);
                 const int cell_y = std::clamp(static_cast<int>((y / world_size.y) * 5.0), 0, 4);
                 ++spatial.grid5x5[static_cast<std::size_t>(cell_y * 5 + cell_x)];
@@ -4752,7 +4765,7 @@ int ProtagonistEcologyRuntime::runTraining() {
         LOG_ERROR("ProtagonistEcologyRuntime: failed to open species spatial metrics output file");
         return 1;
     }
-    species_spatial_csv << "generation,species,samples,centroid_x,centroid_y,spatial_spread,occupancy_entropy,max_cell_fraction,corner_fraction\n";
+    species_spatial_csv << "generation,species,samples,centroid_x,centroid_y,spatial_spread,occupancy_entropy,max_cell_fraction,corner_fraction,edge10m_fraction,edge20m_fraction,corner20m_fraction\n";
 
     std::ofstream behavior_descriptor_csv(run_dir / "behavior_descriptors.csv", std::ios::out | std::ios::trunc);
     if (behavior_descriptor_csv.is_open()) {
@@ -6217,7 +6230,10 @@ int ProtagonistEcologyRuntime::runTraining() {
                                 << spread << ','
                                 << entropy << ','
                                 << max_cell_fraction << ','
-                                << corner_fraction << '\n';
+                                << corner_fraction << ','
+                                << static_cast<double>(spatial.edge10m_samples) / n << ','
+                                << static_cast<double>(spatial.edge20m_samples) / n << ','
+                                << static_cast<double>(spatial.corner20m_samples) / n << '\n';
         }
         species_spatial_csv.flush();
 
