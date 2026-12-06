@@ -206,6 +206,9 @@ struct WorksiteConfig {
     float assembly_rate{0.08f};
     float shelter_energy_bonus{0.03f};
     bool direction_requires_visibility{false};
+    // Strict construction experiments can disable anonymous loose-object
+    // absorption so required materials must arrive through attributed carried deposits.
+    bool passive_absorption_enabled{true};
     // When true the world factory activates the first dormant worksite at
     // bootstrap regardless of world_role. Used by eval tasks that need a
     // ready-to-build site without flipping the whole role to "live" (which

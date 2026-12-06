@@ -88,6 +88,7 @@ public:
     // Factory calls this before onAttach if it wants non-default
     // (all-Wall) distribution. Weights are normalized internally.
     void setBuildingTypeWeights(float wall, float shelter, float storage, float lookout);
+    void setPassiveAbsorptionEnabled(bool enabled) { passive_absorption_enabled_ = enabled; }
 
     const char* layerName() const override { return kName; }
     void onAttach(IWorld& world) override;
@@ -149,6 +150,7 @@ private:
     std::size_t required_stones_;
     float assembly_rate_;
     float shelter_energy_bonus_;
+    bool passive_absorption_enabled_{true};
     std::mt19937 rng_;
     std::vector<Worksite> sites_;
     // L5 R2: building type distribution. Normalized so it sums to 1.
