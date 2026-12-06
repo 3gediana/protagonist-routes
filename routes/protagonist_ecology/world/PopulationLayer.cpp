@@ -144,6 +144,13 @@ void PopulationLayer::tick(IWorld& world, float dt) {
     // Population guardrail.
     if (agent_layer->livingCount() >= coeffs_.max_living_agents) return;
 
+    std::array<std::size_t, 9> living_by_archetype{};
+    for (Agent* a : agents) {
+        if (a != nullptr && a->alive() && a->archetypeTag() < living_by_archetype.size()) {
+            ++living_by_archetype[a->archetypeTag()];
+        }
+    }
+
     // Build a list of eligible parents (adults, energy>=min, cooldown=0,
     // alive). Group by archetype_tag — Agent::speciesId() in this route is
     // kInvalidSpeciesId for every background agent, so using it as the
@@ -168,6 +175,10 @@ void PopulationLayer::tick(IWorld& world, float dt) {
         // The opt-in in-world path keeps them eligible here so births can
         // enter the next generation through the BornChild bridge.
         if (a->archetypeTag() == 0 && !coeffs_.protagonist_reproduction_enabled) continue;
+        if (a->archetypeTag() < coeffs_.species_carrying_capacities.size()) {
+            const std::size_t cap = coeffs_.species_carrying_capacities[a->archetypeTag()];
+            if (cap > 0 && living_by_archetype[a->archetypeTag()] >= cap) continue;
+        }
         candidates.push_back({a, a->archetypeTag()});
     }
     if (candidates.size() < 2) return;

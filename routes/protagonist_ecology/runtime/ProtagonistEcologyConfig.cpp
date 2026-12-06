@@ -119,6 +119,7 @@ ProtagonistEcologyConfig ProtagonistEcologyConfig::fromConfig(const config::Conf
     out.resources.plant_grass_weight = config.getOr<float>("world.resources.plant_weights.grass", out.resources.plant_grass_weight);
     out.resources.plant_browse_weight = config.getOr<float>("world.resources.plant_weights.browse", out.resources.plant_browse_weight);
     out.resources.plant_fruit_weight = config.getOr<float>("world.resources.plant_weights.fruit", out.resources.plant_fruit_weight);
+    out.resources.spatial_niches_enabled = config.getOr<bool>("world.resources.spatial_niches_enabled", out.resources.spatial_niches_enabled);
 
     out.signal.enabled = config.getOr<bool>("world.signal.enabled", out.signal.enabled);
     out.signal.protagonist_emit_enabled = config.getOr<bool>("world.signal.protagonist_emit_enabled", out.signal.protagonist_emit_enabled);
@@ -366,6 +367,7 @@ ProtagonistEcologyConfig ProtagonistEcologyConfig::fromConfig(const config::Conf
     out.population.juvenile_initial_cooldown_sec = config.getOr<float>("world.population.juvenile_initial_cooldown_sec", out.population.juvenile_initial_cooldown_sec);
     out.population.elder_extra_mortality_per_sec = config.getOr<float>("world.population.elder_extra_mortality_per_sec", out.population.elder_extra_mortality_per_sec);
     out.population.max_living_agents = static_cast<std::size_t>(config.getOr<int>("world.population.max_living_agents", static_cast<int>(out.population.max_living_agents)));
+    out.population.species_carrying_capacity_multiplier = config.getOr<float>("world.population.species_carrying_capacity_multiplier", out.population.species_carrying_capacity_multiplier);
     out.population.seed = static_cast<std::uint32_t>(config.getOr<int>("world.population.seed", static_cast<int>(out.population.seed)));
     out.population.max_spawns_per_tick = static_cast<std::size_t>(config.getOr<int>("world.population.max_spawns_per_tick", static_cast<int>(out.population.max_spawns_per_tick)));
     out.population.max_age_protagonist     = config.getOr<double>("world.population.max_age_protagonist",     out.population.max_age_protagonist);

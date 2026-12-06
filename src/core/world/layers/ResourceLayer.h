@@ -78,7 +78,8 @@ public:
                   bool dynamic,
                   float regen_rate,
                   bool terrain_adjustment_enabled,
-                  PlantSpawnWeights plant_weights);
+                  PlantSpawnWeights plant_weights,
+                  bool spatial_niches_enabled = false);
 
     const char* layerName() const override;
     void onAttach(IWorld& world) override;
@@ -99,7 +100,7 @@ private:
     void respawnResource(Resource& resource, IWorld& world);
     float terrainAdjustedAmount(Vec2 position, IWorld& world) const;
 
-    ResourceKind sampleKind();
+    ResourceKind sampleKind(Vec2 position, const IWorld& world);
 
     std::size_t resource_count_;
     float resource_amount_;
@@ -108,6 +109,7 @@ private:
     float regen_rate_;
     bool terrain_adjustment_enabled_;
     PlantSpawnWeights plant_weights_;
+    bool spatial_niches_enabled_{false};
     std::mt19937 rng_;
     Vec2 world_size_;
     std::vector<Resource> resources_;
