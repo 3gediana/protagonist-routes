@@ -22,15 +22,13 @@ MoveCapability::MoveCapability(float max_speed,
                                float movement_cost_factor,
                                std::size_t exploration_grid_size,
                                bool aerial,
-                               float velocity_inertia,
-                               float boundary_repulsion_strength)
+                               float velocity_inertia)
     : max_speed_(max_speed),
       decision_cost_(decision_cost),
       movement_cost_factor_(movement_cost_factor),
       exploration_grid_size_(exploration_grid_size),
       aerial_(aerial),
-      velocity_inertia_(std::clamp(velocity_inertia, 0.0f, 0.95f)),
-      boundary_repulsion_strength_(std::clamp(boundary_repulsion_strength, 0.0f, 4.0f)) {}
+      velocity_inertia_(std::clamp(velocity_inertia, 0.0f, 0.95f)) {}
 
 std::size_t MoveCapability::consumedOutputs() const {
     return 2;
@@ -138,34 +136,8 @@ void MoveCapability::apply(IAgent& agent, IWorld& world, std::span<const float> 
         }
     }
 
-    const Vec2 world_size = world.size();
-    if (boundary_repulsion_strength_ > 0.0f) {
-        // Finite training maps have artificial hard edges. Add a configurable
-        // habitat-margin force so the wall itself cannot become a free
-        // ambush niche while evolution slowly learns border cues.
-        const float margin_x = world_size.x * 0.10f;
-        const float margin_y = world_size.y * 0.10f;
-        if (margin_x > 0.0f) {
-            if (previous_position.x < margin_x) {
-                velocity.x += boundary_repulsion_strength_ * max_speed_ * (1.0f - previous_position.x / margin_x);
-            } else if (previous_position.x > world_size.x - margin_x) {
-                velocity.x -= boundary_repulsion_strength_ * max_speed_ * (1.0f - (world_size.x - previous_position.x) / margin_x);
-            }
-        }
-        if (margin_y > 0.0f) {
-            if (previous_position.y < margin_y) {
-                velocity.y += boundary_repulsion_strength_ * max_speed_ * (1.0f - previous_position.y / margin_y);
-            } else if (previous_position.y > world_size.y - margin_y) {
-                velocity.y -= boundary_repulsion_strength_ * max_speed_ * (1.0f - (world_size.y - previous_position.y) / margin_y);
-            }
-        }
-        const float speed = velocity.length();
-        if (speed > max_speed_ && speed > 1.0e-6f) {
-            velocity = velocity * (max_speed_ / speed);
-        }
-    }
-
     Vec2 next_position = previous_position + velocity * dt;
+    const Vec2 world_size = world.size();
     // Clamping makes the map edge absorbing: any outward-facing brain can sit
     // on x=0/x=w indefinitely and corners become artificial attractors. Treat
     // the boundary as a collision instead, reflecting both position and the
