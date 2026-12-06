@@ -43,6 +43,10 @@ void MateSeekCapability::apply(IAgent& agent, IWorld& world, std::span<const flo
         if (other_concrete == nullptr || !other_concrete->alive() || !other_concrete->isPredator()) continue;
         const bool other_in_cave = other_concrete->isInCave();
         if (self_in_cave != other_in_cave) continue;
+        if (self_in_cave && terrain != nullptr
+            && !terrain->sameCaveRegion(self_pos, other->position())) {
+            continue;
+        }
         if (Vec2::distanceSquared(self_pos, other->position()) <= threat_r2) return;
     }
 
@@ -59,6 +63,10 @@ void MateSeekCapability::apply(IAgent& agent, IWorld& world, std::span<const flo
 
         const bool other_in_cave = other_concrete->isInCave();
         if (self_in_cave != other_in_cave) continue;
+        if (self_in_cave && terrain != nullptr
+            && !terrain->sameCaveRegion(self_pos, other->position())) {
+            continue;
+        }
 
         const float d2 = Vec2::distanceSquared(self_pos, other->position());
         if (d2 < best_d2) {
@@ -98,7 +106,7 @@ void MateSeekCapability::apply(IAgent& agent, IWorld& world, std::span<const flo
     }
     concrete->setEnergy(concrete->energy() - cost_ * terrain_cost_factor * dt);
     if (terrain != nullptr) {
-        concrete->setInCave(terrain->inCave(next.x, next.y));
+        concrete->setInCave(!concrete->isAerial() && terrain->inCave(next.x, next.y));
     }
 }
 
