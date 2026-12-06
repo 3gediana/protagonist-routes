@@ -3035,7 +3035,6 @@ void evaluatePopulation(World2D& world,
                             }
                             last_response_tick = emit.tick;
                             ++behavior.signal_response_events;
-                            concrete->noteGoalCompletion(static_cast<int>(GoalType::RespondSignal));
                             ++debug_listener_in_halo;  // DEBUG (audit § 7)
                             if (params.signal_response_reward != 0.0f) {
                                 add_reward_component(params.communication_weight * static_cast<double>(params.signal_response_reward), behavior.reward_communication_sum);
