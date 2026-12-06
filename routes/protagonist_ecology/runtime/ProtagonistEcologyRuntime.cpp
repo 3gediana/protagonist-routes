@@ -6398,7 +6398,8 @@ int ProtagonistEcologyRuntime::runTraining() {
                         generation,
                         route.me_neat_init_generations,
                         route.me_neat_line_sigma,
-                        route.me_neat_mutation_boost);
+                        route.me_neat_mutation_boost,
+                        route.me_neat_elite_clone_fraction);
                 }
             } else {
                 // L2.8 v14 ME-NEAT (implicit fitness-shaped) or v8-v13

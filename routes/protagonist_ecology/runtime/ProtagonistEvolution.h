@@ -76,7 +76,8 @@ public:
         std::size_t current_generation,
         std::size_t init_generations,
         double line_sigma,
-        double mutation_boost);
+        double mutation_boost,
+        double elite_clone_fraction = 1.0);
 
     // elite_clone_fraction caps exact elite clones to a rounded fraction of
     // population_size; the clone start rotates by generation so all archive

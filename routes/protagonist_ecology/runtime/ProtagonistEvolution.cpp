@@ -12,6 +12,18 @@
 
 namespace neuro::routes::protagonist {
 
+namespace {
+double sanitiseArchiveCloneFraction(double fraction) {
+    if (!std::isfinite(fraction)) return 1.0;
+    return std::clamp(fraction, 0.0, 1.0);
+}
+
+std::size_t archiveCloneBudget(std::size_t population_size, double fraction) {
+    return static_cast<std::size_t>(std::floor(
+        population_size * sanitiseArchiveCloneFraction(fraction)));
+}
+}  // namespace
+
 ProtagonistEvolution::ProtagonistEvolution(double elite_ratio,
                                            std::size_t tournament_size,
                                            double weight_perturb_rate,
@@ -310,7 +322,8 @@ std::vector<std::unique_ptr<IGenome>> ProtagonistEvolution::reproduceFromArchive
     std::size_t current_generation,
     std::size_t init_generations,
     double line_sigma,
-    double mutation_boost) {
+    double mutation_boost,
+    double elite_clone_fraction) {
     if (current_genomes.empty() || population_size == 0) {
         return {};
     }
@@ -334,12 +347,21 @@ std::vector<std::unique_ptr<IGenome>> ProtagonistEvolution::reproduceFromArchive
     // every offspring is a fresh random crossover so the archive can
     // fill from scratch).
     if (!in_init_phase) {
-        for (GenomeId id : archive_elite_ids) {
+        elite_clone_fraction = sanitiseArchiveCloneFraction(elite_clone_fraction);
+        const std::size_t clone_budget = archiveCloneBudget(population_size, elite_clone_fraction);
+        const std::size_t start = (elite_clone_fraction < 1.0 && !archive_elite_ids.empty())
+            ? current_generation % archive_elite_ids.size()
+            : 0;
+        std::size_t clones_added = 0;
+        for (std::size_t offset = 0; offset < archive_elite_ids.size(); ++offset) {
+            if (clones_added >= clone_budget) break;
+            const GenomeId id = archive_elite_ids[(start + offset) % archive_elite_ids.size()];
             const auto* elite = findGenome(current_genomes, id);
             if (elite == nullptr) continue;
             auto child = std::make_unique<ProtagonistGenome>(*elite);
             child->setId(allocateRuntimeGenomeId());
             next_generation.push_back(std::move(child));
+            ++clones_added;
             if (next_generation.size() >= population_size) {
                 return next_generation;
             }
@@ -420,10 +442,8 @@ std::vector<std::unique_ptr<IGenome>> ProtagonistEvolution::reproduceFromArchive
 
     const bool in_init_phase = current_generation < init_generations;
     if (!in_init_phase) {
-        elite_clone_fraction = std::clamp(elite_clone_fraction, 0.0, 1.0);
-        std::size_t clone_budget = static_cast<std::size_t>(
-            std::floor(population_size * elite_clone_fraction + 0.5));
-        if (elite_clone_fraction > 0.0 && clone_budget == 0) clone_budget = 1;
+        elite_clone_fraction = sanitiseArchiveCloneFraction(elite_clone_fraction);
+        const std::size_t clone_budget = archiveCloneBudget(population_size, elite_clone_fraction);
         std::size_t clones_added = 0;
         const std::size_t start = (elite_clone_fraction < 1.0 && !valid_archive_elites.empty())
             ? current_generation % valid_archive_elites.size()
