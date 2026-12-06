@@ -28,7 +28,7 @@ FleeCapability::FleeCapability(float flee_radius, float flee_speed_boost, float 
       escape_anchor_provider_(std::move(escape_anchor_provider)),
       force_anchor_activation_(force_anchor_activation),
       activation_threshold_(activation_threshold),
-      forced_anchor_intensity_(forced_anchor_intensity) {}
+      forced_anchor_intensity_(std::clamp(forced_anchor_intensity, 0.0f, 1.0f)) {}
 
 std::size_t FleeCapability::consumedOutputs() const {
     return 1;  // flee intensity [0,1]
@@ -136,6 +136,10 @@ void FleeCapability::apply(IAgent& agent, IWorld& world, std::span<const float> 
         }
     }
     if (outputs[0] < activation_threshold_ && !anchor_available) {
+        return;
+    }
+
+    if (flee_intensity <= 0.0f) {
         return;
     }
 
