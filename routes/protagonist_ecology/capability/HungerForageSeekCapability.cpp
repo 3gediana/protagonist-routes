@@ -14,12 +14,14 @@ HungerForageSeekCapability::HungerForageSeekCapability(float sense_radius,
                                                        float stop_distance,
                                                        float seek_speed,
                                                        float cost,
-                                                       float energy_threshold)
+                                                       float energy_threshold,
+                                                       std::size_t exploration_grid_size)
     : sense_radius_(sense_radius),
       stop_distance_(stop_distance),
       seek_speed_(seek_speed),
       cost_(cost),
-      energy_threshold_(energy_threshold) {}
+      energy_threshold_(energy_threshold),
+      exploration_grid_size_(exploration_grid_size) {}
 
 void HungerForageSeekCapability::apply(neuro::IAgent& agent, neuro::IWorld& world, std::span<const float> /*outputs*/, float dt) {
     auto* concrete = dynamic_cast<neuro::Agent*>(&agent);
@@ -61,6 +63,13 @@ void HungerForageSeekCapability::apply(neuro::IAgent& agent, neuro::IWorld& worl
         concrete->setVelocity(concrete->velocity() + (clamped - self_pos) / dt);
     }
     concrete->setEnergy(concrete->energy() - cost_ * terrain_cost_factor * dt);
+    const float cell_width = size.x / static_cast<float>(exploration_grid_size_);
+    const float cell_height = size.y / static_cast<float>(exploration_grid_size_);
+    const std::size_t cell_x = std::min(exploration_grid_size_ - 1,
+                                        static_cast<std::size_t>(clamped.x / (cell_width > 0.0f ? cell_width : 1.0f)));
+    const std::size_t cell_y = std::min(exploration_grid_size_ - 1,
+                                        static_cast<std::size_t>(clamped.y / (cell_height > 0.0f ? cell_height : 1.0f)));
+    concrete->noteExplorationCell(cell_y * exploration_grid_size_ + cell_x);
     if (terrain != nullptr) {
         concrete->setInCave(!concrete->isAerial() && terrain->inCave(clamped.x, clamped.y));
     }
