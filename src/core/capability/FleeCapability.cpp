@@ -65,6 +65,7 @@ void FleeCapability::apply(IAgent& agent, IWorld& world, std::span<const float> 
     float nearest_dist = flee_radius_;
     float summed_dx = 0.0f;
     float summed_dy = 0.0f;
+    float summed_weight = 0.0f;
     bool threat_found = false;
 
     for (const auto* other : agent_layer->agents()) {
@@ -92,6 +93,7 @@ void FleeCapability::apply(IAgent& agent, IWorld& world, std::span<const float> 
                 const float weight = 1.0f / std::max(dist, 1.0f);
                 summed_dx += (dx / dist) * weight;
                 summed_dy += (dy / dist) * weight;
+                summed_weight += weight;
             }
         }
         if (dist < nearest_dist) {
@@ -145,7 +147,10 @@ void FleeCapability::apply(IAgent& agent, IWorld& world, std::span<const float> 
     // Refuge-seeking prey have an innate close-range panic response; the
     // evolved output can still increase the intensity above that floor.
     const float flee_intensity = reflexive_refuge_flee ? std::max(outputs[0], 0.75f) : outputs[0];
-    const float boost = flee_speed_boost_ * flee_intensity * time_mult;
+    const float escape_coherence = multi_threat_flee_
+        ? std::clamp(len / std::max(summed_weight, 1.0e-6f), 0.0f, 1.0f)
+        : 1.0f;
+    const float boost = flee_speed_boost_ * flee_intensity * time_mult * escape_coherence;
     Vec2 flee_dir{flee_x / len, flee_y / len};
 
     if (refuge_seeker) {
