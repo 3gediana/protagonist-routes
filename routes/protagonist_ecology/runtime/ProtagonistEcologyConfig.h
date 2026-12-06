@@ -207,6 +207,12 @@ struct WorksiteConfig {
     float assembly_rate{0.08f};
     float shelter_energy_bonus{0.03f};
     bool direction_requires_visibility{false};
+    // Optional memory probe: worksite direction is only exposed for this
+    // many seconds at episode start; 0 disables the time limit.
+    float direction_cue_duration_seconds{0.0f};
+    // Strict construction experiments can disable anonymous loose-object
+    // absorption so required materials must arrive through attributed carried deposits.
+    bool passive_absorption_enabled{true};
     // When true the world factory activates the first dormant worksite at
     // bootstrap regardless of world_role. Used by eval tasks that need a
     // ready-to-build site without flipping the whole role to "live" (which
@@ -353,8 +359,10 @@ struct PopulationConfig {
 
 struct MemoryTrialConfig {
     bool enabled{false};
+    bool leak_free_cue_channels{false};
     SimTimeSeconds cue_duration_seconds{2.0};
     float cue_radius{10.0f};
+    SimTimeSeconds hold_duration_seconds{0.0};
     SimTimeSeconds choice_deadline_seconds{18.0};
     float target_radius{8.0f};
     float success_fitness_bonus{24.0f};
@@ -397,6 +405,9 @@ struct ComputeConfig {
     // bottleneck-CfC recurrent core. External memory systems remain present
     // for compatibility but are no longer part of the recurrent input path.
     bool protagonist_recurrent_cfc_enabled{false};
+    // Ablation: zero the recurrent CfC hidden state before every decision tick.
+    // This preserves the same genome/input layout while removing recurrence.
+    bool protagonist_recurrent_cfc_reset_each_tick{false};
     std::size_t protagonist_recurrent_cfc_hidden_dim{128};
     std::size_t protagonist_recurrent_cfc_backbone_dim{64};
     // Opt-in lightweight recurrent alternative: a standard gated recurrent
@@ -453,6 +464,7 @@ struct ProtagonistBrainConfig {
 struct SpeciesSlotConfig {
     std::string archetype{"large_herbivore"};
     std::size_t count{0};
+    std::size_t max_living{0};
 };
 
 // L2.4 v2 (SPECIES_DIFFERENTIATION_SPEC.md § 4 autocurriculum). A

@@ -138,6 +138,14 @@ void PopulationLayer::tick(IWorld& world, float dt) {
     // capabilities are rebuilt from parent_a.archetypeTag()'s wiring).
     // Archetype tag IS set per founder (stampLifecycleAndLineage), so it
     // is the authoritative same-species predicate here.
+    std::array<std::size_t, 16> living_by_archetype{};
+    for (const Agent* a : agents) {
+        if (a == nullptr || !a->alive()) continue;
+        if (a->archetypeTag() < living_by_archetype.size()) {
+            ++living_by_archetype[a->archetypeTag()];
+        }
+    }
+
     struct Candidate {
         Agent* agent;
         std::uint8_t archetype_tag;
@@ -150,10 +158,12 @@ void PopulationLayer::tick(IWorld& world, float dt) {
         if (a->lifecycleStage() != Agent::LifecycleStage::Adult) continue;
         if (a->energy() < coeffs_.reproduction_min_energy) continue;
         if (a->reproductionCooldown() > 0.0f) continue;
+        if (a->archetypeTag() < coeffs_.max_living_by_archetype.size()) {
+            const std::size_t cap = coeffs_.max_living_by_archetype[a->archetypeTag()];
+            if (cap > 0 && living_by_archetype[a->archetypeTag()] >= cap) continue;
+        }
         // Protagonist breeding normally goes through cross-episode evolution.
-        // The optional in-world path is enabled only for reproduction
-        // experiments; skipping it by default keeps the pair search bounded
-        // to background species.
+        // The optional in-world path is enabled only for reproduction experiments.
         if (!coeffs_.protagonist_reproduction_enabled && a->archetypeTag() == 0) continue;
         candidates.push_back({a, a->archetypeTag()});
     }

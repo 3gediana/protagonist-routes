@@ -2,6 +2,7 @@
 
 #include "core/agent/Agent.h"
 #include "core/interfaces/IBrain.h"
+#include "brain/ProtagonistBrain.h"
 #include "runtime/TrainingProfiler.h"
 
 #include <algorithm>
@@ -43,16 +44,172 @@ bool ProtagonistBatchedDenseRunner::gpuReady() const {
     return gpu_.ready();
 }
 
+void ProtagonistBatchedDenseRunner::runCfc(float dt, const std::vector<Agent*>& agents) {
+    last_cfc_batch_size_ = 0;
+    last_cfc_batch_used_gpu_ = false;
+
+    std::vector<ProtagonistBrain*> brains;
+    std::vector<ProtagonistBrain*> fallback_brains;
+    brains.reserve(agents.size());
+    BatchedCfcSlot probe{};
+    bool have_probe = false;
+
+    for (auto* agent : agents) {
+        if (agent == nullptr) continue;
+        auto* brain = dynamic_cast<ProtagonistBrain*>(&agent->brain());
+        if (brain == nullptr || !brain->recurrentCfcEnabled() || brain->asBatchable() == nullptr) continue;
+        const auto slot = brain->cfcSlot();
+        if (!have_probe) {
+            probe = slot;
+            have_probe = true;
+            brains.push_back(brain);
+            continue;
+        }
+        if (slot.input_dim != probe.input_dim
+            || slot.hidden_dim != probe.hidden_dim
+            || slot.backbone_dim != probe.backbone_dim
+            || slot.action_dim != probe.action_dim) {
+            fallback_brains.push_back(brain);
+            continue;
+        }
+        brains.push_back(brain);
+    }
+
+    const std::size_t batch = brains.size();
+    const std::size_t in_dim = probe.input_dim;
+    const std::size_t h_dim = probe.hidden_dim;
+    const std::size_t b_dim = probe.backbone_dim;
+    const std::size_t a_dim = probe.action_dim;
+    const std::size_t gate_width = 4 * h_dim;
+
+    cfc_buf_inputs_.assign(batch * in_dim, 0.0f);
+    cfc_buf_action_alphas_.assign(batch, 0.0f);
+    cfc_buf_hidden_io_.assign(batch * h_dim, 0.0f);
+    cfc_buf_action_io_.assign(batch * a_dim, 0.0f);
+
+    std::vector<const void*> cohort_ptrs(batch);
+    unsigned long long fp = 1469598103934665603ULL;
+    const auto mix = [&fp](unsigned long long v) { fp ^= v; fp *= 1099511628211ULL; };
+    const auto fbits = [](float f) -> unsigned long long {
+        unsigned int u = 0; std::memcpy(&u, &f, sizeof(u));
+        return static_cast<unsigned long long>(u);
+    };
+    mix(batch); mix(in_dim); mix(h_dim); mix(b_dim); mix(a_dim);
+    bool same_members = cfc_cohort_resident_ && (last_cfc_cohort_ptrs_.size() == batch);
+
+    for (std::size_t a = 0; a < batch; ++a) {
+        const auto slot = brains[a]->cfcSlot();
+        std::copy(slot.input.begin(), slot.input.end(), cfc_buf_inputs_.begin() + a * in_dim);
+        std::copy(slot.hidden_io.begin(), slot.hidden_io.end(), cfc_buf_hidden_io_.begin() + a * h_dim);
+        std::copy(slot.action_io.begin(), slot.action_io.end(), cfc_buf_action_io_.begin() + a * a_dim);
+        cfc_buf_action_alphas_[a] = slot.action_alpha;
+
+        const void* p = static_cast<const void*>(slot.backbone_weights.data());
+        cohort_ptrs[a] = p;
+        mix(reinterpret_cast<unsigned long long>(p));
+        if (!slot.backbone_weights.empty()) {
+            mix(fbits(slot.backbone_weights.front()));
+            mix(fbits(slot.backbone_weights[slot.backbone_weights.size() / 2]));
+            mix(fbits(slot.backbone_weights.back()));
+        }
+        if (same_members && last_cfc_cohort_ptrs_[a] != p) same_members = false;
+    }
+    const bool same_cohort = same_members && (fp == last_cfc_fingerprint_);
+
+    const auto marshalWeights = [&]() {
+        cfc_buf_backbone_weights_.assign(batch * (in_dim + h_dim) * b_dim, 0.0f);
+        cfc_buf_backbone_bias_.assign(batch * b_dim, 0.0f);
+        cfc_buf_gate_weights_.assign(batch * b_dim * gate_width, 0.0f);
+        cfc_buf_gate_bias_.assign(batch * gate_width, 0.0f);
+        cfc_buf_action_weights_.assign(batch * h_dim * a_dim, 0.0f);
+        cfc_buf_action_bias_.assign(batch * a_dim, 0.0f);
+        for (std::size_t a = 0; a < batch; ++a) {
+            const auto slot = brains[a]->cfcSlot();
+            std::copy(slot.backbone_weights.begin(), slot.backbone_weights.end(),
+                      cfc_buf_backbone_weights_.begin() + a * (in_dim + h_dim) * b_dim);
+            std::copy(slot.backbone_bias.begin(), slot.backbone_bias.end(),
+                      cfc_buf_backbone_bias_.begin() + a * b_dim);
+            std::copy(slot.gate_weights.begin(), slot.gate_weights.end(),
+                      cfc_buf_gate_weights_.begin() + a * b_dim * gate_width);
+            std::copy(slot.gate_bias.begin(), slot.gate_bias.end(),
+                      cfc_buf_gate_bias_.begin() + a * gate_width);
+            std::copy(slot.action_weights.begin(), slot.action_weights.end(),
+                      cfc_buf_action_weights_.begin() + a * h_dim * a_dim);
+            std::copy(slot.action_bias.begin(), slot.action_bias.end(),
+                      cfc_buf_action_bias_.begin() + a * a_dim);
+        }
+    };
+
+    bool gpu_ok = false;
+    const bool prefer_gpu = (active_backend_ == Backend::kGpu)
+                            || (backend_choice_ == Backend::kAuto && cfc_gpu_.ready());
+    if (prefer_gpu && cfc_gpu_.ready()) {
+        if (same_cohort) {
+            gpu_ok = cfc_gpu_.forwardResident(batch, in_dim, h_dim, b_dim, a_dim,
+                                              dt, cfc_buf_inputs_, cfc_buf_action_alphas_,
+                                              cfc_buf_hidden_io_, cfc_buf_action_io_);
+        }
+        if (!gpu_ok) {
+            marshalWeights();
+            if (cfc_gpu_.uploadCohort(batch, in_dim, h_dim, b_dim, a_dim,
+                                      cfc_buf_backbone_weights_, cfc_buf_backbone_bias_,
+                                      cfc_buf_gate_weights_, cfc_buf_gate_bias_,
+                                      cfc_buf_action_weights_, cfc_buf_action_bias_)) {
+                gpu_ok = cfc_gpu_.forwardResident(batch, in_dim, h_dim, b_dim, a_dim,
+                                                  dt, cfc_buf_inputs_, cfc_buf_action_alphas_,
+                                                  cfc_buf_hidden_io_, cfc_buf_action_io_);
+            }
+        }
+    }
+
+    if (!gpu_ok) {
+        marshalWeights();
+        BatchedCfcGpu::forwardCpu(batch, in_dim, h_dim, b_dim, a_dim, dt,
+                                  cfc_buf_inputs_, cfc_buf_backbone_weights_, cfc_buf_backbone_bias_,
+                                  cfc_buf_gate_weights_, cfc_buf_gate_bias_,
+                                  cfc_buf_action_weights_, cfc_buf_action_bias_,
+                                  cfc_buf_action_alphas_, cfc_buf_hidden_io_, cfc_buf_action_io_);
+    }
+
+    cfc_cohort_resident_ = gpu_ok;
+    last_cfc_cohort_ptrs_ = std::move(cohort_ptrs);
+    last_cfc_fingerprint_ = fp;
+
+    for (std::size_t a = 0; a < batch; ++a) {
+        const auto slot = brains[a]->cfcSlot();
+        std::copy(cfc_buf_hidden_io_.begin() + a * h_dim,
+                  cfc_buf_hidden_io_.begin() + (a + 1) * h_dim,
+                  slot.hidden_io.begin());
+        std::copy(cfc_buf_action_io_.begin() + a * a_dim,
+                  cfc_buf_action_io_.begin() + (a + 1) * a_dim,
+                  slot.action_io.begin());
+    }
+
+    last_cfc_batch_size_ = batch;
+    last_cfc_batch_used_gpu_ = gpu_ok;
+
+    for (auto* brain : fallback_brains) {
+        const auto slot = brain->cfcSlot();
+        const float action_alpha = slot.action_alpha;
+        BatchedCfcGpu::forwardCpu(1, slot.input_dim, slot.hidden_dim, slot.backbone_dim, slot.action_dim,
+                                  dt, slot.input, slot.backbone_weights, slot.backbone_bias,
+                                  slot.gate_weights, slot.gate_bias, slot.action_weights, slot.action_bias,
+                                  std::span<const float>(&action_alpha, 1), slot.hidden_io, slot.action_io);
+        ++last_cfc_batch_size_;
+    }
+}
+
 void ProtagonistBatchedDenseRunner::operator()(IWorld& world,
                                                float dt,
                                                const std::vector<Agent*>& batched_agents) {
     TrainingProfiler::Scope profile_scope(TrainingProfiler::Phase::kBrainForward);
     (void)world;
-    (void)dt;
     last_batch_size_ = 0;
     last_batch_used_gpu_ = false;
 
     if (batched_agents.empty()) return;
+
+    runCfc(dt, batched_agents);
 
     // First pass: discover the dim of the first batchable agent and filter
     // out any agents with mismatched dims.
@@ -64,6 +221,10 @@ void ProtagonistBatchedDenseRunner::operator()(IWorld& world,
     for (auto* agent : batched_agents) {
         auto* batchable = batchableOf(agent);
         if (batchable == nullptr) continue;
+        if (auto* protagonist_brain = dynamic_cast<ProtagonistBrain*>(&agent->brain());
+            protagonist_brain != nullptr && protagonist_brain->recurrentCfcEnabled()) {
+            continue;
+        }
         const auto slot = batchable->denseSlot();
         if (!have_probe) {
             probe = slot;

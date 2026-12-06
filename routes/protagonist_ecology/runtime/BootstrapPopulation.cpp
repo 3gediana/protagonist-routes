@@ -167,10 +167,9 @@ std::size_t protagonistSensoryDim(const ProtagonistEcologyConfig& config) {
     if (config.signal.enabled) {
         sensory_dim += SignalPerception::featureDim(config.signal.channels);
     }
-    if (config.memory_trial.enabled) {
+    if (config.memory_trial.enabled && !config.memory_trial.leak_free_cue_channels) {
         sensory_dim += MemoryTrialPerception::kDim;
     }
-
     // Memory V2 cognition input
     if (config.protagonist.memory_cognition_enabled) {
         sensory_dim += MemoryCognitionPerception::kDim;
@@ -247,6 +246,13 @@ std::size_t protagonistSensoryDim(const ProtagonistEcologyConfig& config) {
         sensory_dim += CavePerception::kDim;
     }
 
+    // Keep memory-trial cue channels trailing. BodyStateMemory only integrates
+    // the first 16 raw observation channels; placing the cue earlier would let
+    // that hardcoded leak solve the microtask without recurrent memory.
+    if (config.memory_trial.enabled && config.memory_trial.leak_free_cue_channels) {
+        sensory_dim += MemoryTrialPerception::kDim;
+    }
+
     return sensory_dim;
 }
 
@@ -284,7 +290,9 @@ std::unique_ptr<IBrain> makeProtagonistBrain(const IGenome& genome,
                                              const ProtagonistEcologyConfig& config,
                                              AgentId id) {
     if (const auto* protagonist_genome = dynamic_cast<const ProtagonistGenome*>(&genome); protagonist_genome != nullptr) {
-        return std::make_unique<ProtagonistBrain>(*protagonist_genome, config.compute.protagonist_dense_gpu_enabled);
+        auto brain = std::make_unique<ProtagonistBrain>(*protagonist_genome, config.compute.protagonist_dense_gpu_enabled);
+        brain->setCfcResetEachTick(config.compute.protagonist_recurrent_cfc_reset_each_tick);
+        return brain;
     }
 
     if (config.compute.protagonist_recurrent_cfc_enabled) {
@@ -300,7 +308,9 @@ std::unique_ptr<IBrain> makeProtagonistBrain(const IGenome& genome,
             rng,
             ProtagonistBrainArchitecture::BottleneckCfc,
             config.compute.protagonist_recurrent_cfc_backbone_dim);
-        return std::make_unique<ProtagonistBrain>(*generated, false);
+        auto brain = std::make_unique<ProtagonistBrain>(*generated, false);
+        brain->setCfcResetEachTick(config.compute.protagonist_recurrent_cfc_reset_each_tick);
+        return brain;
     }
 
     if (config.compute.protagonist_recurrent_gru_enabled) {
@@ -405,7 +415,9 @@ std::unique_ptr<Agent> makeProtagonistAgent(AgentId id,
             brain_rng,
             ProtagonistBrainArchitecture::BottleneckCfc,
             config.compute.protagonist_recurrent_cfc_backbone_dim);
-        brain = std::make_unique<ProtagonistBrain>(*generated, false);
+        auto cfc_brain = std::make_unique<ProtagonistBrain>(*generated, false);
+        cfc_brain->setCfcResetEachTick(config.compute.protagonist_recurrent_cfc_reset_each_tick);
+        brain = std::move(cfc_brain);
     } else if (config.compute.protagonist_recurrent_gru_enabled) {
         std::mt19937 brain_rng(config.random_seed + static_cast<std::uint32_t>(id.value * 31));
         auto generated = ProtagonistGenome::random(
@@ -474,7 +486,8 @@ std::unique_ptr<Agent> makeProtagonistAgent(AgentId id,
     if (config.worksite.enabled) {
         agent->addPerception(std::make_unique<WorksitePerception>(
             kWorksiteSenseRadius,
-            config.worksite.direction_requires_visibility));
+            config.worksite.direction_requires_visibility,
+            config.worksite.direction_cue_duration_seconds));
     }
     if (config.terrain_enabled) {
         agent->addPerception(std::make_unique<TerrainPerception>(config.terrain.height_scale));
@@ -482,10 +495,9 @@ std::unique_ptr<Agent> makeProtagonistAgent(AgentId id,
     if (config.signal.enabled) {
         agent->addPerception(std::make_unique<SignalPerception>(config.signal.channels, kSignalRadius));
     }
-    if (config.memory_trial.enabled) {
+    if (config.memory_trial.enabled && !config.memory_trial.leak_free_cue_channels) {
         agent->addPerception(std::make_unique<MemoryTrialPerception>());
     }
-
     // Memory V2 Cognition Perception
     if (config.protagonist.memory_cognition_enabled) {
         agent->addPerception(std::make_unique<MemoryCognitionPerception>());
@@ -549,6 +561,11 @@ std::unique_ptr<Agent> makeProtagonistAgent(AgentId id,
     // trailing CavePerception::kDim term in protagonistSensoryDim.
     if (config.protagonist_cave_perception_enabled) {
         agent->addPerception(std::make_unique<CavePerception>());
+    }
+
+    // Must remain the final perception and match protagonistSensoryDim().
+    if (config.memory_trial.enabled && config.memory_trial.leak_free_cue_channels) {
+        agent->addPerception(std::make_unique<MemoryTrialPerception>());
     }
 
     agent->addCapability(std::make_unique<MoveCapability>(2.2f, kMoveCost, kMovementFactor, 20));
@@ -1292,8 +1309,18 @@ void seedTrainingPopulation(World2D& world,
 
     for (const auto& species : background_species) {
         if (species.population == nullptr) continue;
+        std::size_t max_living = 0;
+        for (const auto& slot : config.background.slots) {
+            if (parseSpeciesArchetype(slot.archetype) == species.archetype) {
+                max_living = slot.max_living;
+                break;
+            }
+        }
+        std::size_t spawned = 0;
         for (const auto& genome : *species.population) {
             if (genome == nullptr) continue;
+            if (max_living > 0 && spawned >= max_living) break;
+            ++spawned;
             auto agent = makeBackgroundAgent(AgentId{next_agent_id++}, species.archetype, *genome, config, rng);
             stampLifecycleAndLineage(*agent, species.archetype, config, next_lineage++, rng);
             // L4: archive genome clone for in-world reproduction.
