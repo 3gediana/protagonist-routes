@@ -71,8 +71,7 @@ void MateSeekCapability::apply(IAgent& agent, IWorld& world, std::span<const flo
     const float dist = std::sqrt(best_d2);
     if (dist <= local_radius_) return;
 
-    float step = std::min(seek_speed_ * dt, dist - local_radius_);
-    if (step <= 0.0f) return;
+    float step = seek_speed_ * dt;
     const Vec2 delta = best_target->position() - self_pos;
     const Vec2 seek_dir = delta / dist;
     float terrain_cost_factor = 1.0f;
@@ -87,6 +86,8 @@ void MateSeekCapability::apply(IAgent& agent, IWorld& world, std::span<const flo
             terrain_cost_factor += uphill * terrain->slopeResistance();
         }
     }
+    step = std::min(step, dist - local_radius_);
+    if (step <= 0.0f) return;
     Vec2 next = self_pos + seek_dir * step;
     const Vec2 size = world.size();
     next.x = std::clamp(next.x, 0.0f, size.x);
