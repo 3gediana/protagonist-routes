@@ -386,6 +386,8 @@ struct BehaviorAccumulator {
     std::size_t cooperative_initial_worksite_distance_count{0};
     double cooperative_net_progress_distance{0.0};
     std::size_t cooperative_net_progress_teams{0};
+    double cooperative_alignment_sum{0.0};
+    std::size_t cooperative_alignment_samples{0};
     std::size_t completed_worksites{0};
     std::size_t active_fires{0};
     std::size_t harvested_trees{0};
@@ -1116,6 +1118,8 @@ void mergeBehaviorAccumulator(BehaviorAccumulator& dst, const BehaviorAccumulato
     dst.cooperative_initial_worksite_distance_count += src.cooperative_initial_worksite_distance_count;
     dst.cooperative_net_progress_distance += src.cooperative_net_progress_distance;
     dst.cooperative_net_progress_teams += src.cooperative_net_progress_teams;
+    dst.cooperative_alignment_sum += src.cooperative_alignment_sum;
+    dst.cooperative_alignment_samples += src.cooperative_alignment_samples;
     dst.storage_forwarded_deposits_stick += src.storage_forwarded_deposits_stick;
     dst.storage_forwarded_deposits_stone += src.storage_forwarded_deposits_stone;
     dst.completed_worksites += src.completed_worksites;
@@ -3690,6 +3694,8 @@ void evaluatePopulation(World2D& world,
                                 const float speed = carrier->velocity().length();
                                 if (speed > 0.001f) {
                                     const float alignment = (carrier->velocity().x * to_site.x + carrier->velocity().y * to_site.y) / speed;
+                                    behavior.cooperative_alignment_sum += alignment;
+                                    ++behavior.cooperative_alignment_samples;
                                     const double amount = params.cooperation_weight
                                         * static_cast<double>(params.cooperative_alignment_reward)
                                         * static_cast<double>(alignment)
@@ -4778,7 +4784,7 @@ int ProtagonistEcologyRuntime::runTraining() {
                  << "cooperative_teams_formed_total,cooperative_worksite_deliveries_total,cooperative_delivery_participations_total,cooperative_team_seconds,"
                  << "cooperative_closest_worksite_distance,cooperative_target_inside_seconds,cooperative_blocked_inside_seconds,cooperative_no_valid_target_seconds,"
                  << "cooperative_transport_progress_distance,cooperative_transport_progress_events,"
-                 << "cooperative_initial_worksite_distance_mean,cooperative_net_progress_distance,cooperative_net_progress_teams,"
+                 << "cooperative_initial_worksite_distance_mean,cooperative_net_progress_distance,cooperative_net_progress_teams,cooperative_alignment_mean,"
                  << "completed_worksites,worksite_completion_events,active_fires,chop_attempts,chop_successes,"
                  << "craft_attempts,craft_successes,throw_attempts,throw_hits,hunt_attempts,hunt_successes,"
                  << "drank_water_events,signal_emits,signal_response_events,signal_co_attendance,cooperative_co_presence_seconds,"
@@ -5479,6 +5485,8 @@ int ProtagonistEcologyRuntime::runTraining() {
             behavior.cooperative_initial_worksite_distance_count += r.behavior.cooperative_initial_worksite_distance_count;
             behavior.cooperative_net_progress_distance += r.behavior.cooperative_net_progress_distance;
             behavior.cooperative_net_progress_teams += r.behavior.cooperative_net_progress_teams;
+            behavior.cooperative_alignment_sum += r.behavior.cooperative_alignment_sum;
+            behavior.cooperative_alignment_samples += r.behavior.cooperative_alignment_samples;
             behavior.storage_forwarded_deposits_stick += r.behavior.storage_forwarded_deposits_stick;
             behavior.storage_forwarded_deposits_stone += r.behavior.storage_forwarded_deposits_stone;
             behavior.completed_worksites += r.behavior.completed_worksites;
@@ -6049,6 +6057,9 @@ int ProtagonistEcologyRuntime::runTraining() {
                          : -1.0) << ','
                      << behavior.cooperative_net_progress_distance << ','
                      << behavior.cooperative_net_progress_teams << ','
+                     << (behavior.cooperative_alignment_samples > 0
+                         ? behavior.cooperative_alignment_sum / behavior.cooperative_alignment_samples
+                         : 0.0) << ','
                      << behavior.completed_worksites << ','
                      << behavior.worksite_completion_events << ','
                      << behavior.active_fires << ','
