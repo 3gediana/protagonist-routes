@@ -380,16 +380,25 @@ bool InterventionDirectorLayer::execute(const Request& request, IWorld& world) {
                          }
                      }
                      const auto stage_near_formable_pair = [&](const std::vector<Agent*>& pool) {
-                         Vec2 best_midpoint{};
-                         float best_pair_dist_sq = std::numeric_limits<float>::infinity();
+                         Vec2 best_anchor{};
+                         float best_score = std::numeric_limits<float>::infinity();
                          bool found_pair = false;
                          for (auto* first : pool) {
                              for (auto* second : pool) {
                                  if (first == second) continue;
-                                 const float dist_sq = Vec2::distanceSquared(first->position(), second->position());
-                                 if (dist_sq <= 6.0f * 6.0f && dist_sq < best_pair_dist_sq) {
-                                     best_pair_dist_sq = dist_sq;
-                                     best_midpoint = (first->position() + second->position()) * 0.5f;
+                                 const float pair_dist_sq = Vec2::distanceSquared(first->position(), second->position());
+                                 if (pair_dist_sq > 6.0f * 6.0f) continue;
+                                 const Vec2 midpoint = (first->position() + second->position()) * 0.5f;
+                                 const Vec2 anchor = push_outside_active_worksites(midpoint);
+                                 const float first_dist = std::sqrt(Vec2::distanceSquared(first->position(), anchor));
+                                 const float second_dist = std::sqrt(Vec2::distanceSquared(second->position(), anchor));
+                                 const float near_dist = std::min(first_dist, second_dist);
+                                 const float far_dist = std::max(first_dist, second_dist);
+                                 // One carrier must be able to lift (5m) and the
+                                 // other must remain inside the helper search radius.
+                                 if (near_dist <= 4.5f && far_dist <= 7.0f && far_dist < best_score) {
+                                     best_score = far_dist;
+                                     best_anchor = anchor;
                                      found_pair = true;
                                  }
                              }
@@ -400,7 +409,7 @@ bool InterventionDirectorLayer::execute(const Request& request, IWorld& world) {
                          std::uniform_real_distribution<float> jitter(-0.5f, 0.5f);
                          for (int attempt = 0; attempt < 12 && !found_transport_position; ++attempt) {
                              const Vec2 candidate = push_outside_active_worksites(
-                                 best_midpoint + Vec2{jitter(rng_), jitter(rng_)});
+                                 best_anchor + Vec2{jitter(rng_), jitter(rng_)});
                              if (valid_transport_position(candidate)) {
                                  spawn_position = candidate;
                                  found_transport_position = true;
@@ -408,9 +417,6 @@ bool InterventionDirectorLayer::execute(const Request& request, IWorld& world) {
                          }
                          return found_transport_position;
                      };
-                     if (!stage_near_formable_pair(directional_protagonists)) {
-                         stage_near_formable_pair(empty_protagonists);
-                     }
 
                      Vec2 best_centroid{};
                      std::size_t best_cluster_size = 0;
