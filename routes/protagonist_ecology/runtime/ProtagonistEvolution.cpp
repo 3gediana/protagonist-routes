@@ -1,6 +1,7 @@
 #include "runtime/ProtagonistEvolution.h"
 
 #include "brain/ProtagonistGenome.h"
+#include "core/evolution/GenomeIdAllocator.h"
 #include "core/evolution/selection/EliteSelection.h"
 #include "core/evolution/selection/TournamentSelection.h"
 
@@ -57,6 +58,9 @@ std::vector<std::unique_ptr<IGenome>> ProtagonistEvolution::reproduceWithPopulat
             max_id = genome->id();
         }
     }
+    if (max_id != kInvalidGenomeId) {
+        ensureRuntimeGenomeIdAtLeast(GenomeId{max_id.value + 1});
+    }
 
     EliteSelection elite_selector(elite_ratio_);
     TournamentSelection tournament_selector(tournament_size_, static_cast<std::uint32_t>(rng_()));
@@ -75,7 +79,7 @@ std::vector<std::unique_ptr<IGenome>> ProtagonistEvolution::reproduceWithPopulat
         }
 
         auto child = std::make_unique<ProtagonistGenome>(*elite_genome);
-        child->setId(GenomeId{++max_id.value});
+        child->setId(allocateRuntimeGenomeId());
         next_generation.push_back(std::move(child));
     }
 
@@ -88,7 +92,7 @@ std::vector<std::unique_ptr<IGenome>> ProtagonistEvolution::reproduceWithPopulat
             throw std::runtime_error("Tournament protagonist parent genome not found");
         }
 
-        auto child = std::make_unique<ProtagonistGenome>(crossover(*parent_a, *parent_b, GenomeId{++max_id.value}));
+        auto child = std::make_unique<ProtagonistGenome>(crossover(*parent_a, *parent_b, allocateRuntimeGenomeId()));
         mutate(*child);
         next_generation.push_back(std::move(child));
     }
@@ -316,6 +320,9 @@ std::vector<std::unique_ptr<IGenome>> ProtagonistEvolution::reproduceFromArchive
             max_id = genome->id();
         }
     }
+    if (max_id != kInvalidGenomeId) {
+        ensureRuntimeGenomeIdAtLeast(GenomeId{max_id.value + 1});
+    }
 
     std::vector<std::unique_ptr<IGenome>> next_generation;
     next_generation.reserve(population_size);
@@ -330,7 +337,7 @@ std::vector<std::unique_ptr<IGenome>> ProtagonistEvolution::reproduceFromArchive
             const auto* elite = findGenome(current_genomes, id);
             if (elite == nullptr) continue;
             auto child = std::make_unique<ProtagonistGenome>(*elite);
-            child->setId(GenomeId{++max_id.value});
+            child->setId(allocateRuntimeGenomeId());
             next_generation.push_back(std::move(child));
             if (next_generation.size() >= population_size) {
                 return next_generation;
@@ -367,8 +374,8 @@ std::vector<std::unique_ptr<IGenome>> ProtagonistEvolution::reproduceFromArchive
         // from the parents' evolved sigma (see crossoverLine), so it no longer
         // depends on the external line_sigma knob being > 0.
         ProtagonistGenome child = (self_adaptive_.enabled || line_sigma > 0.0)
-            ? crossoverLine(*parent_a, *parent_b, GenomeId{++max_id.value}, line_sigma)
-            : crossover(*parent_a, *parent_b, GenomeId{++max_id.value});
+            ? crossoverLine(*parent_a, *parent_b, allocateRuntimeGenomeId(), line_sigma)
+            : crossover(*parent_a, *parent_b, allocateRuntimeGenomeId());
         mutateBoosted(child, mutation_boost);
         next_generation.push_back(std::make_unique<ProtagonistGenome>(std::move(child)));
     }
@@ -394,6 +401,9 @@ std::vector<std::unique_ptr<IGenome>> ProtagonistEvolution::reproduceFromArchive
             max_id = genome->id();
         }
     }
+    if (max_id != kInvalidGenomeId) {
+        ensureRuntimeGenomeIdAtLeast(GenomeId{max_id.value + 1});
+    }
 
     std::vector<const ProtagonistGenome*> valid_archive_elites;
     valid_archive_elites.reserve(archive_elites.size());
@@ -410,7 +420,7 @@ std::vector<std::unique_ptr<IGenome>> ProtagonistEvolution::reproduceFromArchive
     if (!in_init_phase) {
         for (const ProtagonistGenome* elite : valid_archive_elites) {
             auto child = std::make_unique<ProtagonistGenome>(*elite);
-            child->setId(GenomeId{++max_id.value});
+            child->setId(allocateRuntimeGenomeId());
             next_generation.push_back(std::move(child));
             if (next_generation.size() >= population_size) {
                 return next_generation;
@@ -438,8 +448,8 @@ std::vector<std::unique_ptr<IGenome>> ProtagonistEvolution::reproduceFromArchive
             break;
         }
         ProtagonistGenome child = (self_adaptive_.enabled || line_sigma > 0.0)
-            ? crossoverLine(*parent_a, *parent_b, GenomeId{++max_id.value}, line_sigma)
-            : crossover(*parent_a, *parent_b, GenomeId{++max_id.value});
+            ? crossoverLine(*parent_a, *parent_b, allocateRuntimeGenomeId(), line_sigma)
+            : crossover(*parent_a, *parent_b, allocateRuntimeGenomeId());
         mutateBoosted(child, mutation_boost);
         next_generation.push_back(std::make_unique<ProtagonistGenome>(std::move(child)));
     }

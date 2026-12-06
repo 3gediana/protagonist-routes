@@ -1,6 +1,7 @@
 #include "core/evolution/NeatEvolution.h"
 
 #include "core/brain/neat/NeatGenome.h"
+#include "core/evolution/GenomeIdAllocator.h"
 
 #include <algorithm>
 #include <cmath>
@@ -123,6 +124,9 @@ std::vector<std::unique_ptr<IGenome>> NeatEvolution::reproduceWithPopulationSize
             max_id = genome->id();
         }
     }
+    if (max_id != kInvalidGenomeId) {
+        ensureRuntimeGenomeIdAtLeast(GenomeId{max_id.value + 1});
+    }
 
     const auto spawn_counts = allocateSpawnCounts(species_states, population_size);
     for (std::size_t i = 0; i < species_states.size(); ++i) {
@@ -204,7 +208,7 @@ std::vector<std::unique_ptr<IGenome>> NeatEvolution::reproduceWithPopulationSize
             if (child_neat == nullptr) {
                 throw std::runtime_error("Cloned elite is not a NeatGenome");
             }
-            child_neat->setId(GenomeId{++max_id.value});
+            child_neat->setId(allocateRuntimeGenomeId());
             validateGenomeStructure(*child_neat, "elite_clone");
             next_generation.push_back(std::move(child));
         }
@@ -218,7 +222,7 @@ std::vector<std::unique_ptr<IGenome>> NeatEvolution::reproduceWithPopulationSize
                 throw std::runtime_error("Neat tournament parent genome not found");
             }
 
-            NeatGenome child = crossover(*parent_a, *parent_b, parent_a_eval, parent_b_eval, GenomeId{++max_id.value});
+            NeatGenome child = crossover(*parent_a, *parent_b, parent_a_eval, parent_b_eval, allocateRuntimeGenomeId());
             validateGenomeStructure(child, "post_crossover");
             mutate(child);
             validateGenomeStructure(child, "post_mutation");
@@ -240,7 +244,7 @@ std::vector<std::unique_ptr<IGenome>> NeatEvolution::reproduceWithPopulationSize
         }
         auto child = genome->clone();
         auto* child_neat = dynamic_cast<NeatGenome*>(child.get());
-        child_neat->setId(GenomeId{++max_id.value});
+        child_neat->setId(allocateRuntimeGenomeId());
         validateGenomeStructure(*child_neat, "backfill_clone");
         next_generation.push_back(std::move(child));
     }

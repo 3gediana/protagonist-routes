@@ -1,6 +1,7 @@
 #include "core/evolution/ClassicGA.h"
 
 #include "core/brain/fixed/FixedTopologyGenome.h"
+#include "core/evolution/GenomeIdAllocator.h"
 #include "core/evolution/selection/EliteSelection.h"
 #include "core/evolution/selection/TournamentSelection.h"
 
@@ -37,6 +38,9 @@ std::vector<std::unique_ptr<IGenome>> ClassicGA::reproduce(
             max_id = genome->id();
         }
     }
+    if (max_id != kInvalidGenomeId) {
+        ensureRuntimeGenomeIdAtLeast(GenomeId{max_id.value + 1});
+    }
 
     EliteSelection elite_selector(elite_ratio_);
     TournamentSelection tournament_selector(tournament_size_, static_cast<std::uint32_t>(rng_()));
@@ -52,7 +56,7 @@ std::vector<std::unique_ptr<IGenome>> ClassicGA::reproduce(
         }
 
         auto child = std::make_unique<FixedTopologyGenome>(*elite_genome);
-        child->setId(GenomeId{++max_id.value});
+        child->setId(allocateRuntimeGenomeId());
         next_generation.push_back(std::move(child));
     }
 
@@ -66,7 +70,7 @@ std::vector<std::unique_ptr<IGenome>> ClassicGA::reproduce(
         }
 
         auto child = std::make_unique<FixedTopologyGenome>(
-            crossover(*parent_a, *parent_b, GenomeId{++max_id.value}));
+            crossover(*parent_a, *parent_b, allocateRuntimeGenomeId()));
         mutate(*child);
         next_generation.push_back(std::move(child));
     }

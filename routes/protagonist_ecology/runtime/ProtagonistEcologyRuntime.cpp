@@ -27,6 +27,7 @@
 #include "core/brain/neat/NeatBrain.h"
 #include "core/brain/neat/NeatGenome.h"
 #include "core/evolution/NeatEvolution.h"
+#include "core/evolution/GenomeIdAllocator.h"
 #include "core/world/World2D.h"
 #include "core/world/layers/AgentLayer.h"
 #include "core/world/layers/ResourceLayer.h"
@@ -4437,6 +4438,23 @@ int ProtagonistEcologyRuntime::runTraining() {
                      checkpoint_path);
             LOG_WARN("ProtagonistEcologyRuntime: checkpoint_state.toml missing; falling back to protagonist-only resume with fresh background species");
         }
+    }
+
+    std::uint64_t max_existing_genome_id = 0;
+    for (const auto& genome : population) {
+        if (genome != nullptr) {
+            max_existing_genome_id = std::max(max_existing_genome_id, genome->id().value);
+        }
+    }
+    for (const auto& ctx : species_contexts) {
+        for (const auto& genome : ctx.population) {
+            if (genome != nullptr) {
+                max_existing_genome_id = std::max(max_existing_genome_id, genome->id().value);
+            }
+        }
+    }
+    if (max_existing_genome_id > 0) {
+        ensureRuntimeGenomeIdAtLeast(GenomeId{max_existing_genome_id + 1});
     }
 
     auto build_species_view = [&]() {

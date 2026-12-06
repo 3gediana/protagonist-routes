@@ -3,6 +3,7 @@
 #include "core/world/layers/AgentLayer.h"
 #include "core/world/World2D.h"
 #include "core/interfaces/IGenome.h"
+#include "core/evolution/GenomeIdAllocator.h"
 
 #include <spdlog/spdlog.h>
 
@@ -232,7 +233,7 @@ void PopulationLayer::tick(IWorld& world, float dt) {
                     paired = true;
                     // Pair found. Allocate IDs.
                     const AgentId new_aid{next_agent_id_++};
-                    const GenomeId new_gid{next_genome_id_++};
+                    const GenomeId new_gid = allocateRuntimeGenomeId();
                     const std::uint64_t new_lineage = next_lineage_id_++;
                     auto child = spawn_cb_(*candidates[i].agent,
                                            *candidates[j].agent,
