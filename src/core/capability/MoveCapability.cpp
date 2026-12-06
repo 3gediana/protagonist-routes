@@ -78,6 +78,7 @@ void MoveCapability::apply(IAgent& agent, IWorld& world, std::span<const float> 
     auto* terrain = world.getLayer<TerrainLayer>();
     Vec2 terrain_slope{0.0f, 0.0f};
     float terrain_cost_factor = 1.0f;
+    float cave_cost_factor = 1.0f;
 
     // Day/night: darkness reduces movement speed — species-dependent
     // Predators: nocturnal (night speed 0.85x), Prey: diurnal (night speed 0.45x)
@@ -106,7 +107,7 @@ void MoveCapability::apply(IAgent& agent, IWorld& world, std::span<const float> 
             if (tod && tod->isNight()) {
                 shelter *= 0.6f;
             }
-            terrain_cost_factor *= shelter;
+            cave_cost_factor *= shelter;
         }
     } else if (terrain != nullptr && aerial_) {
         // Aerial agents (e.g. vultures) glide over terrain: small base cost surcharge
@@ -163,6 +164,9 @@ void MoveCapability::apply(IAgent& agent, IWorld& world, std::span<const float> 
         if (uphill > 0.0f) {
             terrain_cost_factor += uphill * terrain->slopeResistance();
         }
+        // Cave shelter discounts the whole ground movement cost, including
+        // the uphill surcharge, matching the pre-inertia ordering.
+        terrain_cost_factor *= cave_cost_factor;
     }
 
     agent.setVelocity(velocity);
