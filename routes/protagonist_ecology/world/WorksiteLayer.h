@@ -134,6 +134,7 @@ private:
     // L5 R2: completed Storage buildings absorb carried sticks/stones into a
     // physical, retrievable depot pile inside their radius.
     void absorbToCompletedStorages(IWorld& world);
+    void updateStorageRetrievalProtection(IWorld& world);
     void refreshStorageInventoryCounts();
     void progressConstruction(IWorld& world, float dt);
     // Pushes predators that walked into a completed wall back out to its
@@ -155,6 +156,8 @@ private:
     std::mt19937 rng_;
     std::vector<Worksite> sites_;
     std::unordered_set<std::uint64_t> storage_rewarded_object_ids_;
+    std::unordered_set<std::uint64_t> storage_inventory_object_ids_;
+    std::unordered_set<std::uint64_t> storage_retrieval_protected_object_ids_;
     // L5 R2: building type distribution. Normalized so it sums to 1.
     std::array<float, 4> building_type_weights_{1.0f, 0.0f, 0.0f, 0.0f};
 };

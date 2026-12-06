@@ -77,6 +77,7 @@ void WorksiteLayer::tick(IWorld& world, float dt) {
         activateNextDormant();
     }
     // Layer 5 R2: completed Storage buildings keep absorbing into retrievable depots.
+    updateStorageRetrievalProtection(world);
     absorbToCompletedStorages(world);
     refreshStorageInventoryCounts();
     // Layer 5 R3: update per-agent sense-radius scale based on Lookout proximity.
@@ -257,7 +258,45 @@ std::size_t WorksiteLayer::totalStorageStones() const {
     return total;
 }
 
+void WorksiteLayer::updateStorageRetrievalProtection(IWorld& world) {
+    (void)world;
+    if (objects_ == nullptr || agents_ == nullptr) return;
+
+    std::unordered_map<std::uint64_t, Vec2> carried_positions;
+    for (const auto* agent : agents_->agents()) {
+        if (agent == nullptr || !agent->alive() || !agent->isCarrying()) continue;
+        const auto* object = objects_->findById(agent->carriedObject());
+        if (object == nullptr) continue;
+        carried_positions[object->id] = agent->position();
+        if (storage_inventory_object_ids_.contains(object->id)) {
+            storage_retrieval_protected_object_ids_.insert(object->id);
+        }
+    }
+
+    for (auto it = storage_retrieval_protected_object_ids_.begin(); it != storage_retrieval_protected_object_ids_.end();) {
+        const auto carried_it = carried_positions.find(*it);
+        bool keep = carried_it != carried_positions.end();
+        if (keep) {
+            bool inside_storage = false;
+            for (const auto& site : sites_) {
+                if (!site.completed || site.building_type != BuildingType::Storage) continue;
+                if (Vec2::distanceSquared(carried_it->second, site.position) <= site.radius * site.radius) {
+                    inside_storage = true;
+                    break;
+                }
+            }
+            keep = inside_storage;
+        }
+        if (keep) {
+            ++it;
+        } else {
+            it = storage_retrieval_protected_object_ids_.erase(it);
+        }
+    }
+}
+
 void WorksiteLayer::refreshStorageInventoryCounts() {
+    storage_inventory_object_ids_.clear();
     for (auto& site : sites_) {
         if (!site.completed || site.building_type != BuildingType::Storage) continue;
         site.stored_sticks_overflow = 0;
@@ -271,6 +310,7 @@ void WorksiteLayer::refreshStorageInventoryCounts() {
         for (const auto& object : objects_->objects()) {
             if (object.carried) continue;
             if (Vec2::distanceSquared(object.pos, site.position) > radius_sq) continue;
+            storage_inventory_object_ids_.insert(object.id);
             if (object.type == ObjectType::Stick) {
                 ++site.stored_sticks_overflow;
             } else if (object.type == ObjectType::Stone) {
@@ -305,6 +345,10 @@ void WorksiteLayer::absorbToCompletedStorages(IWorld& world) {
             } else if (object->type == ObjectType::Stone) {
                 material_type = static_cast<std::uint8_t>(ObjectType::Stone);
             } else {
+                continue;
+            }
+
+            if (storage_retrieval_protected_object_ids_.contains(object->id)) {
                 continue;
             }
 

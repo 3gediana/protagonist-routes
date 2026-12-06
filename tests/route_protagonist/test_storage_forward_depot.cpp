@@ -89,11 +89,22 @@ TEST(WorksiteStorageDepot, DepositsRemainPhysicallyRetrievableAndCreditedOnce) {
 
     object->carried = true;
     agent->setCarriedObject(object_id);
+    agent->setPosition(Vec2{25.0f, 25.0f});
+    worksites->tick(world, 0.1f);
+    world.eventBus().flush();
+
+    EXPECT_EQ(deposits.size(), 1u);
+    EXPECT_TRUE(agent->isCarrying());
+    EXPECT_TRUE(object->carried);
+    EXPECT_EQ(worksites->totalStorageSticks(), 0u);
+
     agent->setPosition(Vec2{40.0f, 40.0f});
     worksites->tick(world, 0.1f);
     world.eventBus().flush();
 
     EXPECT_EQ(deposits.size(), 1u);
+    EXPECT_TRUE(agent->isCarrying());
+    EXPECT_TRUE(object->carried);
     EXPECT_EQ(worksites->totalStorageSticks(), 0u);
 
     agent->setPosition(Vec2{25.0f, 25.0f});
@@ -105,3 +116,4 @@ TEST(WorksiteStorageDepot, DepositsRemainPhysicallyRetrievableAndCreditedOnce) {
     EXPECT_FALSE(object->carried);
     EXPECT_EQ(worksites->totalStorageSticks(), 1u);
 }
+
