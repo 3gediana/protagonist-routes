@@ -107,11 +107,20 @@ int ResourceLayer::tickOrder() const {
 }
 
 std::optional<ResourceLayer::NearestResource> ResourceLayer::nearestAvailable(Vec2 position) const {
+    return nearestAvailableMatching(position, {});
+}
+
+std::optional<ResourceLayer::NearestResource> ResourceLayer::nearestAvailableMatching(
+    Vec2 position,
+    const std::function<bool(ResourceKind)>& kind_filter) const {
     std::optional<NearestResource> best;
     float best_distance_sq = std::numeric_limits<float>::max();
     for (std::size_t i = 0; i < resources_.size(); ++i) {
         const auto& resource = resources_[i];
         if (!resource.available) {
+            continue;
+        }
+        if (kind_filter && !kind_filter(resource.kind)) {
             continue;
         }
         const float distance_sq = Vec2::distanceSquared(position, resource.position);
