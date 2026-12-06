@@ -80,6 +80,7 @@ public:
     void noteFoodEaten(float amount);
     void notePlantFood(float amount);
     void noteMeatFood(float amount);
+    void deferMeatFood(float amount);
     void noteExplorationCell(std::size_t cell_index);
     void noteDamageDealt(float amount);
     void noteKill();
@@ -450,6 +451,7 @@ private:
     float food_eaten_this_tick_;
     float plant_food_this_tick_;
     float meat_food_this_tick_;
+    float deferred_meat_food_;
     bool discovered_new_cell_this_tick_;
     std::size_t exploration_grid_size_;
     std::unordered_set<std::size_t> visited_cells_;

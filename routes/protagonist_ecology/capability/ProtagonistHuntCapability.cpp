@@ -137,7 +137,11 @@ void ProtagonistHuntCapability::apply(IAgent& agent, IWorld& world, std::span<co
                             if (dynamic_cast<const ProtagonistBrain*>(&contributor->brain()) == nullptr) break;
                             const float share = actual_gain * (contribution / window_total);
                             contributor->setEnergy(contributor->energy() + share);
-                            contributor->noteMeatFood(share);
+                            if (contributor == concrete) {
+                                contributor->noteMeatFood(share);
+                            } else {
+                                contributor->deferMeatFood(share);
+                            }
                             shared_threshold_gain = true;
                             break;
                         }
