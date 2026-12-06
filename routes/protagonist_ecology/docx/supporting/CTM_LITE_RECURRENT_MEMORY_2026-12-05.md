@@ -677,3 +677,11 @@ seed132 从 inventorylong2 `checkpoint_gen283` 启用 protagonist building-type 
 但这轮不是有效的“投票学习”证据。检查 `checkpoint_gen311` 发现，12 个 population genomes 和 25 个 archive genomes 的最后四个 vote 输出权重/bias 全部仍是精确的 `0`，最终 trace 中 active/completed worksites 也全部是 Wall。根因是 MAP-Elites archive breeding 的 clone 规则：当 lifetime archive 有 `25` cells、population 只有 `12` 时，前 12 个 archive elites 会塞满整个下一代，没有任何 offspring slot 执行 crossover/mutation。因此新增输出永远保持 zero-init，不可能学习。该问题也可能影响此前 QD lineage 的“继续进化”解释：archive 填满后，很多 generation 更像固定精英库的重复评估/筛选，而不是持续产生新基因组。
 
 已做两项修正：第一，archive-breeding 只保留少量随机 elite clones（由 `elite_ratio` 控制且最多一半人口），其余 slots 由 archive parents crossover+mutation 产生；archive 本身仍保存全部 stepping-stone elites。第二，world trace 新增 `vote_wall/shelter/storage/lookout` 分布，后续可以直接判断投票是否分化。seed133 已从 seed132 `checkpoint_gen311` 继续训练，目标是在不破坏建设链的前提下观察非 Wall vote 是否出现并影响营地类型。
+
+### seed133：修正 archive breeding 后，建筑投票开始真实分化
+
+seed133 从 seed132 `checkpoint_gen311` 继续，使用 bounded archive-elite cloning，并新增 vote 分布 trace。gen312–343 结果：`219` 次真实送料、`34` 次 strict completion、`51/64` 个 nonzero-delivery episodes、`469` 次入库、`634/768` survivor-episodes。last5 仍有 `29` 送料、`5` completion、`7/10` nonzero。建设链比 seed132/inventorylong2 略弱，但没有因为恢复 mutation 而崩掉。
+
+关键正向证据是 vote 输出终于不再全零：gen323 population 里 `10/12` genomes 的 vote 权重非零，bias 偏好已出现 Wall/Storage/Lookout 分化；gen343 population bias vote 分布为 Wall `5`、Shelter `6`、Storage `1`、Lookout `0`，archive 中也有 `3` 个非零 Shelter-bias elites。最终 world trace 的 episodic vote 分布同样多样化，例如 gen343 ep1 平均约 Wall `3.43` / Shelter `2.75` / Storage `2.55` / Lookout `2.60`。
+
+最终 trace 还首次出现非 Wall active sites：gen342 ep0 末尾激活 Shelter，gen342 ep1 激活 Lookout，gen343 ep0 激活 Storage，gen343 ep1 建成 Wall 后下一个 active site 仍是 Wall。谨慎解释：这证明投票基因和营地类型都开始多样化，但还不能百分百证明每一次非 Wall activation 都由 protagonist votes 造成，因为无 protagonist 靠近时仍会 fallback 到预设类型分布。下一步 seed134 已从 gen343 checkpoint 继续，目标是观察非 Wall vote 能否进入 archive、持续影响 activation，并最终完成非 Wall buildings。
