@@ -102,6 +102,8 @@ public:
     std::optional<Worksite> nearestActiveSite(Vec2 position) const;
     bool inActiveSite(Vec2 position) const;
     bool activateNextDormant();
+    std::size_t activeIncompleteSiteCount() const;
+    bool hasDormantSites() const;
     std::size_t activeSiteCount() const;
     std::size_t completedSiteCount() const;
 

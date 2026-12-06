@@ -138,6 +138,9 @@ bool WorksiteLayer::inActiveSite(Vec2 position) const {
 }
 
 bool WorksiteLayer::activateNextDormant() {
+    if (activeIncompleteSiteCount() >= max_active_incomplete_sites_) {
+        return false;
+    }
     auto best_it = sites_.end();
     float best_dist_sq = 0.0f;
     for (auto it = sites_.begin(); it != sites_.end(); ++it) {
@@ -184,6 +187,21 @@ bool WorksiteLayer::activateNextDormant() {
         }
     }
     return true;
+}
+
+std::size_t WorksiteLayer::activeIncompleteSiteCount() const {
+    std::size_t count = 0;
+    for (const auto& site : sites_) {
+        count += site.active && !site.completed ? 1u : 0u;
+    }
+    return count;
+}
+
+bool WorksiteLayer::hasDormantSites() const {
+    for (const auto& site : sites_) {
+        if (!site.active) return true;
+    }
+    return false;
 }
 
 std::size_t WorksiteLayer::activeSiteCount() const {
