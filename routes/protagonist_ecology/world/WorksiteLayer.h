@@ -82,7 +82,8 @@ public:
                   std::size_t required_stones,
                   float assembly_rate,
                   float shelter_energy_bonus,
-                  std::uint32_t seed);
+                  std::uint32_t seed,
+                  bool building_type_votes_enabled = false);
 
     // Layer 5 R2: post-construction setter for building type weights.
     // Factory calls this before onAttach if it wants non-default
@@ -151,6 +152,7 @@ private:
     float assembly_rate_;
     float shelter_energy_bonus_;
     bool passive_absorption_enabled_{true};
+    bool building_type_votes_enabled_{false};
     std::mt19937 rng_;
     std::vector<Worksite> sites_;
     // L5 R2: building type distribution. Normalized so it sums to 1.

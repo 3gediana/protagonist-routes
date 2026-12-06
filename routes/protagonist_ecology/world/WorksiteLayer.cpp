@@ -31,7 +31,8 @@ WorksiteLayer::WorksiteLayer(std::size_t site_count,
                              std::size_t required_stones,
                              float assembly_rate,
                              float shelter_energy_bonus,
-                             std::uint32_t seed)
+                             std::uint32_t seed,
+                             bool building_type_votes_enabled)
     : site_count_(site_count),
       spawn_radius_(spawn_radius),
       interaction_radius_(interaction_radius),
@@ -39,6 +40,7 @@ WorksiteLayer::WorksiteLayer(std::size_t site_count,
       required_stones_(required_stones),
       assembly_rate_(assembly_rate),
       shelter_energy_bonus_(shelter_energy_bonus),
+      building_type_votes_enabled_(building_type_votes_enabled),
       rng_(seed == 0 ? std::random_device{}() : seed) {}
 
 void WorksiteLayer::setBuildingTypeWeights(float wall, float shelter, float storage, float lookout) {
@@ -133,7 +135,7 @@ bool WorksiteLayer::activateNextDormant() {
             // of this site, take the modal buildingTypeChoice() over them
             // and override the seeded type. Falls back to the seeded
             // distribution when no protagonists are nearby.
-            if (agents_ != nullptr) {
+            if (building_type_votes_enabled_ && agents_ != nullptr) {
                 int votes[4] = {0, 0, 0, 0};
                 int total = 0;
                 const float vote_radius = interaction_radius_ * 3.0f;

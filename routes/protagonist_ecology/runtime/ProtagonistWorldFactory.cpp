@@ -268,7 +268,8 @@ std::unique_ptr<World2D> createBootstrapWorld(const ProtagonistEcologyConfig& co
             config.worksite.required_stones,
             config.worksite.assembly_rate,
             config.worksite.shelter_energy_bonus,
-            config.random_seed + 903);
+            config.random_seed + 903,
+            config.protagonist.building_type_choice_enabled);
         // L5 R2: building type distribution (default: all Wall).
         worksite_layer->setBuildingTypeWeights(
             config.worksite.type_dist_wall,
