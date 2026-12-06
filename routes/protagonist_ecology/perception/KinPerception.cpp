@@ -50,6 +50,9 @@ void KinPerception::sense(const IAgent& self, const IWorld& world, std::span<flo
         return;
     }
     std::fill(out.begin(), out.begin() + kDim, 0.0f);
+    if (!enabled_) {
+        return;
+    }
 
     // Self must be a protagonist to have a fingerprint to compare against.
     const ProtagonistBrain* self_brain = asProtagonistBrain(self.brain());

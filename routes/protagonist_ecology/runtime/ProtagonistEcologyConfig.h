@@ -404,6 +404,7 @@ struct ProtagonistBrainConfig {
     bool social_memory_writes_enabled{true};
     bool goal_manager_enabled{true};
     bool goal_action_assist_enabled{false};
+    bool kin_perception_enabled{true};
     bool predator_warn_enabled{true};
     bool hunt_enabled{true};
     float hunt_radius{5.0f};

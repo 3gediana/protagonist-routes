@@ -566,7 +566,7 @@ std::unique_ptr<Agent> makeProtagonistAgent(AgentId id,
     // Order MUST match the dim summation in protagonistSensoryDim.
     if (config.protagonist_unified_encoding_enabled) {
         agent->addPerception(std::make_unique<SelfHeadingPerception>());
-        agent->addPerception(std::make_unique<KinPerception>(kSocialSenseRadius));
+        agent->addPerception(std::make_unique<KinPerception>(kSocialSenseRadius, config.protagonist.kin_perception_enabled));
         agent->addPerception(std::make_unique<TerritorySocialPerception>(kSocialSenseRadius));
         agent->addPerception(std::make_unique<WorldHistoryPerception>(kSocialSenseRadius));
     }
