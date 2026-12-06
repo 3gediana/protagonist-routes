@@ -721,13 +721,14 @@ std::size_t computeBackgroundSensoryDim(const ProtagonistEcologyConfig& config) 
 
 void attachBackgroundCommonSensors(Agent& agent,
                                    const ProtagonistEcologyConfig& config,
-                                   float initial_energy) {
+                                   float initial_energy,
+                                   float social_sense_radius = 18.0f) {
     agent.addPerception(std::make_unique<SelfPerception>(initial_energy, 3000.0));
     agent.addPerception(std::make_unique<NearestFoodPerception>());
     if (config.background.kind_aware_food_perception_enabled) {
         agent.addPerception(std::make_unique<FoodKindPerception>());
     }
-    agent.addPerception(std::make_unique<AgentSocialPerception>(18.0f));
+    agent.addPerception(std::make_unique<AgentSocialPerception>(social_sense_radius));
     if (config.day_night.enabled) {
         agent.addPerception(std::make_unique<TimeOfDayPerception>());
     }
@@ -821,7 +822,16 @@ std::unique_ptr<Agent> makeNeatSpeciesAgent(AgentId id,
         agent->setPredator(true);
     }
 
-    attachBackgroundCommonSensors(*agent, config, initial_energy);
+    float social_sense_radius = 18.0f;
+    switch (archetype) {
+        case SpeciesArchetype::ApexPredator:    social_sense_radius = 45.0f; break;
+        case SpeciesArchetype::PackHunter:      social_sense_radius = 38.0f; break;
+        case SpeciesArchetype::AmbushPredator:  social_sense_radius = 42.0f; break;
+        case SpeciesArchetype::Scavenger:       social_sense_radius = 52.0f; break;
+        case SpeciesArchetype::Omnivore:        social_sense_radius = 26.0f; break;
+        default: break;
+    }
+    attachBackgroundCommonSensors(*agent, config, initial_energy, social_sense_radius);
 
     // G1 two-stage flee params for background prey archetypes. When
     // config.prey.two_stage_flee is false (default) every ctor below
