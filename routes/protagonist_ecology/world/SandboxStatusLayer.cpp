@@ -73,6 +73,8 @@ void SandboxStatusLayer::logStatus(const IWorld& world) const {
     std::size_t heavy_formable_objects = 0;
     std::size_t active_worksite_sticks = 0;
     std::size_t active_worksite_stones = 0;
+    std::size_t active_worksite_heavy_stones = 0;
+    std::size_t active_worksite_required_heavy_stones = 0;
     std::size_t stockpiled_spears = logistics_ != nullptr ? logistics_->stockpiledCount(ObjectType::Spear) : 0u;
     std::size_t dehydrated_agents = survival_ != nullptr ? survival_->dehydratedCount() : 0u;
     std::size_t injured_agents = survival_ != nullptr ? survival_->injuredCount() : 0u;
@@ -152,6 +154,8 @@ void SandboxStatusLayer::logStatus(const IWorld& world) const {
             }
             active_worksite_sticks = site.stored_sticks;
             active_worksite_stones = site.stored_stones;
+            active_worksite_heavy_stones = site.stored_heavy_stones;
+            active_worksite_required_heavy_stones = site.required_heavy_stones;
             active_worksite_progress = site.build_progress;
             break;
         }
@@ -182,7 +186,7 @@ void SandboxStatusLayer::logStatus(const IWorld& world) const {
         director_ != nullptr ? director_->stress() : 0.0f,
         director_ != nullptr ? director_->pendingCount() : 0u);
     LOG_INFO(
-        "SandboxDiag: tick={} deposits={} carry={} carry_stone={} carry_spear={} carry_heavy={} near={} stones_near={} path={} stones={} heavy_loose={} heavy_ready_max={} heavy_formable={} trees={} harvested={} spears={} dehydrated={} injured={} hydration={:.2f} health={:.2f} hunt_attempts={} hunt_successes={} chop_attempts={} chop_successes={} craft_attempts={} craft_successes={} throw_attempts={} throw_hits={} site_sticks={} site_stones={} site_progress={:.2f} fires={}",
+        "SandboxDiag: tick={} deposits={} carry={} carry_stone={} carry_spear={} carry_heavy={} near={} stones_near={} path={} stones={} heavy_loose={} heavy_ready_max={} heavy_formable={} trees={} harvested={} spears={} dehydrated={} injured={} hydration={:.2f} health={:.2f} hunt_attempts={} hunt_successes={} chop_attempts={} chop_successes={} craft_attempts={} craft_successes={} throw_attempts={} throw_hits={} site_sticks={} site_stones={} site_heavy={}/{} site_progress={:.2f} fires={}",
         world.currentTick(),
         logistics_ != nullptr ? logistics_->totalDeposits() : 0u,
         carrying_agents,
@@ -213,6 +217,8 @@ void SandboxStatusLayer::logStatus(const IWorld& world) const {
         ThrowCarriedObjectCapability::throw_hits.load(),
         active_worksite_sticks,
         active_worksite_stones,
+        active_worksite_heavy_stones,
+        active_worksite_required_heavy_stones,
         active_worksite_progress,
         campfire_ != nullptr ? campfire_->activeFireCount() : 0u);
 }
