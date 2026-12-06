@@ -14,7 +14,7 @@ namespace {
 constexpr std::uint32_t kProtagonistGenomeMagic = 0x50474E4D;  // 'PGNM'
 // v3 appends the per-genome self-adaptive mutation sigma after the weight
 // buffers. v1/v2 files are still accepted (sigma defaults to 0.1f on load).
-constexpr std::uint32_t kProtagonistGenomeVersion = 4;
+constexpr std::uint32_t kProtagonistGenomeVersion = 5;
 
 void writeBuffer(std::ofstream& stream, const std::vector<float>& buffer) {
     const std::uint64_t count = buffer.size();
@@ -60,7 +60,9 @@ ProtagonistGenome::ProtagonistGenome(GenomeId id,
                                      std::size_t read_heads,
                                      std::size_t action_dim,
                                      ProtagonistBrainArchitecture architecture,
-                                     std::size_t cfc_backbone_dim)
+                                     std::size_t cfc_backbone_dim,
+                                     std::size_t ctm_internal_ticks,
+                                     std::size_t ctm_trace_length)
     : id_(id),
       input_dim_(input_dim),
       hidden_dim_(hidden_dim),
@@ -69,7 +71,9 @@ ProtagonistGenome::ProtagonistGenome(GenomeId id,
       read_heads_(read_heads),
       action_dim_(action_dim),
       architecture_(architecture),
-      cfc_backbone_dim_(cfc_backbone_dim) {
+      cfc_backbone_dim_(cfc_backbone_dim),
+      ctm_internal_ticks_(ctm_internal_ticks),
+      ctm_trace_length_(ctm_trace_length) {
     if (architecture_ == ProtagonistBrainArchitecture::BottleneckCfc) {
         if (cfc_backbone_dim_ == 0) {
             throw std::invalid_argument("BottleneckCfc genome requires cfc_backbone_dim > 0");
@@ -80,6 +84,23 @@ ProtagonistGenome::ProtagonistGenome(GenomeId id,
         cfc_gate_bias_.assign(4 * hidden_dim_, 0.0f);
         cfc_action_weights_.assign(hidden_dim_ * action_dim_, 0.0f);
         cfc_action_bias_.assign(action_dim_, 0.0f);
+        return;
+    }
+
+    if (architecture_ == ProtagonistBrainArchitecture::CtmLite) {
+        if (hidden_dim_ < 2) {
+            throw std::invalid_argument("CtmLite genome requires hidden_dim >= 2");
+        }
+        if (ctm_internal_ticks_ == 0 || ctm_trace_length_ == 0) {
+            throw std::invalid_argument("CtmLite genome requires internal ticks and trace length > 0");
+        }
+        const std::size_t sync_dim = hidden_dim_ / 2;
+        ctm_input_weights_.assign(input_dim_ * hidden_dim_, 0.0f);
+        ctm_input_bias_.assign(hidden_dim_, 0.0f);
+        ctm_recurrent_weights_.assign(hidden_dim_ * hidden_dim_, 0.0f);
+        ctm_recurrent_bias_.assign(hidden_dim_, 0.0f);
+        ctm_action_weights_.assign((hidden_dim_ + sync_dim) * action_dim_, 0.0f);
+        ctm_action_bias_.assign(action_dim_, 0.0f);
         return;
     }
 
@@ -126,6 +147,14 @@ std::size_t ProtagonistGenome::parameterCount() const {
              + cfc_action_weights_.size()
              + cfc_action_bias_.size();
     }
+    if (architecture_ == ProtagonistBrainArchitecture::CtmLite) {
+        return ctm_input_weights_.size()
+             + ctm_input_bias_.size()
+             + ctm_recurrent_weights_.size()
+             + ctm_recurrent_bias_.size()
+             + ctm_action_weights_.size()
+             + ctm_action_bias_.size();
+    }
     return input_hidden_weights_.size()
          + hidden_bias_.size()
          + hidden_action_weights_.size()
@@ -143,8 +172,10 @@ std::unique_ptr<ProtagonistGenome> ProtagonistGenome::random(GenomeId id,
                                                              std::size_t action_dim,
                                                              std::mt19937& rng,
                                                              ProtagonistBrainArchitecture architecture,
-                                                             std::size_t cfc_backbone_dim) {
-    auto genome = std::make_unique<ProtagonistGenome>(id, input_dim, hidden_dim, memory_cells, memory_slots, read_heads, action_dim, architecture, cfc_backbone_dim);
+                                                             std::size_t cfc_backbone_dim,
+                                                             std::size_t ctm_internal_ticks,
+                                                             std::size_t ctm_trace_length) {
+    auto genome = std::make_unique<ProtagonistGenome>(id, input_dim, hidden_dim, memory_cells, memory_slots, read_heads, action_dim, architecture, cfc_backbone_dim, ctm_internal_ticks, ctm_trace_length);
     fillRandom(genome->input_hidden_weights_, rng);
     fillRandom(genome->hidden_bias_, rng);
     fillRandom(genome->hidden_action_weights_, rng);
@@ -158,6 +189,12 @@ std::unique_ptr<ProtagonistGenome> ProtagonistGenome::random(GenomeId id,
         fillRandom(genome->cfc_gate_weights_, rng, 1.0f / std::sqrt(static_cast<float>(cfc_backbone_dim)));
         fillRandom(genome->cfc_action_weights_, rng, 1.0f / std::sqrt(static_cast<float>(hidden_dim)));
     }
+    if (architecture == ProtagonistBrainArchitecture::CtmLite) {
+        const std::size_t sync_dim = hidden_dim / 2;
+        fillRandom(genome->ctm_input_weights_, rng, 1.0f / std::sqrt(static_cast<float>(input_dim)));
+        fillRandom(genome->ctm_recurrent_weights_, rng, 0.7f / std::sqrt(static_cast<float>(hidden_dim)));
+        fillRandom(genome->ctm_action_weights_, rng, 1.0f / std::sqrt(static_cast<float>(hidden_dim + sync_dim)));
+    }
     return genome;
 }
 
@@ -166,28 +203,41 @@ bool ProtagonistGenome::extendActionDim(std::size_t new_action_dim) {
         return false;
     }
     const std::size_t old_action_dim = action_dim_;
-    // hidden_action_weights_ is hidden-major: element [h * action_dim + a].
-    // Growing action_dim changes the per-hidden-row stride, so re-stride into
-    // a fresh buffer and leave the new action columns at 0.
-    auto& weights = architecture_ == ProtagonistBrainArchitecture::BottleneckCfc
-        ? cfc_action_weights_
-        : hidden_action_weights_;
-    auto& bias = architecture_ == ProtagonistBrainArchitecture::BottleneckCfc
-        ? cfc_action_bias_
-        : action_bias_;
-    std::vector<float> grown(hidden_dim_ * new_action_dim, 0.0f);
-    for (std::size_t h = 0; h < hidden_dim_; ++h) {
+    std::vector<float>* weights = &hidden_action_weights_;
+    std::vector<float>* bias = &action_bias_;
+    std::size_t rows = hidden_dim_;
+    if (architecture_ == ProtagonistBrainArchitecture::BottleneckCfc) {
+        weights = &cfc_action_weights_;
+        bias = &cfc_action_bias_;
+    } else if (architecture_ == ProtagonistBrainArchitecture::CtmLite) {
+        weights = &ctm_action_weights_;
+        bias = &ctm_action_bias_;
+        rows = hidden_dim_ + hidden_dim_ / 2;
+    }
+
+    std::vector<float> grown(rows * new_action_dim, 0.0f);
+    for (std::size_t row = 0; row < rows; ++row) {
         for (std::size_t a = 0; a < old_action_dim; ++a) {
-            grown[h * new_action_dim + a] = weights[h * old_action_dim + a];
+            grown[row * new_action_dim + a] = (*weights)[row * old_action_dim + a];
         }
     }
-    weights = std::move(grown);
-    bias.resize(new_action_dim, 0.0f);
+    *weights = std::move(grown);
+    bias->resize(new_action_dim, 0.0f);
     action_dim_ = new_action_dim;
     return true;
 }
 
 void ProtagonistGenome::zeroInputChannelWeights(std::size_t begin, std::size_t count) {
+    if (architecture_ == ProtagonistBrainArchitecture::CtmLite) {
+        const std::size_t end = std::min(begin + count, input_dim_);
+        for (std::size_t i = begin; i < end; ++i) {
+            std::fill(ctm_input_weights_.begin() + static_cast<std::ptrdiff_t>(i * hidden_dim_),
+                      ctm_input_weights_.begin() + static_cast<std::ptrdiff_t>((i + 1) * hidden_dim_),
+                      0.0f);
+        }
+        return;
+    }
+
     if (architecture_ == ProtagonistBrainArchitecture::BottleneckCfc) {
         // CfC backbone weights are [input+hidden]-major with backbone_dim columns.
         const std::size_t end = std::min(begin + count, input_dim_);
@@ -221,9 +271,9 @@ bool ProtagonistGenome::saveToFile(const std::filesystem::path& path) const {
         return false;
     }
 
-    const std::uint32_t version = architecture_ == ProtagonistBrainArchitecture::BottleneckCfc
-        ? 4u
-        : 3u;
+    const std::uint32_t version = architecture_ == ProtagonistBrainArchitecture::CtmLite
+        ? 5u
+        : (architecture_ == ProtagonistBrainArchitecture::BottleneckCfc ? 4u : 3u);
     stream.write(reinterpret_cast<const char*>(&kProtagonistGenomeMagic), sizeof(kProtagonistGenomeMagic));
     stream.write(reinterpret_cast<const char*>(&version), sizeof(version));
 
@@ -242,17 +292,32 @@ bool ProtagonistGenome::saveToFile(const std::filesystem::path& path) const {
     stream.write(reinterpret_cast<const char*>(&read_heads), sizeof(read_heads));
     stream.write(reinterpret_cast<const char*>(&action_dim), sizeof(action_dim));
 
-    if (architecture_ == ProtagonistBrainArchitecture::BottleneckCfc) {
+    if (architecture_ != ProtagonistBrainArchitecture::DenseDnc) {
         const std::uint64_t architecture = static_cast<std::uint32_t>(architecture_);
         const std::uint64_t backbone_dim = cfc_backbone_dim_;
         stream.write(reinterpret_cast<const char*>(&architecture), sizeof(architecture));
         stream.write(reinterpret_cast<const char*>(&backbone_dim), sizeof(backbone_dim));
-        writeBuffer(stream, cfc_backbone_weights_);
-        writeBuffer(stream, cfc_backbone_bias_);
-        writeBuffer(stream, cfc_gate_weights_);
-        writeBuffer(stream, cfc_gate_bias_);
-        writeBuffer(stream, cfc_action_weights_);
-        writeBuffer(stream, cfc_action_bias_);
+        if (version >= 5) {
+            const std::uint64_t internal_ticks = ctm_internal_ticks_;
+            const std::uint64_t trace_length = ctm_trace_length_;
+            stream.write(reinterpret_cast<const char*>(&internal_ticks), sizeof(internal_ticks));
+            stream.write(reinterpret_cast<const char*>(&trace_length), sizeof(trace_length));
+        }
+        if (architecture_ == ProtagonistBrainArchitecture::BottleneckCfc) {
+            writeBuffer(stream, cfc_backbone_weights_);
+            writeBuffer(stream, cfc_backbone_bias_);
+            writeBuffer(stream, cfc_gate_weights_);
+            writeBuffer(stream, cfc_gate_bias_);
+            writeBuffer(stream, cfc_action_weights_);
+            writeBuffer(stream, cfc_action_bias_);
+        } else {
+            writeBuffer(stream, ctm_input_weights_);
+            writeBuffer(stream, ctm_input_bias_);
+            writeBuffer(stream, ctm_recurrent_weights_);
+            writeBuffer(stream, ctm_recurrent_bias_);
+            writeBuffer(stream, ctm_action_weights_);
+            writeBuffer(stream, ctm_action_bias_);
+        }
     } else {
         writeBuffer(stream, input_hidden_weights_);
         writeBuffer(stream, hidden_bias_);
@@ -303,14 +368,26 @@ std::unique_ptr<ProtagonistGenome> ProtagonistGenome::loadFromFile(const std::fi
 
     ProtagonistBrainArchitecture architecture = ProtagonistBrainArchitecture::DenseDnc;
     std::uint64_t backbone_dim = 0;
+    std::uint64_t ctm_internal_ticks = 3;
+    std::uint64_t ctm_trace_length = 4;
     if (version >= 4) {
         std::uint64_t architecture_raw = 0;
         stream.read(reinterpret_cast<char*>(&architecture_raw), sizeof(architecture_raw));
         stream.read(reinterpret_cast<char*>(&backbone_dim), sizeof(backbone_dim));
-        if (!stream || architecture_raw != static_cast<std::uint32_t>(ProtagonistBrainArchitecture::BottleneckCfc)) {
+        if (version >= 5) {
+            stream.read(reinterpret_cast<char*>(&ctm_internal_ticks), sizeof(ctm_internal_ticks));
+            stream.read(reinterpret_cast<char*>(&ctm_trace_length), sizeof(ctm_trace_length));
+        }
+        if (!stream) {
             return nullptr;
         }
-        architecture = ProtagonistBrainArchitecture::BottleneckCfc;
+        if (architecture_raw == static_cast<std::uint32_t>(ProtagonistBrainArchitecture::BottleneckCfc)) {
+            architecture = ProtagonistBrainArchitecture::BottleneckCfc;
+        } else if (version >= 5 && architecture_raw == static_cast<std::uint32_t>(ProtagonistBrainArchitecture::CtmLite)) {
+            architecture = ProtagonistBrainArchitecture::CtmLite;
+        } else {
+            return nullptr;
+        }
     }
 
     if (version < 2) {
@@ -327,7 +404,9 @@ std::unique_ptr<ProtagonistGenome> ProtagonistGenome::loadFromFile(const std::fi
         static_cast<std::size_t>(read_heads),
         static_cast<std::size_t>(action_dim),
         architecture,
-        static_cast<std::size_t>(backbone_dim));
+        static_cast<std::size_t>(backbone_dim),
+        static_cast<std::size_t>(ctm_internal_ticks),
+        static_cast<std::size_t>(ctm_trace_length));
 
     if (architecture == ProtagonistBrainArchitecture::BottleneckCfc) {
         if (!readBuffer(stream, genome->cfc_backbone_weights_)) return nullptr;
@@ -336,6 +415,13 @@ std::unique_ptr<ProtagonistGenome> ProtagonistGenome::loadFromFile(const std::fi
         if (!readBuffer(stream, genome->cfc_gate_bias_)) return nullptr;
         if (!readBuffer(stream, genome->cfc_action_weights_)) return nullptr;
         if (!readBuffer(stream, genome->cfc_action_bias_)) return nullptr;
+    } else if (architecture == ProtagonistBrainArchitecture::CtmLite) {
+        if (!readBuffer(stream, genome->ctm_input_weights_)) return nullptr;
+        if (!readBuffer(stream, genome->ctm_input_bias_)) return nullptr;
+        if (!readBuffer(stream, genome->ctm_recurrent_weights_)) return nullptr;
+        if (!readBuffer(stream, genome->ctm_recurrent_bias_)) return nullptr;
+        if (!readBuffer(stream, genome->ctm_action_weights_)) return nullptr;
+        if (!readBuffer(stream, genome->ctm_action_bias_)) return nullptr;
     } else {
         if (!readBuffer(stream, genome->input_hidden_weights_)) return nullptr;
         if (!readBuffer(stream, genome->hidden_bias_)) return nullptr;

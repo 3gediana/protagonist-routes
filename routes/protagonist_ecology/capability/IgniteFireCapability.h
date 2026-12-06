@@ -4,7 +4,7 @@
 // a nearby campfire on demand by spending firewood (a Stick), rather than the
 // world handing out lightning-lit fires for free. This is the "ignite" skill:
 //   - claims one NEAT output (consumedOutputs() == 1); fires when output >= thr
-//   - requires a Stick source (a loose stick within reach, or the stockpile)
+//   - requires a physical Stick source (carried, or a loose stick within reach)
 //   - requires a campfire site within ignite_radius; on success the site is lit
 //     and gains fuel_per_stick seconds of burn (capped in CampfireLayer)
 //   - costs energy_cost energy
@@ -24,7 +24,8 @@ public:
     IgniteFireCapability(float ignite_radius = 6.0f,
                          float fuel_per_stick = 150.0f,
                          float energy_cost = 4.0f,
-                         float activation_threshold = 0.5f);
+                         float activation_threshold = 0.5f,
+                         float refuel_fuel_threshold = 120.0f);
 
     std::size_t consumedOutputs() const override { return 1; }
     void apply(IAgent& agent, IWorld& world, std::span<const float> outputs, float dt) override;
@@ -43,6 +44,7 @@ private:
     float fuel_per_stick_;
     float energy_cost_;
     float activation_threshold_;
+    float refuel_fuel_threshold_;
 };
 
 }  // namespace neuro::routes::protagonist

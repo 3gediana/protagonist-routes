@@ -61,6 +61,9 @@ struct SignalConfig {
     bool enabled{true};
     bool protagonist_emit_enabled{true};
     std::size_t channels{2};
+    // Energy cost per unit signal intensity per second. Continuous loud
+    // broadcasting should be costly enough that agents use signals sparingly.
+    float emit_energy_cost{0.01f};
     std::size_t grid_resolution{64};
     float decay_rate{0.05f};
     float diffusion_rate{0.08f};
@@ -85,6 +88,16 @@ struct ObjectWorldConfig {
     bool enabled{true};
     std::size_t count{48};
     float damping{0.9f};
+    // Physical action costs for protagonist object logistics. Keep the
+    // historical defaults tiny for backward compatibility, but expose them
+    // so training can make pick/drop oscillation expensive instead of
+    // reward-shaping it into a degenerate loop.
+    float pickup_energy_cost{0.012f};
+    float drop_energy_cost{0.004f};
+    // Minimum time before the same pickup/drop actuator can fire again.
+    // Zero preserves the legacy every-decision behavior; positive values
+    // make object manipulation a physical action rather than a 10 Hz toggle.
+    float action_cooldown_seconds{0.0f};
 };
 
 struct BaseZoneConfig {
@@ -306,6 +319,19 @@ struct PopulationConfig {
     float juvenile_initial_cooldown_sec{200.0f};
     float elder_extra_mortality_per_sec{0.0005f};
     std::size_t max_living_agents{600};
+    // Nearby same-archetype prey make predator attacks less effective.
+    // radius <= 0 disables the mechanism.
+    float group_defense_radius{0.0f};
+    float group_defense_per_ally{0.0f};
+    float group_defense_max_reduction{0.0f};
+    // Pack-hunt pressure on large herbivores: solo damage multiplier on big
+    // prey drops to pack_hunt_base_mult; each extra predator near the victim
+    // adds pack_hunt_per_predator up to pack_hunt_max_mult. Creates the
+    // selection pressure for cooperative hunting. Radius 0 disables.
+    float pack_hunt_radius{0.0f};
+    float pack_hunt_base_mult{1.0f};
+    float pack_hunt_per_predator{0.0f};
+    float pack_hunt_max_mult{1.0f};
     std::uint32_t seed{0};
     // L4 perf throttle: max spawns per reproduction tick (default 1).
     std::size_t max_spawns_per_tick{1};
@@ -377,6 +403,13 @@ struct ComputeConfig {
     bool protagonist_recurrent_cfc_reset_each_tick{false};
     std::size_t protagonist_recurrent_cfc_hidden_dim{128};
     std::size_t protagonist_recurrent_cfc_backbone_dim{64};
+    // Opt-in CTM-lite prototype: a small recurrent latent state performs
+    // several internal micro-ticks per world tick, keeps a short activation
+    // trace, and uses fixed-pair synchronization features for the action head.
+    bool protagonist_ctm_lite_enabled{false};
+    std::size_t protagonist_ctm_lite_hidden_dim{96};
+    std::size_t protagonist_ctm_lite_internal_ticks{3};
+    std::size_t protagonist_ctm_lite_trace_length{4};
     std::size_t agent_decision_threads{0};
 };
 
@@ -393,6 +426,11 @@ struct ProtagonistBrainConfig {
     bool social_memory_writes_enabled{true};
     bool goal_manager_enabled{true};
     bool goal_action_assist_enabled{false};
+    float goal_action_assist_probability{1.0f};
+    float goal_action_assist_final_probability{-1.0f};
+    std::size_t goal_action_assist_fade_generations{0};
+    bool goal_action_assist_episode_split_enabled{false};
+    float goal_action_assist_unassisted_fitness_weight{1.0f};
     bool predator_warn_enabled{true};
     bool hunt_enabled{true};
     float hunt_radius{5.0f};
@@ -487,6 +525,15 @@ struct BackgroundMemoryConfig {
 };
 
 struct BackgroundBrainConfig {
+    bool mate_seek_enabled{false};
+    bool prey_seek_enabled{false};
+    bool forage_seek_enabled{false};
+    bool carrion_seek_enabled{false};
+    float prey_seek_sense_radius{110.0f};
+    float forage_seek_hunger_threshold{0.08f};
+    bool cave_perception_enabled{false};
+    bool cave_refuge_seek_enabled{false};
+
     std::size_t forager_count{0};
     std::size_t predator_count{0};
     std::size_t ambient_count{0};
@@ -504,6 +551,17 @@ struct ProtagonistEcologyConfig {
     ComputeConfig compute{};
     bool terrain_enabled{true};
     TerrainParams terrain{};
+    // Exposed-border badlands: cells near the hard map edge cost extra energy
+    // and can optionally exert inward pressure, reducing the geometric
+    // "edge is safer" exploit without rewarding any particular behavior.
+    struct EdgeExposureConfig {
+        bool enabled{false};
+        float margin{20.0f};
+        float energy_drain_per_second{0.08f};
+        float inward_push_per_second{0.0f};
+        bool push_predators{true};
+    };
+    EdgeExposureConfig edge_exposure{};
     ResourceConfig resources{};
     SignalConfig signal{};
     ObjectWorldConfig objects{};
@@ -841,6 +899,10 @@ struct ProtagonistEcologyConfig {
     //     change; 2.0+ adds extra exploration noise to break premature
     //     convergence.
     bool me_neat_archive_breeding{false};
+    // Deliberate archive-reset experiments may resume from a checkpoint copy
+    // whose me_archive files were removed. Keep the default refusal, but make
+    // the experiment explicit in TOML instead of relying on a shell env var.
+    bool me_neat_allow_archive_rebuild_on_resume{false};
     std::size_t me_neat_init_generations{10};
     double me_neat_line_sigma{0.0};
     double me_neat_mutation_boost{1.0};

@@ -206,6 +206,12 @@ void perturbGenomeWeights(IGenome& g,
         for (auto& w : pg->inputHiddenWeights())     perturb_one(w);
         for (auto& w : pg->hiddenActionWeights())    perturb_one(w);
         for (auto& w : pg->hiddenInterfaceWeights()) perturb_one(w);
+        for (auto& w : pg->cfcBackboneWeights())     perturb_one(w);
+        for (auto& w : pg->cfcGateWeights())         perturb_one(w);
+        for (auto& w : pg->cfcActionWeights())       perturb_one(w);
+        for (auto& w : pg->ctmInputWeights())        perturb_one(w);
+        for (auto& w : pg->ctmRecurrentWeights())    perturb_one(w);
+        for (auto& w : pg->ctmActionWeights())       perturb_one(w);
         return;
     }
     if (auto* ng = dynamic_cast<NeatGenome*>(&g)) {

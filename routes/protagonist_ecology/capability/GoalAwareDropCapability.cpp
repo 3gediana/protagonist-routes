@@ -8,6 +8,8 @@
 #include "core/interfaces/IWorld.h"
 #include "core/world/layers/object/ObjectLayer.h"
 
+#include <algorithm>
+
 namespace neuro::routes::protagonist {
 
 namespace {
@@ -34,8 +36,9 @@ bool shouldHoldLogisticsMaterial(const Agent& agent, const MovableObject& object
 
 }  // namespace
 
-GoalAwareDropCapability::GoalAwareDropCapability(float energy_cost)
-    : energy_cost_(energy_cost) {}
+GoalAwareDropCapability::GoalAwareDropCapability(float energy_cost, float action_cooldown_seconds)
+    : energy_cost_(energy_cost),
+      action_cooldown_seconds_(std::max(0.0f, action_cooldown_seconds)) {}
 
 void GoalAwareDropCapability::apply(IAgent& agent, IWorld& world, std::span<const float> outputs, float dt) {
     (void)dt;
@@ -45,6 +48,9 @@ void GoalAwareDropCapability::apply(IAgent& agent, IWorld& world, std::span<cons
 
     auto* concrete = dynamic_cast<Agent*>(&agent);
     if (concrete == nullptr || !concrete->isCarrying()) {
+        return;
+    }
+    if (world.currentTimeSeconds() < next_allowed_time_seconds_) {
         return;
     }
 
@@ -67,6 +73,7 @@ void GoalAwareDropCapability::apply(IAgent& agent, IWorld& world, std::span<cons
     obj->carried = false;
     concrete->setCarriedObject(0);
     concrete->setEnergy(concrete->energy() - energy_cost_);
+    next_allowed_time_seconds_ = world.currentTimeSeconds() + action_cooldown_seconds_;
     world.eventBus().publish(events::Event{events::EventType::ObjectDropped,
                                            events::ObjectDropped{agent.id(), obj->id},
                                            world.currentTick(),

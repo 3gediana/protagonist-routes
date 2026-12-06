@@ -110,7 +110,8 @@ TEST(Layer5WorksiteVote, ActivateNextDormantTakesProtagonistMajority) {
     auto site_layer_owned = std::make_unique<WorksiteLayer>(
         /*site_count=*/8, /*spawn_radius=*/12.0f, /*interaction_radius=*/3.0f,
         /*req_sticks=*/4, /*req_stones=*/1, /*assembly_rate=*/0.2f,
-        /*shelter_energy_bonus=*/0.0f, /*seed=*/123u);
+        /*shelter_energy_bonus=*/0.0f, /*seed=*/123u,
+        /*building_type_votes_enabled=*/true);
     site_layer_owned->setBuildingTypeWeights(1.0f, 0.0f, 0.0f, 0.0f);
     auto* site_layer = site_layer_owned.get();
     world.addLayer(std::move(site_layer_owned));
@@ -155,6 +156,28 @@ TEST(Layer5WorksiteVote, ActivateNextDormantTakesProtagonistMajority) {
     // override happened in that case. The interesting branch is when
     // it did: above EXPECT_EQ guards correctness.
     SUCCEED();
+}
+
+TEST(Layer5WorksiteVote, DisabledChoiceCapabilityDoesNotCountDefaultWallVote) {
+    World2D world(neuro::WorldId{2}, Vec2{50.0f, 50.0f});
+    world.addLayer(std::make_unique<AgentLayer>(0.0f, 0.0f, 1));
+    auto* alayer = world.getLayer<AgentLayer>();
+
+    auto site_layer_owned = std::make_unique<WorksiteLayer>(
+        /*site_count=*/1, /*spawn_radius=*/12.0f, /*interaction_radius=*/3.0f,
+        /*req_sticks=*/4, /*req_stones=*/1, /*assembly_rate=*/0.2f,
+        /*shelter_energy_bonus=*/0.0f, /*seed=*/123u,
+        /*building_type_votes_enabled=*/false);
+    site_layer_owned->setBuildingTypeWeights(0.0f, 0.0f, 1.0f, 0.0f);  // always Storage
+    auto* site_layer = site_layer_owned.get();
+    world.addLayer(std::move(site_layer_owned));
+
+    auto a = makeBareAgent(AgentId{100u}, /*protagonist=*/0u);
+    a->setPosition(site_layer->sites().front().position);
+    alayer->addAgent(std::move(a), world);
+
+    EXPECT_TRUE(site_layer->activateNextDormant());
+    EXPECT_EQ(static_cast<int>(site_layer->sites().front().building_type), 2);  // Storage, not default Wall vote
 }
 
 // ---------- #9: BackgroundMemoryLayer ----------

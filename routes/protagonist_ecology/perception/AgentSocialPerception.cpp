@@ -5,6 +5,7 @@
 #include "core/interfaces/IAgent.h"
 #include "core/interfaces/IWorld.h"
 #include "core/world/layers/AgentLayer.h"
+#include "core/world/layers/terrain/TerrainLayer.h"
 
 #include <algorithm>
 
@@ -66,8 +67,14 @@ void AgentSocialPerception::sense(const IAgent& self, const IWorld& world, std::
         // observers that are outside the cave. Symmetric for any kind
         // of role - a wolf inside a cave is also invisible to a deer
         // outside, but in practice predators rarely hide.
-        if (concrete->isInCave() && !self_in_cave) {
-            continue;
+        if (concrete->isInCave()) {
+            if (!self_in_cave) {
+                continue;
+            }
+            const auto* terrain = world.getLayer<TerrainLayer>();
+            if (terrain != nullptr && !terrain->sameCaveRegion(self.position(), other->position())) {
+                continue;
+            }
         }
 
         // Stealth: invisible unless observer is directly adjacent.

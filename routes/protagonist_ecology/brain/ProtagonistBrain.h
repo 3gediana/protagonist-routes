@@ -47,7 +47,7 @@ public:
     std::span<const float> forward(std::span<const float> inputs, float dt) override;
     void reset() override;
     std::size_t parameterCount() const override;
-    IBatchableBrain* asBatchable() override { return batchable_enabled_ ? this : nullptr; }
+    IBatchableBrain* asBatchable() override { return (batchable_enabled_ && !ctm_lite_enabled_) ? this : nullptr; }
     void setBatchableEnabled(bool enabled) { batchable_enabled_ = enabled; }
     bool batchableEnabled() const { return batchable_enabled_; }
 
@@ -125,6 +125,24 @@ private:
     std::vector<float> cfc_hidden_state_;
     std::vector<float> cfc_backbone_state_;
     std::vector<float> cfc_gate_state_;
+
+    bool ctm_lite_enabled_{false};
+    std::size_t ctm_internal_ticks_{3};
+    std::size_t ctm_trace_length_{4};
+    std::size_t ctm_sync_dim_{0};
+    std::size_t ctm_trace_pos_{0};
+    std::vector<float> ctm_input_weights_;
+    std::vector<float> ctm_input_bias_;
+    std::vector<float> ctm_recurrent_weights_;
+    std::vector<float> ctm_recurrent_bias_;
+    std::vector<float> ctm_action_weights_;
+    std::vector<float> ctm_action_bias_;
+    std::vector<float> ctm_hidden_state_;
+    std::vector<float> ctm_input_activation_;
+    std::vector<float> ctm_next_hidden_state_;
+    std::vector<float> ctm_trace_;
+    std::vector<float> ctm_sync_state_;
+    std::vector<float> ctm_action_state_;
 
     std::vector<float> genetic_fingerprint_;
     ObservationEncoder observation_encoder_;

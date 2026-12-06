@@ -12,6 +12,8 @@
 #include <cmath>
 #include <utility>
 
+#include <spdlog/spdlog.h>
+
 namespace neuro::routes::protagonist {
 
 namespace {
@@ -31,7 +33,8 @@ WorksiteLayer::WorksiteLayer(std::size_t site_count,
                              std::size_t required_stones,
                              float assembly_rate,
                              float shelter_energy_bonus,
-                             std::uint32_t seed)
+                             std::uint32_t seed,
+                             bool building_type_votes_enabled)
     : site_count_(site_count),
       spawn_radius_(spawn_radius),
       interaction_radius_(interaction_radius),
@@ -39,6 +42,7 @@ WorksiteLayer::WorksiteLayer(std::size_t site_count,
       required_stones_(required_stones),
       assembly_rate_(assembly_rate),
       shelter_energy_bonus_(shelter_energy_bonus),
+      building_type_votes_enabled_(building_type_votes_enabled),
       rng_(seed == 0 ? std::random_device{}() : seed) {}
 
 void WorksiteLayer::setBuildingTypeWeights(float wall, float shelter, float storage, float lookout) {
@@ -128,14 +132,15 @@ bool WorksiteLayer::activateNextDormant() {
     for (auto& site : sites_) {
         if (!site.active) {
             site.active = true;
+            const BuildingType seeded_type = site.building_type;
+            int votes[4] = {0, 0, 0, 0};
+            int total = 0;
             // L5 #6: per-activation protagonist vote override. If any
             // protagonist (archetype_tag==0) is within 3x interaction_radius
             // of this site, take the modal buildingTypeChoice() over them
             // and override the seeded type. Falls back to the seeded
             // distribution when no protagonists are nearby.
-            if (agents_ != nullptr) {
-                int votes[4] = {0, 0, 0, 0};
-                int total = 0;
+            if (building_type_votes_enabled_ && agents_ != nullptr) {
                 const float vote_radius = interaction_radius_ * 3.0f;
                 const float r2 = vote_radius * vote_radius;
                 for (const auto* a : agents_->agents()) {
@@ -155,6 +160,13 @@ bool WorksiteLayer::activateNextDormant() {
                     site.building_type = static_cast<BuildingType>(best);
                 }
             }
+            spdlog::info("worksite activation decision: id={} seeded_type={} final_type={} votes={}/{}/{}/{} nearby_protagonists={} fallback={}",
+                         site.id,
+                         static_cast<int>(seeded_type),
+                         static_cast<int>(site.building_type),
+                         votes[0], votes[1], votes[2], votes[3],
+                         total,
+                         total == 0);
             return true;
         }
     }
@@ -442,7 +454,7 @@ void WorksiteLayer::absorbCarriedMaterials(IWorld& world) {
 
             world.eventBus().publish(events::Event{
                 events::EventType::WorksiteMaterialDeposited,
-                events::WorksiteMaterialDeposited{depositor, site.id, material_type, now},
+                events::WorksiteMaterialDeposited{depositor, site.id, material_type, now, true},
                 now_tick,
                 now});
         }
@@ -574,6 +586,8 @@ void WorksiteLayer::progressConstruction(IWorld& world, float dt) {
             const double duration = site.build_started_at_seconds >= 0.0
                                         ? now - site.build_started_at_seconds
                                         : 0.0;
+            spdlog::info("worksite completion decision: id={} type={} contributors={} duration={}",
+                         site.id, static_cast<int>(site.building_type), contributors.size(), duration);
             world.eventBus().publish(events::Event{
                 events::EventType::BuildCompleted,
                 events::BuildCompleted{

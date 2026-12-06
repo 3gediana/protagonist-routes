@@ -22,6 +22,7 @@ public:
     float heightAt(float x, float y) const;
     Vec2 slopeAt(float x, float y) const;
     bool inCave(float x, float y) const;
+    bool sameCaveRegion(Vec2 a, Vec2 b) const;
     bool isVisible(Vec2 from, Vec2 to) const;
 
     float slopeResistance() const { return params_.slope_resistance; }
@@ -44,6 +45,7 @@ private:
     HeightField height_field_;
     CaveMask cave_mask_;
     BiomeMap biome_map_;
+    std::vector<int> cave_region_ids_;
 };
 
 }  // namespace neuro
