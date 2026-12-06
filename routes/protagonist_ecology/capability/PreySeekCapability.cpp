@@ -1,0 +1,76 @@
+#include "capability/PreySeekCapability.h"
+
+#include "core/agent/Agent.h"
+#include "core/interfaces/IWorld.h"
+#include "core/world/layers/AgentLayer.h"
+#include "core/world/layers/terrain/TerrainLayer.h"
+
+#include <algorithm>
+#include <cmath>
+
+namespace neuro::routes::protagonist {
+
+PreySeekCapability::PreySeekCapability(float sense_radius,
+                                       float stop_distance,
+                                       float seek_speed,
+                                       float cost)
+    : sense_radius_(sense_radius),
+      stop_distance_(stop_distance),
+      seek_speed_(seek_speed),
+      cost_(cost) {}
+
+void PreySeekCapability::apply(IAgent& agent, IWorld& world, std::span<const float> /*outputs*/, float dt) {
+    auto* concrete = dynamic_cast<Agent*>(&agent);
+    if (concrete == nullptr || !concrete->alive() || !concrete->isPredator()) return;
+
+    auto* agent_layer = world.getLayer<AgentLayer>();
+    if (agent_layer == nullptr) return;
+
+    const auto* terrain = world.getLayer<TerrainLayer>();
+    const bool self_in_cave = concrete->isInCave();
+    const Vec2 self_pos = agent.position();
+    const Agent* best_target = nullptr;
+    float best_d2 = sense_radius_ * sense_radius_;
+
+    for (const auto* other : agent_layer->agents()) {
+        if (other == &agent) continue;
+        const auto* other_concrete = dynamic_cast<const Agent*>(other);
+        if (other_concrete == nullptr || !other_concrete->alive() || other_concrete->isPredator()) continue;
+        if (other_concrete->archetypeTag() == 0) continue;  // cursorial species do not seek out armed protagonists
+
+        const bool target_in_cave = terrain != nullptr && !other_concrete->isAerial()
+            && terrain->inCave(other->position().x, other->position().y);
+        if (target_in_cave) {
+            if (!self_in_cave) continue;
+            if (!terrain->sameCaveRegion(self_pos, other->position())) continue;
+        }
+
+        const float d2 = Vec2::distanceSquared(self_pos, other->position());
+        if (d2 < best_d2) {
+            best_d2 = d2;
+            best_target = other_concrete;
+        }
+    }
+    if (best_target == nullptr) return;
+
+    const float dist = std::sqrt(best_d2);
+    if (dist <= stop_distance_) return;
+    const float step = std::min(seek_speed_ * dt, dist - stop_distance_);
+    if (step <= 0.0f) return;
+
+    const Vec2 delta = best_target->position() - self_pos;
+    Vec2 next = self_pos + (delta / dist) * step;
+    const Vec2 size = world.size();
+    next.x = std::clamp(next.x, 0.5f, std::max(0.5f, size.x - 0.5f));
+    next.y = std::clamp(next.y, 0.5f, std::max(0.5f, size.y - 0.5f));
+    concrete->setPosition(next);
+    if (dt > 0.0f) {
+        concrete->setVelocity(concrete->velocity() + (next - self_pos) / dt);
+    }
+    concrete->setEnergy(concrete->energy() - cost_ * dt);
+    if (terrain != nullptr) {
+        concrete->setInCave(!concrete->isAerial() && terrain->inCave(next.x, next.y));
+    }
+}
+
+}  // namespace neuro::routes::protagonist

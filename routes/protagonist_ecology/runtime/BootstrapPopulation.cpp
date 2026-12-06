@@ -15,6 +15,7 @@
 #include "capability/GoalActionAssistCapability.h"
 #include "capability/GoalAwareDropCapability.h"
 #include "capability/NurseryPickUpCapability.h"
+#include "capability/PreySeekCapability.h"
 #include "capability/ProtagonistHuntCapability.h"
 #include "capability/StealthCapability.h"
 #include "capability/ThermalTickCapability.h"
@@ -1016,6 +1017,10 @@ std::unique_ptr<Agent> makeNeatSpeciesAgent(AgentId id,
             default:
                 break;
         }
+    }
+
+    if (config.background.prey_seek_enabled && archetype == SpeciesArchetype::PackHunter) {
+        agent->addCapability(std::make_unique<PreySeekCapability>(110.0f, 4.0f, 0.9f, 0.0009f));
     }
 
     // L5 #9: DNC memory write (last to match the dim summation order in

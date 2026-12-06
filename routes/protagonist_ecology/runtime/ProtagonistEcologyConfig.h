@@ -503,6 +503,7 @@ struct BackgroundBrainConfig {
     bool cave_perception_enabled{false};
     bool cave_refuge_seek_enabled{false};
     bool mate_seek_enabled{false};
+    bool prey_seek_enabled{false};
     float predator_sense_radius_scale{1.0f};
     std::size_t forager_count{0};
     std::size_t predator_count{0};
