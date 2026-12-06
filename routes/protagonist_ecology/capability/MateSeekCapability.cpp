@@ -39,8 +39,13 @@ void MateSeekCapability::apply(IAgent& agent, IWorld& world, std::span<const flo
     const float threat_r2 = threat_abort_radius_ * threat_abort_radius_;
 
     for (const auto* other : agent_layer->agents()) {
+        if (other == &agent) continue;
         const auto* other_concrete = dynamic_cast<const Agent*>(other);
         if (other_concrete == nullptr || !other_concrete->alive() || !other_concrete->isPredator()) continue;
+        // Same-species predators are potential mates, not threats: without
+        // this exclusion a predator would abort mate seeking whenever a mate
+        // (or even itself) is near, making the instinct dead code for predators.
+        if (other_concrete->archetypeTag() == concrete->archetypeTag()) continue;
         const bool other_in_cave = other_concrete->isInCave();
         if (self_in_cave != other_in_cave) continue;
         if (self_in_cave && terrain != nullptr
