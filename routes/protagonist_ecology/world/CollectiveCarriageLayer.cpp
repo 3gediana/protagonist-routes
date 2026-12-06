@@ -7,6 +7,7 @@
 #include "core/world/layers/AgentLayer.h"
 #include "core/world/layers/object/ObjectLayer.h"
 
+#include <algorithm>
 #include <unordered_map>
 #include <vector>
 
@@ -56,7 +57,6 @@ void CollectiveCarriageLayer::onAttach(IWorld& world) {
 }
 
 void CollectiveCarriageLayer::tick(IWorld& world, float dt) {
-    (void)dt;
     if (agents_ == nullptr || objects_ == nullptr) {
         return;
     }
@@ -109,8 +109,14 @@ void CollectiveCarriageLayer::tick(IWorld& world, float dt) {
             continue;
         }
 
+        const Vec2 mean_velocity = meanVelocityOf(carriers);
+        const float coupling = std::min(1.0f, 4.0f * dt);
+        for (auto* agent : carriers) {
+            const Vec2 desired = mean_velocity + (centroid - agent->position()) * 1.2f;
+            agent->setVelocity(agent->velocity() + (desired - agent->velocity()) * coupling);
+        }
         object->pos = centroid;
-        object->velocity = meanVelocityOf(carriers);
+        object->velocity = mean_velocity;
     }
 }
 
