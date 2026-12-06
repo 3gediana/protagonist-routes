@@ -657,3 +657,15 @@ world trace 显示这不是材料稀缺：gen263 后期 loose sticks 常有 `20�
 ### seed130：库存型营地的长稳态证据
 
 seed130 回到最强的 inventoryshape `checkpoint_gen223`，不再改变奖励/材料规则，连续训练 gen224–253。结果是目前最稳定的一轮：`283` 次真实送料、`48` 次 strict completion、`57/60` 个 nonzero-delivery episodes、`513` 次入库、`628/720` survivor-episodes。last5 仍有 `47` 送料、`8` completion、`9/10` nonzero。多个 episode 双建成，gen242 ep0 三建成；直到 gen252 两个 episodes 仍各建成 1 个工地。由此可以谨慎结论：库存塑形后的 lineage 已不是短暂高光，而是相对稳定地维持“采集—入库/缓冲—补料—多人 assembly—连续建设”的营地组织链。下一步主短板转向背景小型物种持续繁荣，而不是主角建设能力本身。
+
+### seed129：降低 stone 需求的负向结果
+
+seed129 曾尝试把 hard-material 需求从 `4 stick + 2 stone` 调成 `4 stick + 1 stone`，希望消除 seed128 末期常见的“差一两根 stick” near miss。结果是否定的：gen264–283 只有 `87` 次真实送料、`6` 次 strict completion、`29/40` 个 nonzero-delivery episodes，last5 仅 `13` 送料 / `1` completion，最后两代甚至回到 0 送料。这说明瓶颈不是简单“stone 太多”；同时这轮又重置 archive，重新适应成本也会干扰 lineage。因此后续停止沿这条分支继续加课，改回最强库存型 lineage 做长稳态验证。
+
+### seed131：第二轮 30 代不变环境稳态增强
+
+seed131 从 inventorylong `checkpoint_gen251` 继续，在完全相同环境下训练 gen252–283。结果比 seed130 更强：`316` 次真实送料、`52` 次 strict completion、`58/60` 个 nonzero-delivery episodes、`618` 次入库、`700/720` survivor-episodes。最后 5 代反而增强到 `65` 次送料、`12` 次 completion、`10/10` 个 episodes 全部有送料。gen280 ep0 单 episode 建成 `4` 个 strict worksites，gen281 ep0 建成 `3` 个，gen283 ep1 仍有 completion。
+
+这一轮把 seed130 的结论进一步加强：库存型 lineage 的组织链不是一次偶然峰值，而是在 60 代累计尺度上仍能维持并增强。行为汇总还包括 `962` 次成功砍树、`258` 次 craft、`282` 次 hunt、约 `92151` 秒的主角共在合作时间；fires 仍很少（active-fire nonzero episodes 只有 8 个），所以火堆维护不是当前强项。
+
+当前最重要的未解决问题已经不是“主角能不能建”，而是两个：第一，主角能否开始自己选择建筑类型，而不是只执行预设 wall/shelter/storage/lookout 分布；第二，背景小型物种能否在长 episode 中持续繁荣，而不是主角营地变强、其它物种逐步衰减。seed132 因此从 `checkpoint_gen283` 启用 protagonist building-type voting，并把 action dimension 从 14 扩展到 18；这不是为了继续证明 CTM 架构，而是测试 colony organization 能否从“会执行建设”推进到“会选择营地结构”。

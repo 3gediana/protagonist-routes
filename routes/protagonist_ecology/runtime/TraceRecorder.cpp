@@ -221,7 +221,7 @@ TraceRecorder::TraceRecorder(World2D& world,
     if (config_.world_enabled) {
         world_trace_.open(trace_dir_ / "world_trace.csv", std::ios::out | std::ios::trunc);
         if (world_trace_.is_open()) {
-            world_trace_ << "tick,time_seconds,total_agents,living_agents,available_resources,loose_stones,loose_sticks,loose_spears,stockpiled_total,stockpiled_sticks,stockpiled_stones,active_fires,active_worksites,completed_worksites,active_wall,active_shelter,active_storage,active_lookout,completed_wall,completed_shelter,completed_storage,completed_lookout,avg_health_ratio,avg_hydration_ratio,dehydrated_agents,injured_agents\n";
+            world_trace_ << "tick,time_seconds,total_agents,living_agents,available_resources,loose_stones,loose_sticks,loose_spears,stockpiled_total,stockpiled_sticks,stockpiled_stones,active_fires,active_worksites,completed_worksites,active_wall,active_shelter,active_storage,active_lookout,completed_wall,completed_shelter,completed_storage,completed_lookout,vote_wall,vote_shelter,vote_storage,vote_lookout,avg_health_ratio,avg_hydration_ratio,dehydrated_agents,injured_agents\n";
         }
     }
     if (config_.viewer_frames_enabled) {
@@ -772,6 +772,14 @@ void TraceRecorder::writeWorldSnapshot(World2D& world) {
 
     std::array<std::size_t, 4> active_by_type{};
     std::array<std::size_t, 4> completed_by_type{};
+    std::array<std::size_t, 4> protagonist_votes{};
+    if (agents != nullptr) {
+        for (const auto* agent : agents->agents()) {
+            if (agent == nullptr || !agent->alive() || agent->archetypeTag() != 0) continue;
+            const std::size_t vote = agent->buildingTypeChoice();
+            if (vote < protagonist_votes.size()) ++protagonist_votes[vote];
+        }
+    }
     if (worksites != nullptr) {
         for (const auto& site : worksites->sites()) {
             const std::size_t type_index = static_cast<std::size_t>(site.building_type);
@@ -803,6 +811,10 @@ void TraceRecorder::writeWorldSnapshot(World2D& world) {
                  << completed_by_type[1] << ','
                  << completed_by_type[2] << ','
                  << completed_by_type[3] << ','
+                 << protagonist_votes[0] << ','
+                 << protagonist_votes[1] << ','
+                 << protagonist_votes[2] << ','
+                 << protagonist_votes[3] << ','
                  << (survival != nullptr ? survival->averageHealthRatio() : 1.0f) << ','
                  << (survival != nullptr ? survival->averageHydrationRatio() : 1.0f) << ','
                  << (survival != nullptr ? survival->dehydratedCount() : 0) << ','
