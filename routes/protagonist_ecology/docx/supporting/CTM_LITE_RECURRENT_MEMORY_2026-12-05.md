@@ -647,3 +647,9 @@ seed127 从 inventoryshape `checkpoint_gen223` 恢复，保持库存塑形与 6 
 最强 trace 是 gen242 ep1： protagonists `3/5/6/7/8` 先后送齐 `4 stick + 2 stone`，随后 `2/4/5/6/7/8/11/12` 八个主角同时在工地内 assembly，约 `0.6s` 建成 Storage。之后 protagonists `3/5/8/12` 等又为第二个工地补齐 `4 stick + 2 stone`，`5/6/7/12` 四人 assembly，约 `1.2s` 建成 Wall。随后 agents 还继续向第三个工地送 stone，且 completed Storage 继续吸收多余 stone。这是目前最强的“多人采集—补料—集结施工—连续转向下一工地”证据。
 
 稳定性仍不能夸大：gen238–240 出现明显低谷，多个 episode 为 0 送料/0 completion；gen241–242 又恢复并出现双 completion。最后 5 代合计 `38` 送料、`4` completion、`7/10` nonzero episodes。结论是能力已经真实存在且能达到重材料需求，但还没有固定为每个 episode 都可靠的稳定政策。seed128 已从 gen243 checkpoint 继续同条件训练，专门测试稳定性而不是继续加新机制。
+
+### seed128：送料稳定化，但 stick 供给比例成为新瓶颈
+
+seed128 从 hardmaterial `checkpoint_gen243` 继续同条件训练。gen244–263 结果：`177` 次真实送料、`12` 次 strict completion、`35/40` 个 nonzero-delivery episodes、`357` 次入库、`433/480` survivor-episodes。相比 seed127，最重要变化是**送料行为稳定化**：最后两代四个 episode 全部有送料，last5 为 `9/10` nonzero。但 completion 在 gen259 后消失，末期常见 `2–3 stick + 2 stone` 的 near miss。
+
+world trace 显示这不是材料稀缺：gen263 后期 loose sticks 常有 `20–39`，loose stones 也逐渐积累。更准确的瓶颈是物流比例失衡：agent 仍会送 stone/部分 stick，但缺少把剩余 stick 补齐到 `4` 的稳定决策。seed129 因此不再继续加难度，而是保持 `4 stick`、把 stone 降回 `1`，测试重木材建设能否先稳定化；`4+2` 已在 seed127 被证明可行，不需要为了难度本身反复证明。
