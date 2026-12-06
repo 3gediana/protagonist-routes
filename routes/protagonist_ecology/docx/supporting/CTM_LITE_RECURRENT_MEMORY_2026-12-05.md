@@ -362,7 +362,11 @@ seed109 dense 对照同时提醒我们不要把架构优势说满：dense64 达�
 
 真正重要的是：把 seed109 的 assisted checkpoint 恢复到新训练后，**完全关闭 goal-action assist**，CTM 仍保留了一部分建设行为。generation15–19 总计 `25` 次真实送料（`16 stick / 9 stone`）、`4` 次 strict completion、`66` 次入库、`52` 存活；completion 出现在 gen15、gen18 两次和 gen19。generation19 episode0 trace：protagonist `4` 先送 stick，protagonist `8` 再送 stick，protagonist `4` 又送 stone，之后 `4` 和 `3` 在工地停留 assembly，tick1777 建成。这个证据比 assisted completion 强得多，因为它说明至少有一部分“配送→assembly→completion”链条能通过无辅助运动控制执行。
 
-边界仍然必须写清楚：这是 **easy (`2 stick + 1 stone`) + preactivated worksite** 的课程环境，不是原始困难环境；并且它使用的是 assisted 训练后的 checkpoint，不证明从头无辅助训练也能学会。dense64 的同等 transfer 对照正在跑。
+边界仍然必须写清楚：这是 **easy (`2 stick + 1 stone`) + preactivated worksite** 的课程环境，不是原始困难环境；并且它使用的是 assisted 训练后的 checkpoint，不证明从头无辅助训练也能学会。
+
+dense64 的同等 transfer 对照已经完成，结果支持 CTM 的相对优势：dense 在 generation15–19 只有 `10` 次真实送料（`9 stick / 1 stone`）、`0` 次 completion、`19` 次入库、`0` 次 craft、`14` 存活；CTM 是 `25` 送料 / `4` completion / `66` 入库 / `11` craft / `52` 存活。dense 的平均 fitness 仍更高（`1631` vs `1419`），再次说明 fitness 仍偏向食物/捕猎/信号等短周期收益；但如果目标是“像样群体”的建设、库存和存活，no-assist transfer 下 CTM 明显更像样。
+
+这不是最终证明，因为 transfer 只跑了 5 代、单 seed，并且课程环境仍然简单；但它是目前最有价值的正向证据：**assist 不是完全不可替代的魔法，至少部分行为已经转移到无辅助控制里**。下一步用 `goal_action_assist_probability=0.5` 从头训练，测试能否一边 scaffold 一边让运动控制共同学习，避免“先全靠 assist、后靠 transfer 碰运气”。
 
 ## 诚实结论
 
