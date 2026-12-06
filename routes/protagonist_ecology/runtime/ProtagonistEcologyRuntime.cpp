@@ -5949,6 +5949,10 @@ int ProtagonistEcologyRuntime::runTraining() {
                     for (const auto& [cell_key, cell] : me_archive.cells()) {
                         auto it = me_archive_genomes.find(cell_key);
                         if (it != me_archive_genomes.end() && it->second != nullptr) {
+                            if (it->second->actionDim() < route.protagonist.action_dim
+                                && !it->second->extendActionDim(route.protagonist.action_dim)) {
+                                throw std::runtime_error("failed to extend ME archive elite action dimension");
+                            }
                             archive_genomes.push_back(it->second.get());
                         }
                     }
