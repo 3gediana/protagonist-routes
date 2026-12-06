@@ -16,6 +16,7 @@
 #include <vector>
 #include <utility>
 
+
 namespace neuro::routes::protagonist {
 
 namespace {
@@ -102,6 +103,16 @@ void InterventionDirectorLayer::tick(IWorld& world, float dt) {
 }
 
 void InterventionDirectorLayer::submit(Request request) {
+    // Heavy-foundation opportunities are scarce and time-critical. Do not
+    // let a batch of ordinary stone scaffolding already queued by the
+    // curriculum delay them until the population has dispersed.
+    if (request.kind == RequestKind::ScatterHeavyStone) {
+        const auto it = std::find_if(pending_.begin(), pending_.end(), [](const Request& queued) {
+            return queued.kind != RequestKind::ScatterHeavyStone;
+        });
+        pending_.insert(it, std::move(request));
+        return;
+    }
     pending_.push_back(std::move(request));
 }
 
