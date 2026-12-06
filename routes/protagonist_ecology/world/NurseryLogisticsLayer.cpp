@@ -132,14 +132,20 @@ void NurseryLogisticsLayer::processCarriedDeposits() {
         }
         if (object->heavy || object->carriers_required > 1) {
             bool all_carriers_inside = base_->inStockpile(object->pos);
+            std::size_t carrier_count = 0;
             if (all_carriers_inside) {
                 for (const auto* carrier : agents_->agents()) {
-                    if (carrier != nullptr && carrier->alive() && carrier->carriedObject() == object->id
-                        && !base_->inStockpile(carrier->position())) {
-                        all_carriers_inside = false;
-                        break;
+                    if (carrier != nullptr && carrier->alive() && carrier->carriedObject() == object->id) {
+                        ++carrier_count;
+                        if (!base_->inStockpile(carrier->position())) {
+                            all_carriers_inside = false;
+                            break;
+                        }
                     }
                 }
+            }
+            if (carrier_count < std::max<std::size_t>(1, object->carriers_required)) {
+                all_carriers_inside = false;
             }
             if (!all_carriers_inside) {
                 continue;
