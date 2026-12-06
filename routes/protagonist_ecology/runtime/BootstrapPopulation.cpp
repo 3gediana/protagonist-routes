@@ -980,13 +980,13 @@ std::unique_ptr<Agent> makeNeatSpeciesAgent(AgentId id,
             case SpeciesArchetype::ApexPredator:
                 // Solitary apex predators are too rare to meet mates by
                 // chance in a large world; give them the widest search radius.
-                agent->addCapability(std::make_unique<MateSeekCapability>(180.0f, 9.0f, 0.7f, 0.0007f, 12.0f, 60.0f));
+                agent->addCapability(std::make_unique<MateSeekCapability>(180.0f, 6.5f, 0.7f, 0.0007f, 12.0f, 60.0f));
                 break;
             case SpeciesArchetype::PackHunter:
-                agent->addCapability(std::make_unique<MateSeekCapability>(110.0f, 8.0f, 1.0f, 0.0007f, 9.0f, 60.0f));
+                agent->addCapability(std::make_unique<MateSeekCapability>(110.0f, 6.5f, 1.0f, 0.0007f, 9.0f, 60.0f));
                 break;
             case SpeciesArchetype::AmbushPredator:
-                agent->addCapability(std::make_unique<MateSeekCapability>(100.0f, 8.0f, 0.9f, 0.0007f, 9.0f, 60.0f));
+                agent->addCapability(std::make_unique<MateSeekCapability>(100.0f, 6.5f, 0.9f, 0.0007f, 9.0f, 60.0f));
                 break;
             default:
                 break;
