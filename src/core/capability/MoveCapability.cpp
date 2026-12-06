@@ -117,6 +117,24 @@ void MoveCapability::apply(IAgent& agent, IWorld& world, std::span<const float> 
 
     Vec2 next_position = previous_position + velocity * dt;
     const Vec2 world_size = world.size();
+    // Clamping makes the map edge absorbing: any outward-facing brain can sit
+    // on x=0/x=w indefinitely and corners become artificial attractors. Treat
+    // the boundary as a collision instead, reflecting both position and the
+    // velocity component that crossed it.
+    if (next_position.x < 0.0f) {
+        next_position.x = -next_position.x;
+        velocity.x = -velocity.x;
+    } else if (next_position.x > world_size.x) {
+        next_position.x = 2.0f * world_size.x - next_position.x;
+        velocity.x = -velocity.x;
+    }
+    if (next_position.y < 0.0f) {
+        next_position.y = -next_position.y;
+        velocity.y = -velocity.y;
+    } else if (next_position.y > world_size.y) {
+        next_position.y = 2.0f * world_size.y - next_position.y;
+        velocity.y = -velocity.y;
+    }
     next_position.x = std::clamp(next_position.x, 0.0f, world_size.x);
     next_position.y = std::clamp(next_position.y, 0.0f, world_size.y);
 

@@ -448,6 +448,7 @@ ProtagonistEcologyConfig ProtagonistEcologyConfig::fromConfig(const config::Conf
     out.protagonist.building_type_choice_enabled = config.getOr<bool>("population.protagonist.building_type_choice_enabled", out.protagonist.building_type_choice_enabled);
 
     out.background.kind_aware_food_perception_enabled = config.getOr<bool>("population.background.kind_aware_food_perception_enabled", out.background.kind_aware_food_perception_enabled);
+    out.background.border_perception_enabled = config.getOr<bool>("population.background.border_perception_enabled", out.background.border_perception_enabled);
     out.background.forager_count = config.getOr<std::size_t>("population.background.forager_count", out.background.forager_count);
     out.background.predator_count = config.getOr<std::size_t>("population.background.predator_count", out.background.predator_count);
     out.background.ambient_count = config.getOr<std::size_t>("population.background.ambient_count", out.background.ambient_count);

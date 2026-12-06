@@ -498,6 +498,7 @@ struct BackgroundMemoryConfig {
 
 struct BackgroundBrainConfig {
     bool kind_aware_food_perception_enabled{false};
+    bool border_perception_enabled{false};
     std::size_t forager_count{0};
     std::size_t predator_count{0};
     std::size_t ambient_count{0};
