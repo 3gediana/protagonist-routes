@@ -317,6 +317,10 @@ struct PopulationConfig {
     // in-world reproductive success from expanding next-generation spawns
     // without bound.
     float species_pool_cap_multiplier{0.0f};
+    // Protagonist flee output gate. Lower values are an exploration ablation:
+    // weak positive fear outputs can produce partial movement instead of falling
+    // below the default sparse 0.3 activation threshold.
+    float protagonist_flee_activation_threshold{0.3f};
     std::uint32_t seed{0};
     // L4 perf throttle: max spawns per reproduction tick (default 1).
     std::size_t max_spawns_per_tick{1};

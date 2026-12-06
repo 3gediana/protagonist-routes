@@ -18,13 +18,15 @@ FleeCapability::FleeCapability(float flee_radius, float flee_speed_boost, float 
 FleeCapability::FleeCapability(float flee_radius, float flee_speed_boost, float flee_cost,
                                TwoStageFleeParams params,
                                EscapeAnchorProvider escape_anchor_provider,
-                               bool force_anchor_activation)
+                               bool force_anchor_activation,
+                               float activation_threshold)
     : flee_radius_(flee_radius),
       flee_speed_boost_(flee_speed_boost),
       flee_cost_(flee_cost),
       params_(params),
       escape_anchor_provider_(std::move(escape_anchor_provider)),
-      force_anchor_activation_(force_anchor_activation) {}
+      force_anchor_activation_(force_anchor_activation),
+      activation_threshold_(activation_threshold) {}
 
 std::size_t FleeCapability::consumedOutputs() const {
     return 1;  // flee intensity [0,1]
@@ -34,7 +36,7 @@ void FleeCapability::apply(IAgent& agent, IWorld& world, std::span<const float> 
     if (outputs.empty()) return;
     // Diagnostic escape-anchor mode tests the physical ceiling of shelter use;
     // bypass the learned output threshold so predator proximity always actuates it.
-    if (outputs[0] < 0.3f && !force_anchor_activation_) return;
+    if (outputs[0] < activation_threshold_ && !force_anchor_activation_) return;
 
     auto* concrete = dynamic_cast<Agent*>(&agent);
     if (concrete == nullptr) return;
@@ -130,7 +132,7 @@ void FleeCapability::apply(IAgent& agent, IWorld& world, std::span<const float> 
             flee_dir = Vec2{ax / alen, ay / alen};
         }
     }
-    if (outputs[0] < 0.3f && !anchor_available) {
+    if (outputs[0] < activation_threshold_ && !anchor_available) {
         return;
     }
 

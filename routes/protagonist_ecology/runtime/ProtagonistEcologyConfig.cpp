@@ -374,6 +374,7 @@ ProtagonistEcologyConfig ProtagonistEcologyConfig::fromConfig(const config::Conf
     out.population.elder_extra_mortality_per_sec = config.getOr<float>("world.population.elder_extra_mortality_per_sec", out.population.elder_extra_mortality_per_sec);
     out.population.max_living_agents = static_cast<std::size_t>(config.getOr<int>("world.population.max_living_agents", static_cast<int>(out.population.max_living_agents)));
     out.population.species_pool_cap_multiplier = config.getOr<float>("world.population.species_pool_cap_multiplier", out.population.species_pool_cap_multiplier);
+    out.population.protagonist_flee_activation_threshold = config.getOr<float>("world.population.protagonist_flee_activation_threshold", out.population.protagonist_flee_activation_threshold);
     out.population.seed = static_cast<std::uint32_t>(config.getOr<int>("world.population.seed", static_cast<int>(out.population.seed)));
     out.population.max_spawns_per_tick = static_cast<std::size_t>(config.getOr<int>("world.population.max_spawns_per_tick", static_cast<int>(out.population.max_spawns_per_tick)));
     out.population.max_age_protagonist     = config.getOr<double>("world.population.max_age_protagonist",     out.population.max_age_protagonist);
