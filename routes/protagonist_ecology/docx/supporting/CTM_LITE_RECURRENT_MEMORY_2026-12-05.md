@@ -471,3 +471,11 @@ seed118 从 seed117 的 `checkpoint_gen51` 继续到 gen75，保持同样的自�
 
 不过这条 lineage 仍依赖一个关键 scaffold：规则版 `GoalManager` 会直接根据材料需求设置 `GatherStick/GatherStone/BuildWorksite`。所以 seed118 证明的是：在规则高层目标存在时，神经控制器能在自然 progression 中完成感知、记忆、配送和运动执行；它还没有证明神经网络自主发明了高层建设意图。下一步 `seed119 goaloff` 已从 seed118 `checkpoint_gen75` 恢复并关闭 `population.protagonist.goal_manager_enabled`，测试建设行为是否依赖这个规则高层控制器。启动后的第一个 resumed generation 已显示强烈依赖性：stockpile 入库、worksite 解锁和真实送料基本归零，携带 agent 也接近 0。这只是初代 transfer 崩溃信号，不能作为最终结论；关键看继续进化 20 代后能否重新自发形成目标结构。
 
+
+### seed119：关闭规则 GoalManager 后的自治迁移
+
+seed119 从 seed118 `checkpoint_gen75` 恢复，继续训练到 gen95，并同时满足四个条件：`goal_action_assist_probability=0`、worksite 不预激活、passive absorption 关闭、`population.protagonist.goal_manager_enabled=false`。也就是说，规则系统不再告诉主角当前应该采 stick、采 stone 还是建工地。
+
+结果不是简单清零：20 个 resumed generations / 40 episodes 总计 `42` 次真实送料、`4` 次 strict completion、`21` 个 nonzero-delivery episodes、`184` 次入库、`348` 个 survivor-episodes。completion 出现在 gen84 ep1（`6` 送料 / `2` 建成）、gen85 ep0（`5/1`）和 gen89 ep0（`4/1`）。gen95 ep1 的 tail trace 还记录到 protagonist `4` 在没有 GoalManager 的情况下主动向 active site 交付 `1 stone + 1 stick`；它只是缺少第二根 stick，因此没有完成。
+
+这比 seed118 更进一步：seed118 证明规则高层目标存在时神经控制器能完成配送和 assembly；seed119 说明去掉这个规则高层目标后，行为链仍会退化-波动，但经过继续进化可以重新出现，并非完全由 GoalManager 硬控出来。必须保留两个谨慎边界：第一，completion 仍不稳定，gen90 后多为零星送料、无建成；第二，当前 run 恢复了 lifetime ME archive，archive 可能把 seed116–118 中保存的行为多样性重新注入选择，因此它既可能是“自治行为真的保留”，也可能部分是“archive 记忆了旧 scaffold 下形成的 stepping stones”。为区分这两种解释，已从同一个 seed118 checkpoint 删除 `me_archive.bin` 和 `me_archive_genomes` 后启动 archive-reset 对照；它与 seed119 使用相同 seed 和训练长度。
