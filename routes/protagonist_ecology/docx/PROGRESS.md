@@ -699,3 +699,9 @@ R-008 期待逐项落层�?
 **seed161/162 续记（2026-12-06 13:50）**：
 - seed161 econedge1（边缘暴露全关）：25代 218送料/38建成/350火，建设保持纪录级。捕食者角落假设检验结果复杂：omnivore corner 0.58→0.22-0.45 明显散开、pack entropy 升至0.77-0.78，但 ambush corner 反而升到0.64-0.74——伏击者的边缘/角落偏好可能本身就是生态位（守株待兔策略）而非病态。结论：边缘自助餐假说部分成立，捕食者聚集是混合因素。
 - seed162 ecoscale1 运行中：世界从200m扩到260m（1.7x面积），同checkpoint续到gen940，测试生态在更大世界是否保持。run目录 data/runs/protagonist_ctm_h256_ecoscale1。
+
+
+**seed162/163 续记（2026-12-06 14:20）**：
+- seed162 ecoscale1（260m大世界，1.7x面积）：36代 245送料/36建成/508火/710存活——生态成功迁移到大世界且建设速度未降。物种空间分散改善（apex corner 0.07/食草0.17/小采集0.21/兔0.30）；拥挤主要是小世界artifact。回放 pe_gen938_bigworld_replay.html 已发用户。
+- seed163 ecoapex1 运行中：apex count 1->2/max_living 2->5，测试顶级捕食者能否恢复基因多样性（池=1无交叉多样性，NEAT失效）。run目录 data/runs/protagonist_ctm_h256_ecoapex1，目标gen975。
+- 注意：260m世界GPU利用率降至82%左右（世界sim CPU瓶颈加剧）。
