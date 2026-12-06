@@ -356,6 +356,14 @@ dense64 gen8 的 `2 stick + 1 stone` 正好满足材料需求，并伴随 constr
 
 seed109 CTM replication 已经完成，结果复现并略强于 seed108：`64` 次真实送料（`41 stick / 23 stone`）、`12` 次 strict completion、`334` 次入库、`151` 存活；last5 仍有 `26` 次送料、`4` 次 completion、`39` 存活。更关键的是 generation14 episode0 的原始事件 trace 给出明确分工证据：protagonist `7` 在 tick1086/1127 送了两根 stick，protagonist `3` 在 tick1795 送了 stone，随后 `3` 和 `7` 都在工地停留约 2.5s，worksite 在 tick1819 建成。这不是被动吸材料，也不是单个 agent 偶然扫过，而是“分工送料 + 共同 assembly”的最小闭环。
 
+seed109 dense 对照同时提醒我们不要把架构优势说满：dense64 达到 `59` 次真实送料、`14` 次 strict completion，和 CTM 的 `64/12` 很接近。差异更稳定地体现在群体存续和动作噪声：CTM `151` 存活、`9789` 次 throw；dense 只有 `88` 存活、`19354` 次 throw。两种子合并后，CTM 是 `148` 送料 / `29` completion / `314` 存活，dense 是 `116 / 23 / 167`。所以目前结论不是“dense 完全不会建”，而是“在 scaffold 下两边都能建，CTM 群体更稳、更少动作垃圾，且建设指标略高”。
+
+### no-assist transfer：关键去脚手架测试
+
+真正重要的是：把 seed109 的 assisted checkpoint 恢复到新训练后，**完全关闭 goal-action assist**，CTM 仍保留了一部分建设行为。generation15–19 总计 `25` 次真实送料（`16 stick / 9 stone`）、`4` 次 strict completion、`66` 次入库、`52` 存活；completion 出现在 gen15、gen18 两次和 gen19。generation19 episode0 trace：protagonist `4` 先送 stick，protagonist `8` 再送 stick，protagonist `4` 又送 stone，之后 `4` 和 `3` 在工地停留 assembly，tick1777 建成。这个证据比 assisted completion 强得多，因为它说明至少有一部分“配送→assembly→completion”链条能通过无辅助运动控制执行。
+
+边界仍然必须写清楚：这是 **easy (`2 stick + 1 stone`) + preactivated worksite** 的课程环境，不是原始困难环境；并且它使用的是 assisted 训练后的 checkpoint，不证明从头无辅助训练也能学会。dense64 的同等 transfer 对照正在跑。
+
 ## 诚实结论
 
 本轮 CTM-lite 是成功的工程原型和失败的强性能声明：它证明了低成本 recurrent memory 可以接入 PE 并训练，但没有证明它在当前生态任务中比 dense 更能产生像样群体行为。当前最像瓶颈的不是脑容量，而是任务/奖励/世界执行层没有给记忆型行为足够的可学习回报。此前的“建设发生”很大一部分是被动吸收造成的归因假象；strict 模式下真实材料交付几乎为零。因此下一步必须先修复建设链的可学习性和归因，再谈记忆架构优势。
