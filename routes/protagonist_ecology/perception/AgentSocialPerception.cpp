@@ -132,7 +132,9 @@ void AgentSocialPerception::sense(const IAgent& self, const IWorld& world, std::
     // Local social context: how many protagonist peers and how many
     // predators are in sense_radius. Used by the protagonist brain to
     // pick fight-back vs flee (emergent shelter L1 follow-up).
-    out[8] = std::clamp(static_cast<float>(peer_count) / kCountCap, 0.0f, 1.0f);
+    out[8] = peer_count_enabled_
+        ? std::clamp(static_cast<float>(peer_count) / kCountCap, 0.0f, 1.0f)
+        : 0.0f;
     out[9] = std::clamp(static_cast<float>(predator_count) / kCountCap, 0.0f, 1.0f);
 }
 

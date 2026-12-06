@@ -446,6 +446,7 @@ ProtagonistEcologyConfig ProtagonistEcologyConfig::fromConfig(const config::Conf
     out.protagonist.goal_manager_enabled = config.getOr<bool>("population.protagonist.goal_manager_enabled", out.protagonist.goal_manager_enabled);
     out.protagonist.goal_action_assist_enabled = config.getOr<bool>("population.protagonist.goal_action_assist_enabled", out.protagonist.goal_action_assist_enabled);
     out.protagonist.kin_perception_enabled = config.getOr<bool>("population.protagonist.kin_perception_enabled", out.protagonist.kin_perception_enabled);
+    out.protagonist.peer_count_perception_enabled = config.getOr<bool>("population.protagonist.peer_count_perception_enabled", out.protagonist.peer_count_perception_enabled);
     out.protagonist.predator_warn_enabled = config.getOr<bool>("population.protagonist.predator_warn_enabled", out.protagonist.predator_warn_enabled);
     out.protagonist.hunt_enabled = config.getOr<bool>("population.protagonist.hunt_enabled", out.protagonist.hunt_enabled);
     out.protagonist.hunt_radius = config.getOr<float>("population.protagonist.hunt_radius", out.protagonist.hunt_radius);

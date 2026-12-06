@@ -478,7 +478,7 @@ std::unique_ptr<Agent> makeProtagonistAgent(AgentId id,
         agent->addPerception(std::make_unique<SurvivalStatePerception>());
     }
     if (hasBackgroundAgents(config)) {
-        agent->addPerception(std::make_unique<AgentSocialPerception>(kSocialSenseRadius));
+        agent->addPerception(std::make_unique<AgentSocialPerception>(kSocialSenseRadius, config.protagonist.peer_count_perception_enabled));
     }
     if (has_tree_curriculum) {
         agent->addPerception(std::make_unique<TreePerception>(kTreeSenseRadius, config.protagonist.chop_radius));
