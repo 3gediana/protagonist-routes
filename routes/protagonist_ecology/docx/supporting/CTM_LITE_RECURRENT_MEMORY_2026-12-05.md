@@ -693,3 +693,7 @@ seed134 partial 只用于过渡到 activation logging；seed135 从 `checkpoint_
 关键突破是 activation-decision logging 直接排除了 fallback 解释：seed135 共记录 `52` 次 worksite activation decision，`nearby_protagonists>0` 的比例是 `52/52`，fallback 为 `0`。最终类型分布为 Wall `30`、Shelter `10`、Storage `6`、Lookout `6`；例如同一个 episode 中可出现 seeded Wall 被 `3/4/0/3` 的附近投票改选为 Shelter，或 seeded Lookout 被 `2/2/0/3` 保持为 Lookout。也就是说，protagonist 的 vote 输出不只是“产生了非零噪声”，而是已经真实参与营地类型决策。
 
  caveat 仍要保留：目前最后 trace 中完成的建筑仍主要是 Wall，非 Wall activation 能否稳定转成 completed Shelter/Storage/Lookout 还没有充分证据；seed136 已从 `checkpoint_gen375` 继续，专门验证“投票多样化”能否进一步变成“混合建筑落成”。
+
+### seed137：投票驱动的 Shelter 完工证据
+
+seed137 从 seed136 `checkpoint_gen407` 继续 gen408–439，并新增 completion-type logging。32 代结果：`149` 次真实送料、`19` 次 strict completion、`46/64` 个 nonzero-delivery episodes、`435` 次入库、`559/768` survivor-episodes；last5 为 `31` 送料、`4` completion、`10/10` nonzero。最关键的是 `19` 次 completion 的类型日志全部可归属：Wall `10`、Shelter `9`、Storage `0`、Lookout `0`。这首次证明 protagonist 投票不只是改变 activation 类型，也已经能形成真实完工的非 Wall 建筑；营地开始出现墙与庇护所混合结构。Storage/Lookout 已被激活过但尚未完工，仍是下一步目标。
