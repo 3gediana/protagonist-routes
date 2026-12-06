@@ -9,6 +9,7 @@
 #include "core/world/layers/object/ObjectLayer.h"
 #include "core/world/layers/terrain/TerrainLayer.h"
 
+#include <algorithm>
 #include <cmath>
 
 namespace neuro {
@@ -18,13 +19,19 @@ AttackCapability::AttackCapability(float attack_range,
                                    float energy_transfer_rate,
                                    float attack_cost,
                                    float attack_threshold,
-                                   bool exclude_same_archetype)
+                                   bool exclude_same_archetype,
+                                   float group_defense_radius,
+                                   float group_defense_per_ally,
+                                   float group_defense_max_reduction)
     : attack_range_(attack_range),
       damage_factor_(damage_factor),
       energy_transfer_rate_(energy_transfer_rate),
       attack_cost_(attack_cost),
       attack_threshold_(attack_threshold),
-      exclude_same_archetype_(exclude_same_archetype) {}
+      exclude_same_archetype_(exclude_same_archetype),
+      group_defense_radius_(group_defense_radius),
+      group_defense_per_ally_(group_defense_per_ally),
+      group_defense_max_reduction_(group_defense_max_reduction) {}
 
 std::size_t AttackCapability::consumedOutputs() const {
     return 3;
@@ -108,24 +115,47 @@ void AttackCapability::apply(IAgent& agent, IWorld& world, std::span<const float
         const float dot = attack_dir.x * dir_to_other.x + attack_dir.y * dir_to_other.y;
         if (dot < 0.3f) continue;
 
+        // Prey group defense, victim-centric: same-archetype allies near the
+        // victim blunt melee the same way they blunt predator hunting, so
+        // attackers cannot bypass herd protection through the melee channel.
+        float victim_defense_mult = 1.0f;
+        if (group_defense_radius_ > 0.0f && group_defense_per_ally_ > 0.0f
+            && group_defense_max_reduction_ > 0.0f && other_concrete != nullptr) {
+            int defenders = 0;
+            const float radius_sq = group_defense_radius_ * group_defense_radius_;
+            for (const auto* ally : agent_layer->agents()) {
+                if (ally == other || ally == &agent || !ally->alive()) continue;
+                const auto* ally_concrete = dynamic_cast<const Agent*>(ally);
+                if (ally_concrete == nullptr
+                    || ally_concrete->archetypeTag() != other_concrete->archetypeTag()) continue;
+                const float adx = ally->position().x - other_pos.x;
+                const float ady = ally->position().y - other_pos.y;
+                if (adx * adx + ady * ady <= radius_sq) ++defenders;
+            }
+            const float reduction = std::min(group_defense_max_reduction_,
+                                             group_defense_per_ally_ * static_cast<float>(defenders));
+            victim_defense_mult = std::max(0.0f, 1.0f - reduction);
+        }
+        const float victim_damage = damage * victim_defense_mult;
+
         const float prev_energy = other->energy();
-        other->setEnergy(prev_energy - damage);
-        total_damage_dealt += damage;
+        other->setEnergy(prev_energy - victim_damage);
+        total_damage_dealt += victim_damage;
         // Two-stage prey flee: note last combat damage on the victim.
         if (auto* victim = dynamic_cast<Agent*>(other)) {
             victim->noteDamageReceived(world.currentTimeSeconds());
         }
 
-        const float gained = damage * energy_transfer_rate_;
+        const float gained = victim_damage * energy_transfer_rate_;
         agent.setEnergy(agent.energy() + gained);
 
         world.eventBus().publish(events::Event{
             events::EventType::AgentAttacked,
-            events::AgentAttacked{agent.id(), other->id(), damage},
+            events::AgentAttacked{agent.id(), other->id(), victim_damage},
             world.currentTick()});
 
         if (auto* attacker = dynamic_cast<Agent*>(&agent)) {
-            attacker->noteDamageDealt(damage);
+            attacker->noteDamageDealt(victim_damage);
         }
 
         if (other->energy() <= 0.0f && prev_energy > 0.0f) {

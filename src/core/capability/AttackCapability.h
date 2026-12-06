@@ -11,7 +11,10 @@ public:
                      float energy_transfer_rate,
                      float attack_cost,
                      float attack_threshold = 0.5f,
-                     bool exclude_same_archetype = false);
+                     bool exclude_same_archetype = false,
+                     float group_defense_radius = 0.0f,
+                     float group_defense_per_ally = 0.0f,
+                     float group_defense_max_reduction = 0.0f);
 
     std::size_t consumedOutputs() const override;
     void apply(IAgent& agent, IWorld& world, std::span<const float> outputs, float dt) override;
@@ -24,6 +27,9 @@ private:
     float attack_cost_;
     float attack_threshold_;
     bool exclude_same_archetype_;
+    float group_defense_radius_;
+    float group_defense_per_ally_;
+    float group_defense_max_reduction_;
 };
 
 }  // namespace neuro
