@@ -45,7 +45,7 @@ void EdgeExposureLayer::tick(IWorld& world, float dt) {
             Vec2 push{0.0f, 0.0f};
             const auto side_exposure = [&](float dist) {
                 const float side_linear = 1.0f - std::max(0.0f, dist) / coeffs_.margin;
-                return side_linear * side_linear;
+                return side_linear;
             };
             if (pos.x < coeffs_.margin) push.x += side_exposure(pos.x);
             if (size.x - pos.x < coeffs_.margin) push.x -= side_exposure(size.x - pos.x);
