@@ -144,6 +144,12 @@ struct TrainingParams {
     // destination, but nothing rewarded the long walk in between, so
     // deposits stayed at 0. Oscillation pays 0; bounded by distance walked.
     float approach_worksite_reward{0.01f};
+    // Optional dense gradient toward edible resources while hungry. Unlike
+    // HungerForageSeekCapability this pays reward only; movement remains
+    // brain-controlled, so it can test whether reward shaping can replace
+    // positional scaffolding.
+    float approach_food_reward{0.0f};
+    float approach_food_energy_threshold{60.0f};
     // D-136 audit round 3 (metric-mechanism binding): one-shot bonus the
     // FIRST time an agent completes each distinct goal type in an episode.
     // Fitness was dominated by eat/drink/survive volume, so selection barely
@@ -636,6 +642,8 @@ TrainingParams loadTrainingParams(const config::Config& config) {
     params.worksite_proximity_reward = config.getOr<float>("reward.worksite_proximity_reward", params.worksite_proximity_reward);
     params.approach_tree_reward = config.getOr<float>("reward.approach_tree_reward", params.approach_tree_reward);
     params.approach_worksite_reward = config.getOr<float>("reward.approach_worksite_reward", params.approach_worksite_reward);
+    params.approach_food_reward = config.getOr<float>("reward.approach_food_reward", params.approach_food_reward);
+    params.approach_food_energy_threshold = config.getOr<float>("reward.approach_food_energy_threshold", params.approach_food_energy_threshold);
     params.repertoire_bonus = config.getOr<float>("reward.repertoire_bonus", params.repertoire_bonus);
     params.worksite_sighting_radius = config.getOr<float>("perception.worksite_sighting_radius", params.worksite_sighting_radius);
     params.worksite_proximity_cap_seconds = config.getOr<float>("reward.worksite_proximity_cap_seconds", params.worksite_proximity_cap_seconds);
@@ -1996,6 +2004,7 @@ void evaluatePopulation(World2D& world,
     // gradient; see params.approach_tree_reward.
     std::unordered_map<AgentId, float> prev_nearest_tree_dist;
     std::unordered_map<AgentId, float> prev_nearest_site_dist;
+    std::unordered_map<AgentId, float> prev_nearest_food_dist;
     std::unordered_map<AgentId, std::uint32_t> repertoire_paid_mask;
     // Audit § 4.4 / 4.2 fix: each (listener, emitter, emit_tick) tuple
     // generates exactly one peer_signal_heard episodic event, so the
@@ -2328,6 +2337,26 @@ void evaluatePopulation(World2D& world,
                             }
                             dist_it->second = cur_dist;
                         }
+                    }
+                }
+                if (params.approach_food_reward > 0.0f && resource_layer != nullptr) {
+                    if (concrete->energy() >= params.approach_food_energy_threshold) {
+                        prev_nearest_food_dist.erase(agent->id());
+                    } else if (const auto nearest = resource_layer->nearestAvailableMatching(
+                                   concrete->position(),
+                                   [concrete](ResourceKind kind) { return concrete->eatEfficiencyOf(kind) > 0.0f; });
+                               nearest.has_value()) {
+                        const float cur_dist = nearest->distance;
+                        auto [food_it, food_inserted] = prev_nearest_food_dist.try_emplace(agent->id(), cur_dist);
+                        if (!food_inserted) {
+                            const float closer_by = food_it->second - cur_dist;
+                            if (closer_by > 0.0f) {
+                                add_reward_component(static_cast<double>(params.approach_food_reward) * static_cast<double>(closer_by), behavior.reward_approach_sum);
+                            }
+                            food_it->second = cur_dist;
+                        }
+                    } else {
+                        prev_nearest_food_dist.erase(agent->id());
                     }
                 }
                 // D-136 audit round 2: carry-to-worksite gradient (see
