@@ -339,6 +339,9 @@ struct BehaviorAccumulator {
     std::size_t deposits_total{0};
     std::size_t deposits_stick{0};
     std::size_t deposits_stone{0};
+    std::size_t worksite_material_deposits_total{0};
+    std::size_t worksite_material_deposits_stick{0};
+    std::size_t worksite_material_deposits_stone{0};
     std::size_t completed_worksites{0};
     std::size_t active_fires{0};
     std::size_t harvested_trees{0};
@@ -1037,6 +1040,9 @@ void mergeBehaviorAccumulator(BehaviorAccumulator& dst, const BehaviorAccumulato
     dst.deposits_total += src.deposits_total;
     dst.deposits_stick += src.deposits_stick;
     dst.deposits_stone += src.deposits_stone;
+    dst.worksite_material_deposits_total += src.worksite_material_deposits_total;
+    dst.worksite_material_deposits_stick += src.worksite_material_deposits_stick;
+    dst.worksite_material_deposits_stone += src.worksite_material_deposits_stone;
     dst.completed_worksites += src.completed_worksites;
     dst.active_fires += src.active_fires;
     dst.harvested_trees += src.harvested_trees;
@@ -2610,6 +2616,12 @@ void evaluatePopulation(World2D& world,
                             ? "deposited_stone"
                             : "deposited_stick";
                         record_episode(agent_pos, kind, 0.30f);
+                        ++behavior.worksite_material_deposits_total;
+                        if (deposit.material_type == static_cast<std::uint8_t>(ObjectType::Stone)) {
+                            ++behavior.worksite_material_deposits_stone;
+                        } else {
+                            ++behavior.worksite_material_deposits_stick;
+                        }
                         // L5 #8: pay storage_deposit_reward if this
                         // deposit landed in a completed Storage building.
                         // worksite_layer->sites() iteration is small (<8
@@ -4343,6 +4355,7 @@ int ProtagonistEcologyRuntime::runTraining() {
         return 1;
     }
     behavior_csv << "generation,episodes,total_protagonists,survived_protagonists,deposits_total,deposits_stick,deposits_stone,"
+                 << "worksite_material_deposits_total,worksite_material_deposits_stick,worksite_material_deposits_stone,"
                  << "completed_worksites,worksite_completion_events,active_fires,chop_attempts,chop_successes,"
                  << "craft_attempts,craft_successes,throw_attempts,throw_hits,hunt_attempts,hunt_successes,"
                  << "drank_water_events,signal_emits,signal_response_events,signal_co_attendance,cooperative_co_presence_seconds,"
@@ -4998,6 +5011,9 @@ int ProtagonistEcologyRuntime::runTraining() {
             behavior.deposits_total += r.behavior.deposits_total;
             behavior.deposits_stick += r.behavior.deposits_stick;
             behavior.deposits_stone += r.behavior.deposits_stone;
+            behavior.worksite_material_deposits_total += r.behavior.worksite_material_deposits_total;
+            behavior.worksite_material_deposits_stick += r.behavior.worksite_material_deposits_stick;
+            behavior.worksite_material_deposits_stone += r.behavior.worksite_material_deposits_stone;
             behavior.completed_worksites += r.behavior.completed_worksites;
             behavior.worksite_completion_events += r.behavior.worksite_completion_events;
             behavior.active_fires += r.behavior.active_fires;
@@ -5527,6 +5543,9 @@ int ProtagonistEcologyRuntime::runTraining() {
                      << behavior.deposits_total << ','
                      << behavior.deposits_stick << ','
                      << behavior.deposits_stone << ','
+                     << behavior.worksite_material_deposits_total << ','
+                     << behavior.worksite_material_deposits_stick << ','
+                     << behavior.worksite_material_deposits_stone << ','
                      << behavior.completed_worksites << ','
                      << behavior.worksite_completion_events << ','
                      << behavior.active_fires << ','
