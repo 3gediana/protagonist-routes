@@ -86,20 +86,25 @@ void InterventionDirectorLayer::tick(IWorld& world, float dt) {
         return;
     }
 
-    const Request request = pending_.front();
-    if (!canExecute(request, world)) {
+    // Execute the highest-priority request that is currently feasible. In
+    // particular, a heavy stone waiting for a carrier pair must not block
+    // ordinary stone scaffolding behind it in the queue.
+    for (auto it = pending_.begin(); it != pending_.end(); ++it) {
+        if (!canExecute(*it, world)) {
+            continue;
+        }
+        if (execute(*it, world)) {
+            const Request executed = *it;
+            pending_.erase(it);
+            budget_ = std::max(0.0f, budget_ - executed.cost);
+            stress_ = std::min(max_stress_, stress_ + executed.stress);
+            last_execution_time_seconds_ = world.currentTimeSeconds();
+            world.eventBus().publish(events::Event{events::EventType::InterventionTriggered,
+                                                   events::InterventionTriggered{executed.source, "director"},
+                                                   world.currentTick(),
+                                                   world.currentTimeSeconds()});
+        }
         return;
-    }
-
-    if (execute(request, world)) {
-        pending_.pop_front();
-        budget_ = std::max(0.0f, budget_ - request.cost);
-        stress_ = std::min(max_stress_, stress_ + request.stress);
-        last_execution_time_seconds_ = world.currentTimeSeconds();
-        world.eventBus().publish(events::Event{events::EventType::InterventionTriggered,
-                                               events::InterventionTriggered{request.source, "director"},
-                                               world.currentTick(),
-                                               world.currentTimeSeconds()});
     }
 }
 
@@ -147,7 +152,7 @@ bool InterventionDirectorLayer::canExecute(const Request& request, const IWorld&
             // Wait for a real assembly opportunity instead of spending the
             // scarce heavy-stone intervention at a moment when every
             // protagonist is already dispersed or carrying light materials.
-            // For a two-carrier team a pair within 5.5m can form inside the
+            // For a two-carrier team a pair within 6m can form inside the
             // carriage layer's 3m centroid tolerance when the object is
             // staged near the pair midpoint.
             std::vector<Agent*> empty_protagonists;
@@ -159,7 +164,7 @@ bool InterventionDirectorLayer::canExecute(const Request& request, const IWorld&
             for (auto* first : empty_protagonists) {
                 for (auto* second : empty_protagonists) {
                     if (first != second
-                        && Vec2::distanceSquared(first->position(), second->position()) <= 5.5f * 5.5f) {
+                        && Vec2::distanceSquared(first->position(), second->position()) <= 6.0f * 6.0f) {
                         return true;
                     }
                 }
@@ -336,7 +341,7 @@ bool InterventionDirectorLayer::execute(const Request& request, IWorld& world) {
                              for (auto* second : pool) {
                                  if (first == second) continue;
                                  const float dist_sq = Vec2::distanceSquared(first->position(), second->position());
-                                 if (dist_sq <= 5.5f * 5.5f && dist_sq < best_pair_dist_sq) {
+                                 if (dist_sq <= 6.0f * 6.0f && dist_sq < best_pair_dist_sq) {
                                      best_pair_dist_sq = dist_sq;
                                      best_midpoint = (first->position() + second->position()) * 0.5f;
                                      found_pair = true;
