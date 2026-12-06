@@ -1465,12 +1465,40 @@ std::unique_ptr<Agent> makeChildFromParents(const Agent& parent_a,
     auto child = makeNeatSpeciesAgent(new_agent_id, archetype, *child_neat, config, rng);
     if (child == nullptr) return nullptr;
 
-    // Place the child near the midpoint of its parents.
+    // Place the child near the midpoint of its parents. Small prey use a
+    // configurable dispersal kernel: without it, offspring born inside a
+    // predator corner trap inherit the trap spatially before evolution can
+    // act on their behavior.
     const Vec2 pa = parent_a.position();
     const Vec2 pb = parent_b.position();
-    std::uniform_real_distribution<float> jitter(-1.5f, 1.5f);
-    child->setPosition(Vec2{(pa.x + pb.x) * 0.5f + jitter(rng),
-                            (pa.y + pb.y) * 0.5f + jitter(rng)});
+    const float mid_x = (pa.x + pb.x) * 0.5f;
+    const float mid_y = (pa.y + pb.y) * 0.5f;
+    const bool small_prey = archetype == SpeciesArchetype::SmallForager
+                         || archetype == SpeciesArchetype::Rabbit;
+    const float dispersal_radius = small_prey
+        ? config.population.small_prey_juvenile_dispersal_radius
+        : 1.5f;
+    if (dispersal_radius > 1.5f) {
+        std::uniform_real_distribution<float> angle_dist(0.0f, 6.28318530718f);
+        std::uniform_real_distribution<float> radius_dist(0.0f, dispersal_radius);
+        Vec2 pos{mid_x, mid_y};
+        for (int attempt = 0; attempt < 12; ++attempt) {
+            const float angle = angle_dist(rng);
+            const float radius = radius_dist(rng);
+            pos = Vec2{mid_x + std::cos(angle) * radius,
+                       mid_y + std::sin(angle) * radius};
+            if (pos.x >= 0.0f && pos.x <= config.world_size.x
+                && pos.y >= 0.0f && pos.y <= config.world_size.y) {
+                break;
+            }
+        }
+        pos.x = std::clamp(pos.x, 0.0f, config.world_size.x);
+        pos.y = std::clamp(pos.y, 0.0f, config.world_size.y);
+        child->setPosition(pos);
+    } else {
+        std::uniform_real_distribution<float> jitter(-1.5f, 1.5f);
+        child->setPosition(Vec2{mid_x + jitter(rng), mid_y + jitter(rng)});
+    }
 
     // Copy archetype tag and assign max_age (with jitter for spread).
     stampLifecycleAndLineage(*child, archetype, config, /*lineage=*/0, rng);
