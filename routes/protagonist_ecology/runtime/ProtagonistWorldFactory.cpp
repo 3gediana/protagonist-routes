@@ -127,7 +127,8 @@ void seedRouteObjects(ObjectLayer& objects,
 
 }  // namespace
 
-std::unique_ptr<World2D> createBootstrapWorld(const ProtagonistEcologyConfig& config) {
+std::unique_ptr<World2D> createBootstrapWorld(const ProtagonistEcologyConfig& config,
+                                                 bool collect_born_children) {
     auto world = std::make_unique<World2D>(WorldId{1}, config.world_size);
     const bool live_role = config.isLiveRole();
     const bool enable_curriculum_supply = !live_role && config.base.enabled && config.objects.enabled && config.nursery_supply.enabled;
@@ -386,6 +387,7 @@ std::unique_ptr<World2D> createBootstrapWorld(const ProtagonistEcologyConfig& co
     if (config.population.enabled) {
         PopulationLayer::Coefficients pc;
         pc.protagonist_reproduction_enabled = config.population.protagonist_inworld_reproduction_enabled;
+        pc.collect_born_children = collect_born_children;
         pc.reproduction_check_interval     = config.population.reproduction_check_interval;
         pc.reproduction_radius             = config.population.reproduction_radius;
         pc.reproduction_min_energy         = config.population.reproduction_min_energy;

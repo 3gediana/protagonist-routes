@@ -4890,7 +4890,8 @@ int ProtagonistEcologyRuntime::runTraining() {
                     applyTaskTemplate(generation_route, episode_params, *tpl);
                     episode_results[episode].template_idx = static_cast<int>(selected_idx);
                 }
-                auto world = createBootstrapWorld(generation_route);
+                auto world = createBootstrapWorld(generation_route,
+                                                  /*collect_born_children=*/true);
 
                 // Stone Bootstrap commit 2: pre-seed this episode's
                 // NurseryProgressionLayer from the runtime-level

@@ -270,16 +270,18 @@ void PopulationLayer::tick(IWorld& world, float dt) {
                     candidates[i].agent->incrementOffspringCount();
                     candidates[j].agent->incrementOffspringCount();
                     used[i] = used[j] = true;
-                    try {
-                        if (child->genomeArchive() != nullptr) {
-                            auto cloned = child->genomeArchive()->clone();
-                            if (cloned != nullptr) {
-                                born_children_.push_back(BornChild{
-                                    child->archetypeTag(), new_gid, new_aid, std::move(cloned)});
+                    if (coeffs_.collect_born_children) {
+                        try {
+                            if (child->genomeArchive() != nullptr) {
+                                auto cloned = child->genomeArchive()->clone();
+                                if (cloned != nullptr) {
+                                    born_children_.push_back(BornChild{
+                                        child->archetypeTag(), new_gid, new_aid, std::move(cloned)});
+                                }
                             }
+                        } catch (...) {
+                            spdlog::error("PopulationLayer born-child clone failed");
                         }
-                    } catch (...) {
-                        spdlog::error("PopulationLayer born-child clone failed");
                     }
                     new_agents.push_back(std::move(child));
                     ++total_births_;
