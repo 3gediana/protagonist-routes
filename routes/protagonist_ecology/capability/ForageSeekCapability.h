@@ -14,7 +14,8 @@ public:
                          float seek_speed,
                          float cost,
                          float threat_abort_radius,
-                         float hunger_threshold);
+                         float hunger_threshold,
+                         bool include_meat = false);
 
     std::size_t consumedOutputs() const override { return 0; }
     void apply(IAgent& agent, IWorld& world, std::span<const float> outputs, float dt) override;
@@ -27,6 +28,7 @@ private:
     float cost_;
     float threat_abort_radius_;
     float hunger_threshold_;
+    bool include_meat_;
 };
 
 }  // namespace neuro::routes::protagonist

@@ -512,6 +512,7 @@ struct BackgroundBrainConfig {
     bool mate_seek_enabled{false};
     bool prey_seek_enabled{false};
     bool forage_seek_enabled{false};
+    bool carrion_seek_enabled{false};
     float prey_seek_sense_radius{110.0f};
     float forage_seek_hunger_threshold{0.08f};
     bool cave_perception_enabled{false};

@@ -17,13 +17,15 @@ ForageSeekCapability::ForageSeekCapability(float sense_radius,
                                            float seek_speed,
                                            float cost,
                                            float threat_abort_radius,
-                                           float hunger_threshold)
+                                           float hunger_threshold,
+                                           bool include_meat)
     : sense_radius_(sense_radius),
       local_radius_(local_radius),
       seek_speed_(seek_speed),
       cost_(cost),
       threat_abort_radius_(threat_abort_radius),
-      hunger_threshold_(hunger_threshold) {}
+      hunger_threshold_(hunger_threshold),
+      include_meat_(include_meat) {}
 
 void ForageSeekCapability::apply(IAgent& agent, IWorld& world, std::span<const float> /*outputs*/, float dt) {
     auto* concrete = dynamic_cast<Agent*>(&agent);
@@ -40,7 +42,7 @@ void ForageSeekCapability::apply(IAgent& agent, IWorld& world, std::span<const f
     float best_score = std::numeric_limits<float>::max();
     for (const auto& resource : resources->resources()) {
         if (!resource.available || resource.amount <= 0.5f) continue;
-        if (resource.kind == ResourceKind::Meat) continue;
+        if (resource.kind == ResourceKind::Meat && !include_meat_) continue;
         const float efficiency = concrete->eatEfficiencyOf(resource.kind);
         if (efficiency <= 0.05f) continue;
         const float distance = Vec2::distance(self_pos, resource.position);

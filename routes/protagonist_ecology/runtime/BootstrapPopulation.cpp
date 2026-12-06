@@ -992,6 +992,11 @@ std::unique_ptr<Agent> makeNeatSpeciesAgent(AgentId id,
             case SpeciesArchetype::Omnivore:
                 agent->addCapability(std::make_unique<ForageSeekCapability>(90.0f, 3.7f, 1.0f, 0.0008f, 14.0f, hunger));
                 break;
+            case SpeciesArchetype::Scavenger:
+                if (config.background.carrion_seek_enabled) {
+                    agent->addCapability(std::make_unique<ForageSeekCapability>(130.0f, 4.5f, 1.5f, 0.0007f, 15.0f, hunger, true));
+                }
+                break;
             case SpeciesArchetype::Rabbit:
                 agent->addCapability(std::make_unique<ForageSeekCapability>(90.0f, 2.8f, 1.4f, 0.0006f, 15.0f, hunger));
                 break;
