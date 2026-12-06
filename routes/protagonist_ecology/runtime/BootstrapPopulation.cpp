@@ -551,7 +551,8 @@ std::unique_ptr<Agent> makeProtagonistAgent(AgentId id,
     // so this does NOT change the action dimension.
     agent->addCapability(std::make_unique<CaveHideCapability>());
     if (config.protagonist.goal_action_assist_enabled) {
-        agent->addCapability(std::make_unique<GoalActionAssistCapability>(5.0f, kPickRadius));
+        agent->addCapability(std::make_unique<GoalActionAssistCapability>(
+            5.0f, kPickRadius, config.protagonist.goal_action_assist_probability));
     }
     agent->addCapability(std::make_unique<EatCapability>(kEatRadius, kEatRate));
     if (config.signal.enabled) {
