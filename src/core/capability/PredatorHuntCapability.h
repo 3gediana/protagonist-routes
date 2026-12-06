@@ -13,7 +13,11 @@ public:
                          bool exclude_same_archetype = false,
                          float group_defense_radius = 0.0f,
                          float group_defense_per_ally = 0.0f,
-                         float group_defense_max_reduction = 0.0f);
+                         float group_defense_max_reduction = 0.0f,
+                         float pack_hunt_radius = 0.0f,
+                         float pack_hunt_base_mult = 1.0f,
+                         float pack_hunt_per_predator = 0.0f,
+                         float pack_hunt_max_mult = 1.0f);
 
     std::size_t consumedOutputs() const override;
     void apply(IAgent& agent, IWorld& world, std::span<const float> outputs, float dt) override;
@@ -28,6 +32,10 @@ private:
     float group_defense_radius_;
     float group_defense_per_ally_;
     float group_defense_max_reduction_;
+    float pack_hunt_radius_;
+    float pack_hunt_base_mult_;
+    float pack_hunt_per_predator_;
+    float pack_hunt_max_mult_;
 
 public:
     static inline std::atomic<std::size_t> hunt_attempts{0};

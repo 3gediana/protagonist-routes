@@ -19,12 +19,20 @@ PredatorHuntCapability::PredatorHuntCapability(float hunt_radius, float damage, 
                                                  bool exclude_same_archetype,
                                                  float group_defense_radius,
                                                  float group_defense_per_ally,
-                                                 float group_defense_max_reduction)
+                                                 float group_defense_max_reduction,
+                                                 float pack_hunt_radius,
+                                                 float pack_hunt_base_mult,
+                                                 float pack_hunt_per_predator,
+                                                 float pack_hunt_max_mult)
     : hunt_radius_(hunt_radius), damage_(damage), energy_gain_(energy_gain), cost_(cost),
       exclude_same_archetype_(exclude_same_archetype),
       group_defense_radius_(group_defense_radius),
       group_defense_per_ally_(group_defense_per_ally),
-      group_defense_max_reduction_(group_defense_max_reduction) {}
+      group_defense_max_reduction_(group_defense_max_reduction),
+      pack_hunt_radius_(pack_hunt_radius),
+      pack_hunt_base_mult_(pack_hunt_base_mult),
+      pack_hunt_per_predator_(pack_hunt_per_predator),
+      pack_hunt_max_mult_(pack_hunt_max_mult) {}
 
 std::size_t PredatorHuntCapability::consumedOutputs() const {
     return 1;
@@ -126,8 +134,30 @@ void PredatorHuntCapability::apply(IAgent& agent, IWorld& world, std::span<const
                 group_defense_mult = std::max(0.0f, 1.0f - reduction);
             }
 
+            // Pack-hunt pressure on large herbivores (archetype tag 1):
+            // thick hide and stamina make big prey nearly invincible to a
+            // lone attacker, but every additional predator engaging the same
+            // victim from close range overwhelms its defense. This creates
+            // the selection pressure for cooperative hunting without any
+            // direct reward shaping: solo hunts on big game become
+            // energetically futile, coordinated ones succeed.
+            float pack_hunt_mult = 1.0f;
+            if (pack_hunt_radius_ > 0.0f && other_concrete->archetypeTag() == 1) {
+                int engaging_predators = 0;
+                const float pr_sq = pack_hunt_radius_ * pack_hunt_radius_;
+                for (const auto* pred : agent_layer->agents()) {
+                    if (pred == &agent || !pred->alive() || !pred->isPredator()) continue;
+                    const float pdx = pred->position().x - other->position().x;
+                    const float pdy = pred->position().y - other->position().y;
+                    if (pdx * pdx + pdy * pdy <= pr_sq) ++engaging_predators;
+                }
+                pack_hunt_mult = std::min(pack_hunt_max_mult_,
+                    pack_hunt_base_mult_ + pack_hunt_per_predator_ * static_cast<float>(engaging_predators));
+            }
+
             const float actual_damage = base_damage * time_damage_mult * shelter_mult
-                                        * stealth_mult * satiety_mult * group_defense_mult * dt;
+                                        * stealth_mult * satiety_mult * group_defense_mult
+                                        * pack_hunt_mult * dt;
             float actual_gain = base_gain * time_damage_mult * satiety_mult * group_defense_mult * dt;
             actual_gain *= 0.85f + 0.3f * concrete->dietPreference();
             // Two-stage prey flee: note last combat damage on the victim.

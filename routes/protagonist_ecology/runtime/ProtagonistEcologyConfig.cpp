@@ -384,6 +384,10 @@ ProtagonistEcologyConfig ProtagonistEcologyConfig::fromConfig(const config::Conf
     out.population.group_defense_radius = config.getOr<float>("world.population.group_defense_radius", out.population.group_defense_radius);
     out.population.group_defense_per_ally = config.getOr<float>("world.population.group_defense_per_ally", out.population.group_defense_per_ally);
     out.population.group_defense_max_reduction = config.getOr<float>("world.population.group_defense_max_reduction", out.population.group_defense_max_reduction);
+    out.population.pack_hunt_radius = config.getOr<float>("world.population.pack_hunt_radius", out.population.pack_hunt_radius);
+    out.population.pack_hunt_base_mult = config.getOr<float>("world.population.pack_hunt_base_mult", out.population.pack_hunt_base_mult);
+    out.population.pack_hunt_per_predator = config.getOr<float>("world.population.pack_hunt_per_predator", out.population.pack_hunt_per_predator);
+    out.population.pack_hunt_max_mult = config.getOr<float>("world.population.pack_hunt_max_mult", out.population.pack_hunt_max_mult);
     out.population.seed = static_cast<std::uint32_t>(config.getOr<int>("world.population.seed", static_cast<int>(out.population.seed)));
     out.population.max_spawns_per_tick = static_cast<std::size_t>(config.getOr<int>("world.population.max_spawns_per_tick", static_cast<int>(out.population.max_spawns_per_tick)));
     out.population.max_age_protagonist     = config.getOr<double>("world.population.max_age_protagonist",     out.population.max_age_protagonist);

@@ -324,6 +324,14 @@ struct PopulationConfig {
     float group_defense_radius{0.0f};
     float group_defense_per_ally{0.0f};
     float group_defense_max_reduction{0.0f};
+    // Pack-hunt pressure on large herbivores: solo damage multiplier on big
+    // prey drops to pack_hunt_base_mult; each extra predator near the victim
+    // adds pack_hunt_per_predator up to pack_hunt_max_mult. Creates the
+    // selection pressure for cooperative hunting. Radius 0 disables.
+    float pack_hunt_radius{0.0f};
+    float pack_hunt_base_mult{1.0f};
+    float pack_hunt_per_predator{0.0f};
+    float pack_hunt_max_mult{1.0f};
     std::uint32_t seed{0};
     // L4 perf throttle: max spawns per reproduction tick (default 1).
     std::size_t max_spawns_per_tick{1};

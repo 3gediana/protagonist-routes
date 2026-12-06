@@ -22,7 +22,11 @@ AttackCapability::AttackCapability(float attack_range,
                                    bool exclude_same_archetype,
                                    float group_defense_radius,
                                    float group_defense_per_ally,
-                                   float group_defense_max_reduction)
+                                   float group_defense_max_reduction,
+                                   float pack_hunt_radius,
+                                   float pack_hunt_base_mult,
+                                   float pack_hunt_per_predator,
+                                   float pack_hunt_max_mult)
     : attack_range_(attack_range),
       damage_factor_(damage_factor),
       energy_transfer_rate_(energy_transfer_rate),
@@ -31,7 +35,11 @@ AttackCapability::AttackCapability(float attack_range,
       exclude_same_archetype_(exclude_same_archetype),
       group_defense_radius_(group_defense_radius),
       group_defense_per_ally_(group_defense_per_ally),
-      group_defense_max_reduction_(group_defense_max_reduction) {}
+      group_defense_max_reduction_(group_defense_max_reduction),
+      pack_hunt_radius_(pack_hunt_radius),
+      pack_hunt_base_mult_(pack_hunt_base_mult),
+      pack_hunt_per_predator_(pack_hunt_per_predator),
+      pack_hunt_max_mult_(pack_hunt_max_mult) {}
 
 std::size_t AttackCapability::consumedOutputs() const {
     return 3;
@@ -136,7 +144,21 @@ void AttackCapability::apply(IAgent& agent, IWorld& world, std::span<const float
                                              group_defense_per_ally_ * static_cast<float>(defenders));
             victim_defense_mult = std::max(0.0f, 1.0f - reduction);
         }
-        const float victim_damage = damage * victim_defense_mult;
+        float pack_hunt_mult = 1.0f;
+        if (pack_hunt_radius_ > 0.0f && other_concrete != nullptr
+            && other_concrete->archetypeTag() == 1) {
+            int engaging_predators = 0;
+            const float pr_sq = pack_hunt_radius_ * pack_hunt_radius_;
+            for (const auto* pred : agent_layer->agents()) {
+                if (pred == &agent || !pred->alive() || !pred->isPredator()) continue;
+                const float pdx = pred->position().x - other->position().x;
+                const float pdy = pred->position().y - other->position().y;
+                if (pdx * pdx + pdy * pdy <= pr_sq) ++engaging_predators;
+            }
+            pack_hunt_mult = std::min(pack_hunt_max_mult_,
+                pack_hunt_base_mult_ + pack_hunt_per_predator_ * static_cast<float>(engaging_predators));
+        }
+        const float victim_damage = damage * victim_defense_mult * pack_hunt_mult;
 
         const float prev_energy = other->energy();
         other->setEnergy(prev_energy - victim_damage);
