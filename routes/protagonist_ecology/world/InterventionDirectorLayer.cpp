@@ -262,12 +262,25 @@ bool InterventionDirectorLayer::execute(const Request& request, IWorld& world) {
                              empty_protagonists.push_back(agent);
                          }
                      }
+                     std::vector<Agent*> directional_protagonists;
+                     if (worksite_ != nullptr) {
+                         for (auto* agent : empty_protagonists) {
+                             for (const auto& site : worksite_->sites()) {
+                                 if (site.active && !site.completed
+                                     && Vec2::distanceSquared(agent->position(), site.position) <= 28.0f * 28.0f) {
+                                     directional_protagonists.push_back(agent);
+                                     break;
+                                 }
+                             }
+                         }
+                     }
+                     const auto& cluster_pool = directional_protagonists.size() >= 2 ? directional_protagonists : empty_protagonists;
                      Vec2 best_centroid{};
                      std::size_t best_cluster_size = 0;
-                     for (auto* anchor : empty_protagonists) {
+                     for (auto* anchor : cluster_pool) {
                          Vec2 centroid = anchor->position();
                          std::size_t cluster_size = 1;
-                         for (auto* peer : empty_protagonists) {
+                         for (auto* peer : cluster_pool) {
                              if (peer == anchor) continue;
                              if (Vec2::distanceSquared(peer->position(), anchor->position()) <= 6.0f * 6.0f) {
                                  centroid += peer->position();
