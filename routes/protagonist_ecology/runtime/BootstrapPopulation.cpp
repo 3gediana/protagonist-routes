@@ -1042,6 +1042,10 @@ std::unique_ptr<Agent> makeBackgroundForager(AgentId id,
                                              std::mt19937& rng) {
     constexpr float kInitialEnergy = 95.0f;
     std::size_t sensory_dim = 5;
+    if (config.background.cave_perception_enabled) {
+        sensory_dim += CavePerception::kDim;
+    }
+
     auto genome = FixedTopologyGenome::random(
         genome_id,
         sensory_dim,
@@ -1061,7 +1065,11 @@ std::unique_ptr<Agent> makeBackgroundForager(AgentId id,
 
     agent->addPerception(std::make_unique<SelfPerception>(kInitialEnergy, 3000.0));
     agent->addPerception(std::make_unique<NearestFoodPerception>());
+    if (config.background.cave_perception_enabled) {
+        agent->addPerception(std::make_unique<CavePerception>());
+    }
     agent->addCapability(std::make_unique<MoveCapability>(1.7f, 0.004f, 0.001f, 20));
+
     agent->addCapability(std::make_unique<EatCapability>(4.0f, 42.0f));
     agent->addCapability(std::make_unique<DriveTickCapability>(/*sense_radius=*/18.0f));
     // L1 (Final Blueprint): thermal regulation R-001 for forager.
@@ -1075,6 +1083,10 @@ std::unique_ptr<Agent> makeBackgroundPredator(AgentId id,
                                               std::mt19937& rng) {
     constexpr float kInitialEnergy = 110.0f;
     std::size_t sensory_dim = 5;
+    if (config.background.cave_perception_enabled) {
+        sensory_dim += CavePerception::kDim;
+    }
+
     auto genome = FixedTopologyGenome::random(
         genome_id,
         sensory_dim,
@@ -1095,7 +1107,11 @@ std::unique_ptr<Agent> makeBackgroundPredator(AgentId id,
     agent->setPredator(true);
     agent->addPerception(std::make_unique<SelfPerception>(kInitialEnergy, 3000.0));
     agent->addPerception(std::make_unique<NearestFoodPerception>());
+    if (config.background.cave_perception_enabled) {
+        agent->addPerception(std::make_unique<CavePerception>());
+    }
     agent->addCapability(std::make_unique<MoveCapability>(2.0f, 0.006f, 0.0012f, 20));
+
     agent->addCapability(std::make_unique<PredatorHuntCapability>(5.0f, 12.0f, 8.0f, 0.02f));
     if (config.background.prey_seek_enabled) {
         agent->addCapability(std::make_unique<PreySeekCapability>(config.background.prey_seek_sense_radius, 4.0f, 0.9f, 0.0009f));
