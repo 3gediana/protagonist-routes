@@ -61,6 +61,8 @@ enum class SignalAblation : std::uint8_t {
 struct SignalConfig {
     bool enabled{true};
     bool protagonist_emit_enabled{true};
+    float protagonist_emit_cost{0.01f};
+    float protagonist_emit_threshold{0.1f};
     std::size_t channels{2};
     std::size_t grid_resolution{64};
     float decay_rate{0.05f};

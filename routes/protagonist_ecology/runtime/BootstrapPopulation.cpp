@@ -346,7 +346,6 @@ std::unique_ptr<Agent> makeProtagonistAgent(AgentId id,
     constexpr float kMoveCost = 0.01f;
     constexpr float kMovementFactor = 0.002f;
     constexpr float kEatRadius = 6.0f;
-    constexpr float kSignalCost = 0.01f;
     constexpr float kSignalRadius = 16.0f;
     constexpr float kSocialSenseRadius = 24.0f;
     constexpr float kTreeSenseRadius = 30.0f;
@@ -603,8 +602,9 @@ std::unique_ptr<Agent> makeProtagonistAgent(AgentId id,
     if (config.signal.enabled) {
         agent->addCapability(std::make_unique<EmitSignalCapability>(
             config.signal.channels,
-            kSignalCost,
-            config.signal.protagonist_emit_enabled));
+            config.signal.protagonist_emit_cost,
+            config.signal.protagonist_emit_enabled,
+            config.signal.protagonist_emit_threshold));
     }
     if (config.water.enabled && config.survival.enabled) {
         agent->addCapability(std::make_unique<DrinkWaterCapability>());
