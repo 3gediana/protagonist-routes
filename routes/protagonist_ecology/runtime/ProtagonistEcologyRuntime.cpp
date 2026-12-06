@@ -4368,6 +4368,7 @@ int ProtagonistEcologyRuntime::runTraining() {
     fitness_csv << "generation,min_fitness,avg_fitness,best_fitness,me_coverage,me_qd_score,me_max_fitness\n";
 
     std::ofstream behavior_csv(run_dir / "protagonist_behaviors.csv", std::ios::out | std::ios::trunc);
+    std::ofstream episode_behavior_csv(run_dir / "protagonist_behaviors_by_episode.csv", std::ios::out | std::ios::trunc);
     if (!behavior_csv.is_open()) {
         LOG_ERROR("ProtagonistEcologyRuntime: failed to open protagonist behaviors output file");
         return 1;
@@ -4380,6 +4381,7 @@ int ProtagonistEcologyRuntime::runTraining() {
                  << "reward_survival,reward_food,reward_intrinsic,reward_approach,reward_goal_completion,reward_drive,"
                  << "reward_combat,reward_construction,reward_communication,reward_social,reward_hunt_credit,"
                  << "dnc_usage_mean_avg,dnc_write_peak_avg,dnc_read_peak_avg,dnc_precedence_peak_avg,dnc_samples\n";
+    episode_behavior_csv << "generation,episode,assist_probability,total_protagonists,survived_protagonists,deposits_total,worksite_material_deposits_total,worksite_material_deposits_stick,worksite_material_deposits_stone,worksite_completion_events,craft_successes,chop_successes,hunt_successes,throw_attempts,drank_water_events,active_fires,cooperative_co_presence_seconds,reward_construction,reward_goal_completion\n";
 
     std::ofstream species_csv(run_dir / "species_metrics.csv", std::ios::out | std::ios::trunc);
     if (!species_csv.is_open()) {
@@ -4735,6 +4737,7 @@ int ProtagonistEcologyRuntime::runTraining() {
             // episode (chop/build/craft/hunt/signal counts). Merged across
             // episodes into the generation-level archive after waitAll.
             std::unordered_map<GenomeId, BehaviorDescriptor> behavior_per_genome;
+            float goal_action_assist_probability{0.0f};
             // L1 #1 in-world reproduction → cross-episode NEAT pool. Drained
             // from this episode's PopulationLayer and grouped by background
             // species slot. Owning entries (genome_clone) are moved into
@@ -4883,6 +4886,7 @@ int ProtagonistEcologyRuntime::runTraining() {
                 }
 
                 EpisodeResult& result = episode_results[episode];
+                result.goal_action_assist_probability = generation_route.protagonist.goal_action_assist_probability;
                 evaluatePopulation(*world, generation_route, episode_params, population, background_view, result.behavior, stop_requested_, trace_recorder.get());
                 accumulateGenomeFitness(*world, population, result.fitness_sum);
                 if (split_unassisted_episode
@@ -5622,6 +5626,20 @@ int ProtagonistEcologyRuntime::runTraining() {
                      << dnc_read_peak_avg << ','
                      << dnc_precedence_peak_avg << ','
                      << behavior.dnc_samples << '\n';
+        for (std::size_t episode = 0; episode < episode_results.size(); ++episode) {
+            const auto& rb = episode_results[episode].behavior;
+            episode_behavior_csv << generation << ',' << episode << ','
+                                 << episode_results[episode].goal_action_assist_probability << ','
+                                 << rb.total_protagonists << ',' << rb.survived_protagonists << ','
+                                 << rb.deposits_total << ',' << rb.worksite_material_deposits_total << ','
+                                 << rb.worksite_material_deposits_stick << ',' << rb.worksite_material_deposits_stone << ','
+                                 << rb.worksite_completion_events << ',' << rb.craft_successes << ','
+                                 << rb.chop_successes << ',' << rb.hunt_successes << ',' << rb.throw_attempts << ','
+                                 << rb.drank_water_events << ',' << rb.active_fires << ','
+                                 << rb.cooperative_co_presence_seconds << ',' << rb.reward_construction_sum << ','
+                                 << rb.reward_goal_completion_sum << '\n';
+        }
+        episode_behavior_csv.flush();
         behavior_csv.flush();
 
         // ---- write species_metrics.csv (one row per species) ----
