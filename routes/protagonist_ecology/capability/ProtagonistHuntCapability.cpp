@@ -10,6 +10,7 @@
 #include "core/world/layers/object/ObjectLayer.h"
 
 #include <cmath>
+#include <unordered_set>
 
 namespace neuro::routes::protagonist {
 
@@ -113,7 +114,23 @@ void ProtagonistHuntCapability::apply(IAgent& agent, IWorld& world, std::span<co
             target->accumulateThreatDamage(agent.id(), actual_damage, now);
             const float window_total = target->threatDamageInWindow(now, kThreatWindow);
             if (window_total >= target->damageThreshold()) {
-                kill_contributors = target->threatDamageContributorCount(now, kThreatWindow);
+                // Count distinct PROTAGONIST contributors only: a wolf and a
+                // protagonist incidentally hitting the same prey is not
+                // cooperation among protagonists.
+                std::unordered_set<AgentId> protagonist_attackers;
+                for (const auto& hit : target->threatDamageHistory()) {
+                    if (now - hit.time > kThreatWindow || hit.time > now) continue;
+                    for (const auto* candidate : agent_layer->agents()) {
+                        if (candidate == nullptr || candidate->id() != hit.attacker) continue;
+                        const auto* cand_concrete = dynamic_cast<const Agent*>(candidate);
+                        if (cand_concrete != nullptr
+                            && dynamic_cast<const ProtagonistBrain*>(&cand_concrete->brain()) != nullptr) {
+                            protagonist_attackers.insert(hit.attacker);
+                        }
+                        break;
+                    }
+                }
+                kill_contributors = protagonist_attackers.size();
                 target->setEnergy(target->energy() - window_total);
                 target->clearThreatDamageWindow();
                 damage_landed = true;
