@@ -158,7 +158,11 @@ void PredatorHuntCapability::apply(IAgent& agent, IWorld& world, std::span<const
             const float actual_damage = base_damage * time_damage_mult * shelter_mult
                                         * stealth_mult * satiety_mult * group_defense_mult
                                         * pack_hunt_mult * dt;
-            float actual_gain = base_gain * time_damage_mult * satiety_mult * group_defense_mult * dt;
+            // Energy gain scales with pack_hunt_mult too: meat you cannot
+            // bite through does not feed you. Without this, solo attackers
+            // would harvest full energy while dealing negligible damage,
+            // removing the cooperative pressure entirely.
+            float actual_gain = base_gain * time_damage_mult * satiety_mult * group_defense_mult * pack_hunt_mult * dt;
             actual_gain *= 0.85f + 0.3f * concrete->dietPreference();
             // Two-stage prey flee: note last combat damage on the victim.
             const bool attack_landed = actual_damage > 0.0f;
