@@ -3297,11 +3297,12 @@ void evaluatePopulation(World2D& world,
 
         for (auto* agent : agent_layer->agents()) {
             if (agent == nullptr) continue;
-            const auto archetype_it = bg_archetype_by_id.find(agent->genomeId());
-            if (archetype_it == bg_archetype_by_id.end()) continue;
-            const SpeciesArchetype archetype = archetype_it->second;
             auto* concrete = dynamic_cast<Agent*>(agent);
             if (concrete == nullptr) continue;
+            const std::uint8_t archetype_tag = concrete->archetypeTag();
+            if (archetype_tag == static_cast<std::uint8_t>(SpeciesArchetype::Protagonist)
+                || archetype_tag > static_cast<std::uint8_t>(SpeciesArchetype::Rabbit)) continue;
+            const SpeciesArchetype archetype = static_cast<SpeciesArchetype>(archetype_tag);
 
             const bool is_predator = isPredatorArchetype(archetype);
             const bool is_herbivore = isHerbivoreArchetype(archetype);
@@ -3361,9 +3362,9 @@ void evaluatePopulation(World2D& world,
                         for (auto* peer : agent_layer->agents()) {
                             if (peer == nullptr || peer == agent) continue;
                             if (!peer->alive()) continue;
-                            const auto peer_it = bg_archetype_by_id.find(peer->genomeId());
-                            if (peer_it == bg_archetype_by_id.end()
-                                || peer_it->second != SpeciesArchetype::PackHunter) continue;
+                            const auto* peer_concrete = dynamic_cast<const Agent*>(peer);
+                            if (peer_concrete == nullptr
+                                || peer_concrete->archetypeTag() != static_cast<std::uint8_t>(SpeciesArchetype::PackHunter)) continue;
                             if (Vec2::distanceSquared(concrete->position(), peer->position()) <= pack_radius_sq) {
                                 ++pack_buddies;
                                 if (pack_buddies >= 3) break;
@@ -3386,8 +3387,9 @@ void evaluatePopulation(World2D& world,
                 for (auto* peer : agent_layer->agents()) {
                     if (peer == nullptr || peer == agent) continue;
                     if (!peer->alive()) continue;
-                    const auto peer_it = bg_archetype_by_id.find(peer->genomeId());
-                    if (peer_it == bg_archetype_by_id.end() || peer_it->second != archetype) continue;
+                    const auto* peer_concrete = dynamic_cast<const Agent*>(peer);
+                    if (peer_concrete == nullptr
+                        || peer_concrete->archetypeTag() != static_cast<std::uint8_t>(archetype)) continue;
                     if (Vec2::distanceSquared(concrete->position(), peer->position()) <= social_radius_sq) {
                         ++same_neighbours;
                         if (same_neighbours >= 4) break;
