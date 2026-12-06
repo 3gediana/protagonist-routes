@@ -868,8 +868,8 @@ std::unique_ptr<Agent> makeNeatSpeciesAgent(AgentId id,
             // to 0.2x during that window (apex sleeps it off).
             agent->setDietPreference(0.95f);
             agent->addCapability(std::make_unique<MoveCapability>(1.6f, 0.008f, 0.0014f, 20));
-            agent->addCapability(std::make_unique<PredatorHuntCapability>(6.0f, 18.0f, 14.0f, 0.025f));
-            agent->addCapability(std::make_unique<AttackCapability>(5.0f, 0.85f, 0.0f, 0.03f));
+            agent->addCapability(std::make_unique<PredatorHuntCapability>(6.0f, 18.0f, 14.0f, 0.025f, true));
+            agent->addCapability(std::make_unique<AttackCapability>(5.0f, 0.85f, 0.0f, 0.03f, 0.5f, true));
             // outputs: Move 2 + Hunt 1 + Attack 3 = 6
             break;
 
@@ -880,8 +880,8 @@ std::unique_ptr<Agent> makeNeatSpeciesAgent(AgentId id,
             // forcing emergent group attack.
             agent->setDietPreference(0.90f);
             agent->addCapability(std::make_unique<MoveCapability>(2.0f, 0.006f, 0.0012f, 20));
-            agent->addCapability(std::make_unique<PredatorHuntCapability>(5.0f, 4.0f, 5.0f, 0.02f));
-            agent->addCapability(std::make_unique<AttackCapability>(4.0f, 0.50f, 0.0f, 0.022f));
+            agent->addCapability(std::make_unique<PredatorHuntCapability>(5.0f, 4.0f, 5.0f, 0.02f, true));
+            agent->addCapability(std::make_unique<AttackCapability>(4.0f, 0.50f, 0.0f, 0.022f, 0.5f, true));
             // outputs: Move 2 + Hunt 1 + Attack 3 = 6
             break;
 
@@ -894,8 +894,8 @@ std::unique_ptr<Agent> makeNeatSpeciesAgent(AgentId id,
             // dissolves (handled in PredatorHuntCapability).
             agent->setDietPreference(0.92f);
             agent->addCapability(std::make_unique<MoveCapability>(2.6f, 0.009f, 0.0015f, 20));
-            agent->addCapability(std::make_unique<PredatorHuntCapability>(4.5f, 14.0f, 10.0f, 0.022f));
-            agent->addCapability(std::make_unique<AttackCapability>(3.5f, 0.75f, 0.0f, 0.028f));
+            agent->addCapability(std::make_unique<PredatorHuntCapability>(4.5f, 14.0f, 10.0f, 0.022f, true));
+            agent->addCapability(std::make_unique<AttackCapability>(3.5f, 0.75f, 0.0f, 0.028f, 0.5f, true));
             agent->addCapability(std::make_unique<StealthCapability>(3.0f, 0.05f));
             // outputs: Move 2 + Hunt 1 + Attack 3 + Stealth 0 = 6
             break;
@@ -914,8 +914,8 @@ std::unique_ptr<Agent> makeNeatSpeciesAgent(AgentId id,
             agent->addCapability(std::make_unique<MoveCapability>(2.2f, 0.004f, 0.001f, 20, /*aerial=*/true));
 
             agent->addCapability(std::make_unique<EatCapability>(5.0f, 54.0f));
-            agent->addCapability(std::make_unique<PredatorHuntCapability>(4.0f, 7.0f, 5.0f, 0.018f));
-            agent->addCapability(std::make_unique<AttackCapability>(3.0f, 0.10f, 0.0f, 0.018f));
+            agent->addCapability(std::make_unique<PredatorHuntCapability>(4.0f, 7.0f, 5.0f, 0.018f, true));
+            agent->addCapability(std::make_unique<AttackCapability>(3.0f, 0.10f, 0.0f, 0.018f, 0.5f, true));
             agent->addCapability(std::make_unique<FleeCapability>(8.0f, 0.8f, 0.012f, prey_flee_params));
             // outputs: Move 2 + Eat 0 + Hunt 1 + Attack 3 + Flee 1 = 7
             // NOTE: backgroundOutputDim must reflect this.
@@ -931,8 +931,8 @@ std::unique_ptr<Agent> makeNeatSpeciesAgent(AgentId id,
             agent->setDamageThreshold(6.0f);
             agent->addCapability(std::make_unique<MoveCapability>(1.7f, 0.005f, 0.0011f, 20));
             agent->addCapability(std::make_unique<EatCapability>(4.0f, 42.0f));
-            agent->addCapability(std::make_unique<PredatorHuntCapability>(4.0f, 7.0f, 5.0f, 0.02f));
-            agent->addCapability(std::make_unique<AttackCapability>(3.8f, 0.35f, 0.0f, 0.022f));
+            agent->addCapability(std::make_unique<PredatorHuntCapability>(4.0f, 7.0f, 5.0f, 0.02f, true));
+            agent->addCapability(std::make_unique<AttackCapability>(3.8f, 0.35f, 0.0f, 0.022f, 0.5f, true));
             agent->addCapability(std::make_unique<FleeCapability>(7.0f, 0.7f, 0.012f, prey_flee_params));
             // outputs: Move 2 + Eat 0 + Hunt 1 + Attack 3 + Flee 1 = 7
             break;

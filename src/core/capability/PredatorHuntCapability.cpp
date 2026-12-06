@@ -14,8 +14,10 @@
 
 namespace neuro {
 
-PredatorHuntCapability::PredatorHuntCapability(float hunt_radius, float damage, float energy_gain, float cost)
-    : hunt_radius_(hunt_radius), damage_(damage), energy_gain_(energy_gain), cost_(cost) {}
+PredatorHuntCapability::PredatorHuntCapability(float hunt_radius, float damage, float energy_gain, float cost,
+                                                 bool exclude_same_archetype)
+    : hunt_radius_(hunt_radius), damage_(damage), energy_gain_(energy_gain), cost_(cost),
+      exclude_same_archetype_(exclude_same_archetype) {}
 
 std::size_t PredatorHuntCapability::consumedOutputs() const {
     return 1;
@@ -64,6 +66,7 @@ void PredatorHuntCapability::apply(IAgent& agent, IWorld& world, std::span<const
         if (other_concrete == nullptr) continue;
 
         if (other_concrete->isPredator()) continue;
+        if (exclude_same_archetype_ && other_concrete->archetypeTag() == concrete->archetypeTag()) continue;
 
         const bool target_in_cave = terrain != nullptr && !other_concrete->isAerial()
             && terrain->inCave(other->position().x, other->position().y);

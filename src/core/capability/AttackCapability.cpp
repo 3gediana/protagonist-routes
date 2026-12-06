@@ -17,12 +17,14 @@ AttackCapability::AttackCapability(float attack_range,
                                    float damage_factor,
                                    float energy_transfer_rate,
                                    float attack_cost,
-                                   float attack_threshold)
+                                   float attack_threshold,
+                                   bool exclude_same_archetype)
     : attack_range_(attack_range),
       damage_factor_(damage_factor),
       energy_transfer_rate_(energy_transfer_rate),
       attack_cost_(attack_cost),
-      attack_threshold_(attack_threshold) {}
+      attack_threshold_(attack_threshold),
+      exclude_same_archetype_(exclude_same_archetype) {}
 
 std::size_t AttackCapability::consumedOutputs() const {
     return 3;
@@ -83,8 +85,14 @@ void AttackCapability::apply(IAgent& agent, IWorld& world, std::span<const float
         if (!other->alive()) continue;
 
         const auto& other_pos = other->position();
+        const auto* other_concrete = dynamic_cast<const Agent*>(other);
+        if (exclude_same_archetype_ && other_concrete != nullptr) {
+            if (const auto* attacker = dynamic_cast<const Agent*>(&agent);
+                attacker != nullptr && other_concrete->archetypeTag() == attacker->archetypeTag()) {
+                continue;
+            }
+        }
         if (terrain != nullptr) {
-            const auto* other_concrete = dynamic_cast<const Agent*>(other);
             const bool target_in_cave = other_concrete != nullptr && !other_concrete->isAerial()
                 && terrain->inCave(other_pos.x, other_pos.y);
             if (target_in_cave) {

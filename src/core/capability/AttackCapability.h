@@ -10,7 +10,8 @@ public:
                      float damage_factor,
                      float energy_transfer_rate,
                      float attack_cost,
-                     float attack_threshold = 0.5f);
+                     float attack_threshold = 0.5f,
+                     bool exclude_same_archetype = false);
 
     std::size_t consumedOutputs() const override;
     void apply(IAgent& agent, IWorld& world, std::span<const float> outputs, float dt) override;
@@ -22,6 +23,7 @@ private:
     float energy_transfer_rate_;
     float attack_cost_;
     float attack_threshold_;
+    bool exclude_same_archetype_;
 };
 
 }  // namespace neuro
