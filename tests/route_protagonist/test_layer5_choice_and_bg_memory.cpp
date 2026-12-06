@@ -114,6 +114,7 @@ TEST(Layer5WorksiteVote, ActivateNextDormantTakesProtagonistMajority) {
         /*req_sticks=*/4, /*req_stones=*/1, /*assembly_rate=*/0.2f,
         /*shelter_energy_bonus=*/0.0f, /*seed=*/123u);
     site_layer_owned->setBuildingTypeWeights(1.0f, 0.0f, 0.0f, 0.0f);
+    site_layer_owned->setBuildingTypeVotingEnabled(true);
     auto* site_layer = site_layer_owned.get();
     world.addLayer(std::move(site_layer_owned));
 
@@ -183,6 +184,24 @@ TEST(Layer5WorksiteTypes, DistanceStratifiedSequenceIncludesAllTypesEarly) {
     for (const int count : first_four_counts) {
         EXPECT_EQ(count, 1);
     }
+}
+
+TEST(Layer5WorksiteTypes, DistanceStratifiedSmallWorldKeepsStorageRepresented) {
+    World2D world(neuro::WorldId{5}, Vec2{60.0f, 60.0f});
+    auto site_layer_owned = std::make_unique<WorksiteLayer>(
+        /*site_count=*/3, /*spawn_radius=*/18.0f, /*interaction_radius=*/3.0f,
+        /*req_sticks=*/2, /*req_stones=*/1, /*assembly_rate=*/0.2f,
+        /*shelter_energy_bonus=*/0.0f, /*seed=*/78u);
+    site_layer_owned->setBuildingTypeWeights(0.4f, 0.25f, 0.15f, 0.2f,
+                                             /*distance_stratified=*/true);
+    auto* site_layer = site_layer_owned.get();
+    world.addLayer(std::move(site_layer_owned));
+
+    std::size_t storage_count = 0;
+    for (const auto& site : site_layer->sites()) {
+        if (site.building_type == BuildingType::Storage) ++storage_count;
+    }
+    EXPECT_EQ(storage_count, 1u);
 }
 
 // ---------- #9: BackgroundMemoryLayer ----------

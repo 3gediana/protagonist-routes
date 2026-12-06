@@ -90,6 +90,7 @@ public:
     void setBuildingTypeWeights(float wall, float shelter, float storage, float lookout,
                                 bool distance_stratified = false);
     void setPassiveAbsorptionEnabled(bool enabled) { passive_absorption_enabled_ = enabled; }
+    void setBuildingTypeVotingEnabled(bool enabled) { building_type_voting_enabled_ = enabled; }
 
     const char* layerName() const override { return kName; }
     void onAttach(IWorld& world) override;
@@ -164,6 +165,7 @@ private:
     // L5 R2: building type distribution. Normalized so it sums to 1.
     std::array<float, 4> building_type_weights_{1.0f, 0.0f, 0.0f, 0.0f};
     bool building_type_distance_stratified_{false};
+    bool building_type_voting_enabled_{false};
 };
 
 }  // namespace neuro::routes::protagonist

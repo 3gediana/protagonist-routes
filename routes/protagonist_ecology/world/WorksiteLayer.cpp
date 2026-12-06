@@ -160,7 +160,7 @@ bool WorksiteLayer::activateNextDormant() {
     // of this site, take the modal buildingTypeChoice() over them
     // and override the seeded type. Falls back to the seeded
     // distribution when no protagonists are nearby.
-    if (agents_ != nullptr) {
+    if (building_type_voting_enabled_ && agents_ != nullptr) {
         int votes[4] = {0, 0, 0, 0};
         int total = 0;
         const float vote_radius = interaction_radius_ * 3.0f;
@@ -555,21 +555,43 @@ void WorksiteLayer::stratifyBuildingTypesByDistance(Vec2 world_size) {
             < Vec2::distanceSquared(sites_[rhs].position, anchor);
     });
 
+    std::vector<std::size_t> positive_types;
+    for (std::size_t bt = 0; bt < 4; ++bt) {
+        if (building_type_weights_[bt] > 0.0f) positive_types.push_back(bt);
+    }
+    if (positive_types.empty()) return;
+    std::sort(positive_types.begin(), positive_types.end(), [&](std::size_t lhs, std::size_t rhs) {
+        if (building_type_weights_[lhs] == building_type_weights_[rhs]) return lhs < rhs;
+        return building_type_weights_[lhs] > building_type_weights_[rhs];
+    });
+
+    std::vector<std::size_t> represented = positive_types;
+    if (represented.size() > sites_.size()) {
+        represented.resize(sites_.size());
+        const auto storage_it = std::find(positive_types.begin(), positive_types.end(),
+                                          static_cast<std::size_t>(BuildingType::Storage));
+        const bool storage_missing = storage_it != positive_types.end()
+            && std::find(represented.begin(), represented.end(), *storage_it) == represented.end();
+        if (storage_missing) {
+            represented.back() = *storage_it;
+        }
+    }
+
     std::array<std::size_t, 4> quotas{0, 0, 0, 0};
     std::size_t assigned = 0;
-    for (std::size_t bt = 0; bt < 4; ++bt) {
-        quotas[bt] = static_cast<std::size_t>(building_type_weights_[bt] * sites_.size());
-        assigned += quotas[bt];
+    for (const std::size_t bt : represented) {
+        quotas[bt] = 1;
+        ++assigned;
     }
     while (assigned < sites_.size()) {
-        std::size_t best = 0;
-        float best_remainder = -1.0f;
-        for (std::size_t bt = 0; bt < 4; ++bt) {
+        std::size_t best = represented.front();
+        float best_deficit = -1.0f;
+        for (const std::size_t bt : represented) {
             const float exact = building_type_weights_[bt] * sites_.size();
-            const float remainder = exact - static_cast<float>(quotas[bt]);
-            if (building_type_weights_[bt] > 0.0f && remainder > best_remainder) {
+            const float deficit = exact - static_cast<float>(quotas[bt]);
+            if (deficit > best_deficit) {
                 best = bt;
-                best_remainder = remainder;
+                best_deficit = deficit;
             }
         }
         ++quotas[best];

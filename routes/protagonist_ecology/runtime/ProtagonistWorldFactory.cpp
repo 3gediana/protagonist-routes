@@ -277,6 +277,7 @@ std::unique_ptr<World2D> createBootstrapWorld(const ProtagonistEcologyConfig& co
             config.worksite.type_dist_lookout,
             config.worksite.type_distance_stratified);
         worksite_layer->setPassiveAbsorptionEnabled(config.worksite.passive_absorption_enabled);
+        worksite_layer->setBuildingTypeVotingEnabled(config.protagonist.building_type_choice_enabled);
         world->addLayer(std::move(worksite_layer));
     }
 
