@@ -269,11 +269,13 @@ ProtagonistEcologyConfig ProtagonistEcologyConfig::fromConfig(const config::Conf
     out.worksite.direction_requires_visibility = config.getOr<bool>("world.worksite.direction_requires_visibility", out.worksite.direction_requires_visibility);
     out.worksite.direction_cue_duration_seconds = config.getOr<float>("world.worksite.direction_cue_duration_seconds", out.worksite.direction_cue_duration_seconds);
     out.worksite.passive_absorption_enabled = config.getOr<bool>("world.worksite.passive_absorption_enabled", out.worksite.passive_absorption_enabled);
+    out.worksite.max_active_incomplete_sites = config.getOr<std::size_t>("world.worksite.max_active_incomplete_sites", out.worksite.max_active_incomplete_sites);
     out.worksite.preactivate = config.getOr<bool>("world.worksite.preactivate", out.worksite.preactivate);
     out.worksite.type_dist_wall    = config.getOr<float>("world.worksite.type_dist_wall",    out.worksite.type_dist_wall);
     out.worksite.type_dist_shelter = config.getOr<float>("world.worksite.type_dist_shelter", out.worksite.type_dist_shelter);
     out.worksite.type_dist_storage = config.getOr<float>("world.worksite.type_dist_storage", out.worksite.type_dist_storage);
     out.worksite.type_dist_lookout = config.getOr<float>("world.worksite.type_dist_lookout", out.worksite.type_dist_lookout);
+    out.worksite.type_distance_stratified = config.getOr<bool>("world.worksite.type_distance_stratified", out.worksite.type_distance_stratified);
 
     out.craft.require_in_base = config.getOr<bool>("world.craft.require_in_base", out.craft.require_in_base);
     out.craft.require_stone = config.getOr<bool>("world.craft.require_stone", out.craft.require_stone);

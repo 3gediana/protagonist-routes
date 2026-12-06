@@ -505,7 +505,8 @@ void TraceRecorder::writeEvent(const events::Event& event) {
             const auto& payload = event.payloadAs<events::WorksiteMaterialDeposited>();
             event_trace_ << ",\"depositor\":" << payload.depositor.value
                          << ",\"worksite_id\":" << payload.worksite_id
-                         << ",\"material_type\":" << static_cast<int>(payload.material_type);
+                         << ",\"material_type\":" << static_cast<int>(payload.material_type)
+                         << ",\"object_id\":" << payload.object_id;
             break;
         }
         case events::EventType::CreditAssigned: {

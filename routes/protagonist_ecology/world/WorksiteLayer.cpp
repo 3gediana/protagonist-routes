@@ -41,7 +41,8 @@ WorksiteLayer::WorksiteLayer(std::size_t site_count,
       shelter_energy_bonus_(shelter_energy_bonus),
       rng_(seed == 0 ? std::random_device{}() : seed) {}
 
-void WorksiteLayer::setBuildingTypeWeights(float wall, float shelter, float storage, float lookout) {
+void WorksiteLayer::setBuildingTypeWeights(float wall, float shelter, float storage, float lookout,
+                                             bool distance_stratified) {
     const float total = wall + shelter + storage + lookout;
     if (total <= 0.0f) {
         building_type_weights_ = {1.0f, 0.0f, 0.0f, 0.0f};
@@ -50,6 +51,7 @@ void WorksiteLayer::setBuildingTypeWeights(float wall, float shelter, float stor
     building_type_weights_ = {
         wall / total, shelter / total, storage / total, lookout / total
     };
+    building_type_distance_stratified_ = distance_stratified;
 }
 
 void WorksiteLayer::onAttach(IWorld& world) {
@@ -65,19 +67,32 @@ void WorksiteLayer::tick(IWorld& world, float dt) {
         absorbNearbyMaterials();
     }
     progressConstruction(world, dt);
-    bool has_active_incomplete = false;
+    std::size_t active_incomplete_count = 0;
     bool has_unlocked_site = false;
     for (const auto& site : sites_) {
         has_unlocked_site = has_unlocked_site || site.active || site.completed;
         if (site.active && !site.completed) {
-            has_active_incomplete = true;
+            ++active_incomplete_count;
         }
     }
-    if (has_unlocked_site && !has_active_incomplete) {
-        activateNextDormant();
+    const auto active_materials_ready = [&]() {
+        for (const auto& site : sites_) {
+            if (site.active && !site.completed
+                && (site.stored_sticks < site.required_sticks
+                    || site.stored_stones < site.required_stones)) {
+                return false;
+            }
+        }
+        return true;
+    };
+    while (has_unlocked_site && active_incomplete_count < max_active_incomplete_sites_
+           && active_materials_ready() && activateNextDormant()) {
+        ++active_incomplete_count;
     }
-    // Layer 5 R2: completed Storage buildings keep absorbing.
+    // Layer 5 R2: completed Storage buildings keep absorbing into retrievable depots.
+    updateStorageRetrievalProtection(world);
     absorbToCompletedStorages(world);
+    refreshStorageInventoryCounts();
     // Layer 5 R3: update per-agent sense-radius scale based on Lookout proximity.
     if (agents_ != nullptr) {
         for (auto* a : agents_->agents()) {
@@ -133,6 +148,9 @@ bool WorksiteLayer::inActiveSite(Vec2 position) const {
 }
 
 bool WorksiteLayer::activateNextDormant() {
+    if (activeIncompleteSiteCount() >= max_active_incomplete_sites_) {
+        return false;
+    }
     auto best_it = sites_.end();
     float best_dist_sq = 0.0f;
     for (auto it = sites_.begin(); it != sites_.end(); ++it) {
@@ -156,7 +174,7 @@ bool WorksiteLayer::activateNextDormant() {
     // of this site, take the modal buildingTypeChoice() over them
     // and override the seeded type. Falls back to the seeded
     // distribution when no protagonists are nearby.
-    if (agents_ != nullptr) {
+    if (building_type_voting_enabled_ && agents_ != nullptr) {
         int votes[4] = {0, 0, 0, 0};
         int total = 0;
         const float vote_radius = interaction_radius_ * 3.0f;
@@ -179,6 +197,21 @@ bool WorksiteLayer::activateNextDormant() {
         }
     }
     return true;
+}
+
+std::size_t WorksiteLayer::activeIncompleteSiteCount() const {
+    std::size_t count = 0;
+    for (const auto& site : sites_) {
+        count += site.active && !site.completed ? 1u : 0u;
+    }
+    return count;
+}
+
+bool WorksiteLayer::hasDormantSites() const {
+    for (const auto& site : sites_) {
+        if (!site.active) return true;
+    }
+    return false;
 }
 
 std::size_t WorksiteLayer::activeSiteCount() const {
@@ -256,6 +289,117 @@ std::size_t WorksiteLayer::totalStorageStones() const {
     return total;
 }
 
+void WorksiteLayer::updateStorageRetrievalProtection(IWorld& world) {
+    (void)world;
+    if (objects_ == nullptr || agents_ == nullptr) return;
+
+    std::unordered_map<std::uint64_t, Vec2> carried_positions;
+    for (const auto* agent : agents_->agents()) {
+        if (agent == nullptr || !agent->alive() || !agent->isCarrying()) continue;
+        const auto* object = objects_->findById(agent->carriedObject());
+        if (object == nullptr) continue;
+        carried_positions[object->id] = agent->position();
+        if (!storage_inventory_object_ids_.contains(object->id)
+            || storage_retrieval_protected_site_by_object_id_.contains(object->id)) {
+            continue;
+        }
+
+        std::size_t source_site_id = 0;
+        if (const auto owner_it = storage_owner_site_by_object_id_.find(object->id);
+            owner_it != storage_owner_site_by_object_id_.end()) {
+            source_site_id = owner_it->second;
+        } else {
+            float best_dist_sq = 0.0f;
+            for (const auto& site : sites_) {
+                if (!site.completed || site.building_type != BuildingType::Storage) continue;
+                const float dist_sq = Vec2::distanceSquared(object->pos, site.position);
+                if (dist_sq > site.radius * site.radius) continue;
+                if (source_site_id == 0 || dist_sq < best_dist_sq) {
+                    source_site_id = site.id;
+                    best_dist_sq = dist_sq;
+                }
+            }
+        }
+        if (source_site_id != 0) {
+            storage_retrieval_protected_site_by_object_id_[object->id] = source_site_id;
+        }
+    }
+
+    for (auto it = storage_retrieval_protected_site_by_object_id_.begin(); it != storage_retrieval_protected_site_by_object_id_.end();) {
+        const auto carried_it = carried_positions.find(it->first);
+        bool keep = carried_it != carried_positions.end();
+        if (keep) {
+            keep = false;
+            for (const auto& site : sites_) {
+                if (site.id != it->second || !site.completed || site.building_type != BuildingType::Storage) continue;
+                keep = Vec2::distanceSquared(carried_it->second, site.position) <= site.radius * site.radius;
+                break;
+            }
+        }
+        if (keep) {
+            ++it;
+        } else {
+            it = storage_retrieval_protected_site_by_object_id_.erase(it);
+        }
+    }
+}
+
+void WorksiteLayer::refreshStorageInventoryCounts() {
+    storage_inventory_object_ids_.clear();
+    for (auto& site : sites_) {
+        if (!site.completed || site.building_type != BuildingType::Storage) continue;
+        site.stored_sticks_overflow = 0;
+        site.stored_stones_overflow = 0;
+    }
+    if (objects_ == nullptr) return;
+
+    std::unordered_map<std::uint64_t, std::size_t> next_owners;
+    for (const auto& object : objects_->objects()) {
+        if (object.carried) {
+            if (const auto owner_it = storage_owner_site_by_object_id_.find(object.id);
+                owner_it != storage_owner_site_by_object_id_.end()) {
+                next_owners[object.id] = owner_it->second;
+            }
+            continue;
+        }
+
+        std::size_t nearest_site_id = 0;
+        float nearest_dist_sq = 0.0f;
+        bool current_owner_contains_object = false;
+        const auto current_owner_it = storage_owner_site_by_object_id_.find(object.id);
+        for (const auto& site : sites_) {
+            if (!site.completed || site.building_type != BuildingType::Storage) continue;
+            const float dist_sq = Vec2::distanceSquared(object.pos, site.position);
+            if (dist_sq > site.radius * site.radius) continue;
+            if (current_owner_it != storage_owner_site_by_object_id_.end()
+                && current_owner_it->second == site.id) {
+                current_owner_contains_object = true;
+            }
+            if (nearest_site_id == 0 || dist_sq < nearest_dist_sq) {
+                nearest_site_id = site.id;
+                nearest_dist_sq = dist_sq;
+            }
+        }
+        if (nearest_site_id == 0) continue;
+
+        const std::size_t owner_site_id = current_owner_contains_object
+            ? current_owner_it->second
+            : nearest_site_id;
+        next_owners[object.id] = owner_site_id;
+        storage_inventory_object_ids_.insert(object.id);
+        for (auto& site : sites_) {
+            if (site.id != owner_site_id) continue;
+            if (object.type == ObjectType::Stick) {
+                ++site.stored_sticks_overflow;
+            } else if (object.type == ObjectType::Stone) {
+                ++site.stored_stones_overflow;
+            }
+            break;
+        }
+    }
+    storage_owner_site_by_object_id_ = std::move(next_owners);
+}
+
 void WorksiteLayer::absorbToCompletedStorages(IWorld& world) {
     if (objects_ == nullptr || agents_ == nullptr) return;
 
@@ -277,37 +421,45 @@ void WorksiteLayer::absorbToCompletedStorages(IWorld& world) {
 
             std::uint8_t material_type = 0;
             if (object->type == ObjectType::Stick) {
-                ++site.stored_sticks_overflow;
                 material_type = static_cast<std::uint8_t>(ObjectType::Stick);
             } else if (object->type == ObjectType::Stone) {
-                ++site.stored_stones_overflow;
                 material_type = static_cast<std::uint8_t>(ObjectType::Stone);
             } else {
                 continue;
             }
 
+            if (storage_retrieval_protected_site_by_object_id_.contains(object->id)) {
+                continue;
+            }
+
+            std::uniform_real_distribution<float> angle_dist(0.0f, 6.28318530718f);
+            std::uniform_real_distribution<float> radius_dist(0.15f, 0.65f);
+            const float angle = angle_dist(rng_);
+            const float radius = site.radius * radius_dist(rng_);
             object->velocity = kZeroVec2;
-            object->pos = site.position;
-            object->carried = true;
+            object->pos = clampToWorld(site.position + Vec2{std::cos(angle) * radius, std::sin(angle) * radius}, world.size());
+            object->carried = false;
+            const bool net_new_storage_deposit = storage_rewarded_object_ids_.insert(object->id).second;
             const AgentId depositor = agent->id();
             agent->setCarriedObject(0);
 
             world.eventBus().publish(events::Event{
                 events::EventType::WorksiteMaterialDeposited,
-                events::WorksiteMaterialDeposited{depositor, site.id, material_type, now, false},
+                events::WorksiteMaterialDeposited{depositor, site.id, material_type, now, false, net_new_storage_deposit, object->id},
                 now_tick,
                 now});
         }
     }
 }
 
-void WorksiteLayer::spawnCompletedAt(Vec2 position) {
+void WorksiteLayer::spawnCompletedAt(Vec2 position, BuildingType type) {
     Worksite site{};
     site.id = sites_.size() + 1u;
     site.position = position;
     site.radius = interaction_radius_;
     site.active = true;
     site.completed = true;
+    site.building_type = type;
     site.stored_sticks = required_sticks_;
     site.stored_stones = required_stones_;
     site.required_sticks = required_sticks_;
@@ -410,6 +562,97 @@ void WorksiteLayer::seedSites(Vec2 world_size) {
         ws.build_progress = 0.0f;
         sites_.push_back(std::move(ws));
     }
+    if (building_type_distance_stratified_) {
+        stratifyBuildingTypesByDistance(world_size);
+    }
+}
+
+void WorksiteLayer::stratifyBuildingTypesByDistance(Vec2 world_size) {
+    if (sites_.empty()) {
+        return;
+    }
+
+    const Vec2 anchor = base_ != nullptr
+        ? base_->stockpileCenter()
+        : Vec2{world_size.x * 0.5f, world_size.y * 0.5f};
+    std::vector<std::size_t> indices(sites_.size());
+    for (std::size_t i = 0; i < indices.size(); ++i) {
+        indices[i] = i;
+    }
+    std::sort(indices.begin(), indices.end(), [&](std::size_t lhs, std::size_t rhs) {
+        return Vec2::distanceSquared(sites_[lhs].position, anchor)
+            < Vec2::distanceSquared(sites_[rhs].position, anchor);
+    });
+
+    std::vector<std::size_t> positive_types;
+    for (std::size_t bt = 0; bt < 4; ++bt) {
+        if (building_type_weights_[bt] > 0.0f) positive_types.push_back(bt);
+    }
+    if (positive_types.empty()) return;
+    std::sort(positive_types.begin(), positive_types.end(), [&](std::size_t lhs, std::size_t rhs) {
+        if (building_type_weights_[lhs] == building_type_weights_[rhs]) return lhs < rhs;
+        return building_type_weights_[lhs] > building_type_weights_[rhs];
+    });
+
+    std::vector<std::size_t> represented = positive_types;
+    if (represented.size() > sites_.size()) {
+        represented.resize(sites_.size());
+        const auto storage_it = std::find(positive_types.begin(), positive_types.end(),
+                                          static_cast<std::size_t>(BuildingType::Storage));
+        const bool storage_missing = storage_it != positive_types.end()
+            && std::find(represented.begin(), represented.end(), *storage_it) == represented.end();
+        if (storage_missing) {
+            represented.back() = *storage_it;
+        }
+    }
+
+    std::array<std::size_t, 4> quotas{0, 0, 0, 0};
+    std::size_t assigned = 0;
+    for (const std::size_t bt : represented) {
+        quotas[bt] = 1;
+        ++assigned;
+    }
+    while (assigned < sites_.size()) {
+        std::size_t best = represented.front();
+        float best_deficit = -1.0f;
+        for (const std::size_t bt : represented) {
+            const float exact = building_type_weights_[bt] * sites_.size();
+            const float deficit = exact - static_cast<float>(quotas[bt]);
+            if (deficit > best_deficit) {
+                best = bt;
+                best_deficit = deficit;
+            }
+        }
+        ++quotas[best];
+        ++assigned;
+    }
+
+    std::vector<std::size_t> order{0, 1, 2, 3};
+    std::sort(order.begin(), order.end(), [&](std::size_t lhs, std::size_t rhs) {
+        if (building_type_weights_[lhs] == building_type_weights_[rhs]) return lhs < rhs;
+        return building_type_weights_[lhs] > building_type_weights_[rhs];
+    });
+    const auto storage_order_it = std::find(order.begin(), order.end(),
+                                            static_cast<std::size_t>(BuildingType::Storage));
+    if (storage_order_it != order.end() && quotas[*storage_order_it] > 0) {
+        order.erase(storage_order_it);
+        order.insert(order.begin() + std::min<std::size_t>(1, order.size()),
+                     static_cast<std::size_t>(BuildingType::Storage));
+    }
+
+    std::size_t rank = 0;
+    while (rank < indices.size()) {
+        bool progressed = false;
+        for (const std::size_t bt : order) {
+            if (quotas[bt] == 0) continue;
+            sites_[indices[rank]].building_type = static_cast<BuildingType>(bt);
+            --quotas[bt];
+            ++rank;
+            progressed = true;
+            if (rank == indices.size()) break;
+        }
+        if (!progressed) break;
+    }
 }
 
 void WorksiteLayer::absorbCarriedMaterials(IWorld& world) {
@@ -462,7 +705,7 @@ void WorksiteLayer::absorbCarriedMaterials(IWorld& world) {
 
             world.eventBus().publish(events::Event{
                 events::EventType::WorksiteMaterialDeposited,
-                events::WorksiteMaterialDeposited{depositor, site.id, material_type, now},
+                events::WorksiteMaterialDeposited{depositor, site.id, material_type, now, true, true, object->id},
                 now_tick,
                 now});
         }

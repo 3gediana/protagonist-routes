@@ -51,9 +51,9 @@ struct Worksite {
     std::size_t stored_stones;
     std::size_t required_sticks;
     std::size_t required_stones;
-    // L5 R2: Storage building's overflow stockpile (after construction
-    // completes, agents can keep depositing into Storage; these are
-    // 'second-tier' resources protected from environmental loss).
+    // L5 R2: current loose-material inventory physically inside a completed
+    // Storage building. Objects remain retrievable; these counts are refreshed
+    // from object positions each tick rather than being a hidden sink.
     std::size_t stored_sticks_overflow{0};
     std::size_t stored_stones_overflow{0};
     float build_progress;
@@ -87,8 +87,11 @@ public:
     // Layer 5 R2: post-construction setter for building type weights.
     // Factory calls this before onAttach if it wants non-default
     // (all-Wall) distribution. Weights are normalized internally.
-    void setBuildingTypeWeights(float wall, float shelter, float storage, float lookout);
+    void setBuildingTypeWeights(float wall, float shelter, float storage, float lookout,
+                                bool distance_stratified = false);
     void setPassiveAbsorptionEnabled(bool enabled) { passive_absorption_enabled_ = enabled; }
+    void setMaxActiveIncompleteSites(std::size_t count) { max_active_incomplete_sites_ = count == 0 ? 1 : count; }
+    void setBuildingTypeVotingEnabled(bool enabled) { building_type_voting_enabled_ = enabled; }
 
     const char* layerName() const override { return kName; }
     void onAttach(IWorld& world) override;
@@ -99,6 +102,8 @@ public:
     std::optional<Worksite> nearestActiveSite(Vec2 position) const;
     bool inActiveSite(Vec2 position) const;
     bool activateNextDormant();
+    std::size_t activeIncompleteSiteCount() const;
+    bool hasDormantSites() const;
     std::size_t activeSiteCount() const;
     std::size_t completedSiteCount() const;
 
@@ -112,7 +117,7 @@ public:
     // Spawns a worksite that is already 100% completed at `position`. Used
     // by tasks that need a pre-built wall in the eval (e.g. before the
     // protagonists themselves can build).
-    void spawnCompletedAt(Vec2 position);
+    void spawnCompletedAt(Vec2 position, BuildingType type = BuildingType::Wall);
 
     // Layer 5: returns the highest-priority building of `type` whose radius
     // contains `pos`, or nullopt. Used by other layers to query buffs.
@@ -126,14 +131,20 @@ public:
     // Useful for protagonist stockpile-aware perception / reward logic.
     std::size_t totalStorageSticks() const;
     std::size_t totalStorageStones() const;
+    bool wasObjectDepositedToStorage(std::uint64_t object_id) const {
+        return storage_rewarded_object_ids_.contains(object_id);
+    }
 
 private:
     void seedSites(Vec2 world_size);
+    void stratifyBuildingTypesByDistance(Vec2 world_size);
     void absorbCarriedMaterials(IWorld& world);
     void absorbNearbyMaterials();
-    // L5 R2: completed Storage buildings keep absorbing carried sticks/stones
-    // into their overflow stockpile. Protected against tree-fall etc.
+    // L5 R2: completed Storage buildings absorb carried sticks/stones into a
+    // physical, retrievable depot pile inside their radius.
     void absorbToCompletedStorages(IWorld& world);
+    void updateStorageRetrievalProtection(IWorld& world);
+    void refreshStorageInventoryCounts();
     void progressConstruction(IWorld& world, float dt);
     // Pushes predators that walked into a completed wall back out to its
     // boundary. Called from tick() at tickOrder=155 (after AgentLayer
@@ -151,10 +162,17 @@ private:
     float assembly_rate_;
     float shelter_energy_bonus_;
     bool passive_absorption_enabled_{true};
+    std::size_t max_active_incomplete_sites_{1};
     std::mt19937 rng_;
     std::vector<Worksite> sites_;
+    std::unordered_set<std::uint64_t> storage_rewarded_object_ids_;
+    std::unordered_set<std::uint64_t> storage_inventory_object_ids_;
+    std::unordered_map<std::uint64_t, std::size_t> storage_owner_site_by_object_id_;
+    std::unordered_map<std::uint64_t, std::size_t> storage_retrieval_protected_site_by_object_id_;
     // L5 R2: building type distribution. Normalized so it sums to 1.
     std::array<float, 4> building_type_weights_{1.0f, 0.0f, 0.0f, 0.0f};
+    bool building_type_distance_stratified_{false};
+    bool building_type_voting_enabled_{false};
 };
 
 }  // namespace neuro::routes::protagonist

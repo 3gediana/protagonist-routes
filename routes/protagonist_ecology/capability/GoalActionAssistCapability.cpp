@@ -177,12 +177,13 @@ void GoalActionAssistCapability::apply(IAgent& agent, IWorld& world, std::span<c
             continue;
         }
 
+        const Vec2 pickup_pos = object->pos;
         object->carried = true;
         object->pos = concrete->position();
         object->velocity = kZeroVec2;
         concrete->setCarriedObject(object->id);
         world.eventBus().publish(events::Event{events::EventType::ObjectPickedUp,
-                                               events::ObjectPickedUp{concrete->id(), object->id},
+                                               events::ObjectPickedUp{concrete->id(), object->id, pickup_pos, static_cast<std::uint8_t>(object->type)},
                                                world.currentTick(),
                                                world.currentTimeSeconds()});
         return;

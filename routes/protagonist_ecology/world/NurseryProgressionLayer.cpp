@@ -202,7 +202,8 @@ bool NurseryProgressionLayer::dispatchRandomPendingEvent() {
     }
 
     if (!worksite_unlocked_ && worksite_ != nullptr && deposits >= worksite_unlock_deposit_threshold_ && worksite_stone_phase_ready) {
-        worksite_unlocked_ = worksite_->activateNextDormant();
+        worksite_unlocked_ = worksite_->activateNextDormant()
+            || worksite_->activeIncompleteSiteCount() > 0;
         if (worksite_unlocked_ && director_ != nullptr) {
             director_->submit({InterventionDirectorLayer::RequestKind::ScatterStone, "progression.worksite_support", 0.08f, 0.03f});
         }

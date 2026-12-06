@@ -21,8 +21,10 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <array>
 #include <memory>
+#include <vector>
 
 namespace {
 
@@ -112,6 +114,7 @@ TEST(Layer5WorksiteVote, ActivateNextDormantTakesProtagonistMajority) {
         /*req_sticks=*/4, /*req_stones=*/1, /*assembly_rate=*/0.2f,
         /*shelter_energy_bonus=*/0.0f, /*seed=*/123u);
     site_layer_owned->setBuildingTypeWeights(1.0f, 0.0f, 0.0f, 0.0f);
+    site_layer_owned->setBuildingTypeVotingEnabled(true);
     auto* site_layer = site_layer_owned.get();
     world.addLayer(std::move(site_layer_owned));
 
@@ -155,6 +158,57 @@ TEST(Layer5WorksiteVote, ActivateNextDormantTakesProtagonistMajority) {
     // override happened in that case. The interesting branch is when
     // it did: above EXPECT_EQ guards correctness.
     SUCCEED();
+}
+
+TEST(Layer5WorksiteTypes, DistanceStratifiedSequenceIncludesAllTypesEarly) {
+    World2D world(neuro::WorldId{4}, Vec2{60.0f, 60.0f});
+    auto site_layer_owned = std::make_unique<WorksiteLayer>(
+        /*site_count=*/8, /*spawn_radius=*/18.0f, /*interaction_radius=*/3.0f,
+        /*req_sticks=*/2, /*req_stones=*/1, /*assembly_rate=*/0.2f,
+        /*shelter_energy_bonus=*/0.0f, /*seed=*/77u);
+    site_layer_owned->setBuildingTypeWeights(0.25f, 0.25f, 0.25f, 0.25f,
+                                             /*distance_stratified=*/true);
+    auto* site_layer = site_layer_owned.get();
+    world.addLayer(std::move(site_layer_owned));
+
+    std::vector<neuro::routes::protagonist::Worksite> ordered = site_layer->sites();
+    const Vec2 center{30.0f, 30.0f};
+    std::sort(ordered.begin(), ordered.end(), [&](const auto& lhs, const auto& rhs) {
+        return Vec2::distanceSquared(lhs.position, center) < Vec2::distanceSquared(rhs.position, center);
+    });
+
+    std::array<int, 4> first_four_counts{0, 0, 0, 0};
+    for (std::size_t i = 0; i < 4; ++i) {
+        ++first_four_counts[static_cast<std::size_t>(ordered[i].building_type)];
+    }
+    for (const int count : first_four_counts) {
+        EXPECT_EQ(count, 1);
+    }
+}
+
+TEST(Layer5WorksiteTypes, DistanceStratifiedSmallWorldKeepsStorageRepresented) {
+    World2D world(neuro::WorldId{5}, Vec2{60.0f, 60.0f});
+    auto site_layer_owned = std::make_unique<WorksiteLayer>(
+        /*site_count=*/3, /*spawn_radius=*/18.0f, /*interaction_radius=*/3.0f,
+        /*req_sticks=*/2, /*req_stones=*/1, /*assembly_rate=*/0.2f,
+        /*shelter_energy_bonus=*/0.0f, /*seed=*/78u);
+    site_layer_owned->setBuildingTypeWeights(0.4f, 0.25f, 0.15f, 0.2f,
+                                             /*distance_stratified=*/true);
+    auto* site_layer = site_layer_owned.get();
+    world.addLayer(std::move(site_layer_owned));
+
+    std::size_t storage_count = 0;
+    for (const auto& site : site_layer->sites()) {
+        if (site.building_type == BuildingType::Storage) ++storage_count;
+    }
+    EXPECT_EQ(storage_count, 1u);
+
+    std::vector<neuro::routes::protagonist::Worksite> ordered = site_layer->sites();
+    const Vec2 center{30.0f, 30.0f};
+    std::sort(ordered.begin(), ordered.end(), [&](const auto& lhs, const auto& rhs) {
+        return Vec2::distanceSquared(lhs.position, center) < Vec2::distanceSquared(rhs.position, center);
+    });
+    EXPECT_EQ(ordered[1].building_type, BuildingType::Storage);
 }
 
 // ---------- #9: BackgroundMemoryLayer ----------

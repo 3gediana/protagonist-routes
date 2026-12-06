@@ -225,6 +225,9 @@ struct WorksiteConfig {
     // Strict construction experiments can disable anonymous loose-object
     // absorption so required materials must arrive through attributed carried deposits.
     bool passive_absorption_enabled{true};
+    // Maximum incomplete worksites simultaneously open for construction.
+    // 1 preserves the legacy strictly sequential colony-expansion behavior.
+    std::size_t max_active_incomplete_sites{1};
     // When true the world factory activates the first dormant worksite at
     // bootstrap regardless of world_role. Used by eval tasks that need a
     // ready-to-build site without flipping the whole role to "live" (which
@@ -237,6 +240,11 @@ struct WorksiteConfig {
     float type_dist_shelter{0.0f};
     float type_dist_storage{0.0f};
     float type_dist_lookout{0.0f};
+    // When true, building types are assigned as a balanced sequence along the
+    // nearest-first expansion order instead of independently per site. This
+    // keeps functional types (especially Storage) from being randomly pushed
+    // so far down the chain that forward logistics never become reachable.
+    bool type_distance_stratified{false};
 };
 
 // Craft (spear) prerequisite knobs. Defaults reproduce the historical
