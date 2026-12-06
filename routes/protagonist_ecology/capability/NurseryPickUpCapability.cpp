@@ -22,9 +22,9 @@ std::vector<Agent*> heavyPickupHelpers(Agent* concrete,
                                        const MovableObject& object,
                                        AgentLayer* agent_layer,
                                        float pick_radius) {
-    std::vector<Agent*> helpers;
+    std::vector<Agent*> candidates;
     if (!object.heavy || object.carriers_required <= 1 || agent_layer == nullptr) {
-        return helpers;
+        return candidates;
     }
 
     const float radius = pick_radius * 1.5f;
@@ -34,34 +34,60 @@ std::vector<Agent*> heavyPickupHelpers(Agent* concrete,
             continue;
         }
         if (Vec2::distanceSquared(a->position(), object.pos) <= radius_sq) {
-            helpers.push_back(a);
+            candidates.push_back(a);
         }
     }
-    std::sort(helpers.begin(), helpers.end(), [&](const Agent* lhs, const Agent* rhs) {
+    std::sort(candidates.begin(), candidates.end(), [&](const Agent* lhs, const Agent* rhs) {
         return Vec2::distanceSquared(lhs->position(), object.pos)
             < Vec2::distanceSquared(rhs->position(), object.pos);
     });
-    const std::size_t needed = object.carriers_required - 1;
-    if (helpers.size() < needed) {
-        return {};
-    }
-    helpers.resize(needed);
 
-    Vec2 centroid = concrete->position();
-    for (const auto* helper : helpers) {
-        centroid += helper->position();
-    }
-    centroid /= static_cast<float>(helpers.size() + 1);
-    const float formation_radius = CollectiveCarriageLayer::kBreakRadius * 0.75f;
-    if (Vec2::distanceSquared(concrete->position(), centroid) > formation_radius * formation_radius) {
+    const std::size_t needed = object.carriers_required - 1;
+    if (candidates.size() < needed) {
         return {};
     }
-    for (const auto* helper : helpers) {
-        if (Vec2::distanceSquared(helper->position(), centroid) > formation_radius * formation_radius) {
-            return {};
+
+    const float formation_radius = CollectiveCarriageLayer::kBreakRadius * 0.75f;
+    const float formation_radius_sq = formation_radius * formation_radius;
+    const auto validFormation = [&](const std::vector<Agent*>& team) {
+        Vec2 centroid = concrete->position();
+        for (const auto* helper : team) {
+            centroid += helper->position();
         }
+        centroid /= static_cast<float>(team.size() + 1);
+        if (Vec2::distanceSquared(concrete->position(), centroid) > formation_radius_sq) {
+            return false;
+        }
+        for (const auto* helper : team) {
+            if (Vec2::distanceSquared(helper->position(), centroid) > formation_radius_sq) {
+                return false;
+            }
+        }
+        return true;
+    };
+
+    // Usually only one helper is required. Search combinations rather than
+    // committing to the nearest helper: the nearest candidate can be on the
+    // wrong side of the lifter while a slightly farther one forms a valid team.
+    const std::size_t searchable = std::min(candidates.size(), std::size_t(10));
+    std::vector<Agent*> chosen;
+    const auto search = [&](auto&& self, std::size_t start_index) -> bool {
+        if (chosen.size() == needed) {
+            return validFormation(chosen);
+        }
+        for (std::size_t i = start_index; i < searchable; ++i) {
+            chosen.push_back(candidates[i]);
+            if (self(self, i + 1)) {
+                return true;
+            }
+            chosen.pop_back();
+        }
+        return false;
+    };
+    if (!search(search, 0)) {
+        return {};
     }
-    return helpers;
+    return chosen;
 }
 
 bool canCoordinateHeavyPickup(Agent* concrete, const MovableObject& object, AgentLayer* agent_layer, float pick_radius) {
@@ -127,6 +153,9 @@ void NurseryPickUpCapability::apply(IAgent& agent, IWorld& world, std::span<cons
             }
             const bool in_stockpile = base != nullptr && base->inStockpile(candidate->pos);
             if (in_stockpile && !allow_stockpile_pickup && candidate->type != ObjectType::Spear) {
+                continue;
+            }
+            if (candidate->heavy && !canCoordinateHeavyPickup(concrete, *candidate, agent_layer, pick_radius_)) {
                 continue;
             }
             selected = candidate;
