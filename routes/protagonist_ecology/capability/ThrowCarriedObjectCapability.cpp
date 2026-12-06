@@ -124,6 +124,11 @@ void ThrowCarriedObjectCapability::apply(IAgent& agent, IWorld& world, std::span
         }
     }
 
+    if ((carried->heavy || carried->carriers_required > 1) && carried->carried_since_seconds >= 0.0
+        && world.currentTimeSeconds() - carried->carried_since_seconds < 3.0) {
+        return;
+    }
+
     carried->carried = false;
     carried->velocity = agent.velocity() + dir * throw_speed_;
     carried->pos = best_target != nullptr ? best_target->position() : agent.position() + dir * 2.0f;
