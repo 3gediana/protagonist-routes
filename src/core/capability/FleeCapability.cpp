@@ -7,6 +7,7 @@
 #include "core/world/layers/AgentLayer.h"
 #include "core/world/layers/TimeOfDayLayer.h"
 
+#include <algorithm>
 #include <cmath>
 
 namespace neuro {
