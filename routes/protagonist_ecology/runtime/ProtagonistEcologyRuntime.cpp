@@ -1475,19 +1475,33 @@ void applyInitialFleeBias(std::vector<std::unique_ptr<IGenome>>& population,
         auto* protagonist = dynamic_cast<ProtagonistGenome*>(genome.get());
         if (protagonist == nullptr) continue;
         std::vector<float>* action_bias = nullptr;
+        std::vector<float>* action_weights = nullptr;
         switch (protagonist->architecture()) {
         case ProtagonistBrainArchitecture::DenseDnc:
             action_bias = &protagonist->actionBias();
+            action_weights = &protagonist->hiddenActionWeights();
             break;
         case ProtagonistBrainArchitecture::BottleneckCfc:
             action_bias = &protagonist->cfcActionBias();
+            action_weights = &protagonist->cfcActionWeights();
             break;
         case ProtagonistBrainArchitecture::Gru:
             action_bias = &protagonist->gruActionBias();
+            action_weights = &protagonist->gruActionWeights();
             break;
         }
         if (action_bias != nullptr && flee_index < action_bias->size()) {
             (*action_bias)[flee_index] = bias;
+        }
+        if (action_weights != nullptr && action_bias != nullptr) {
+            const std::size_t action_dim = action_bias->size();
+            const std::size_t hidden_dim = action_weights->size() / std::max<std::size_t>(1, action_dim);
+            for (std::size_t h = 0; h < hidden_dim; ++h) {
+                const std::size_t index = h * action_dim + flee_index;
+                if (index < action_weights->size()) {
+                    (*action_weights)[index] = 0.0f;
+                }
+            }
         }
     }
 }
