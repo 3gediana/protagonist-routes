@@ -8,6 +8,7 @@
 #include "core/world/layers/TimeOfDayLayer.h"
 #include "core/world/layers/terrain/TerrainLayer.h"
 
+#include <algorithm>
 #include <cmath>
 #include <limits>
 

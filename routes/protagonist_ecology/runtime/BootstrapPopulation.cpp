@@ -11,6 +11,7 @@
 #include "capability/BackgroundMemoryWriteCapability.h"
 #include "capability/ChooseBuildingTypeCapability.h"
 #include "capability/IgniteFireCapability.h"
+#include "capability/MateSeekCapability.h"
 #include "capability/GoalActionAssistCapability.h"
 #include "capability/GoalAwareDropCapability.h"
 #include "capability/NurseryPickUpCapability.h"
@@ -994,6 +995,27 @@ std::unique_ptr<Agent> makeNeatSpeciesAgent(AgentId id,
 
         default:
             throw std::runtime_error("makeNeatSpeciesAgent: unsupported archetype");
+    }
+
+    // Optional reproductive connectivity instinct. It consumes no brain
+    // outputs, so it does not alter the species' evolved action layout.
+    if (config.background.mate_seek_enabled) {
+        switch (archetype) {
+            case SpeciesArchetype::LargeHerbivore:
+                agent->addCapability(std::make_unique<MateSeekCapability>(120.0f, 8.0f, 0.8f, 0.0008f, 10.0f, 40.0f));
+                break;
+            case SpeciesArchetype::SmallForager:
+                agent->addCapability(std::make_unique<MateSeekCapability>(100.0f, 7.0f, 1.1f, 0.0008f, 8.0f, 40.0f));
+                break;
+            case SpeciesArchetype::Omnivore:
+                agent->addCapability(std::make_unique<MateSeekCapability>(90.0f, 8.0f, 0.9f, 0.0008f, 9.0f, 40.0f));
+                break;
+            case SpeciesArchetype::Rabbit:
+                agent->addCapability(std::make_unique<MateSeekCapability>(100.0f, 7.0f, 1.3f, 0.0007f, 9.0f, 40.0f));
+                break;
+            default:
+                break;
+        }
     }
 
     // L5 #9: DNC memory write (last to match the dim summation order in
