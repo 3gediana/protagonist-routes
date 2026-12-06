@@ -64,15 +64,9 @@ void DriveTickCapability::apply(IAgent& agent,
             if (dist_sq > radius_sq) continue;
             if (other_concrete->isPredator()) {
                 predator_in_radius = true;
-            } else if (!concrete->isPredator()) {
-                // Peer = same-side (non-predator). For predators we treat
-                // any non-predator as peer (apex sees apex / apex sees other
-                // predator alike); but apex setpoint is high (lonely apex
-                // is comfortable) so the semantics still hold.
+            }
+            if (other_concrete->archetypeTag() == concrete->archetypeTag()) {
                 peer_in_radius = true;
-            } else {
-                // Self is predator, other is non-predator: NOT a peer
-                // (it's prey).
             }
         }
     }

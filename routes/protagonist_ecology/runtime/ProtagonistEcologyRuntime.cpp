@@ -285,6 +285,11 @@ struct TrainingParams {
     double predator_death_penalty{1.5};
     float prey_social_radius{6.0f};
     float predator_social_radius{8.0f};
+    // Optional homeostatic fitness pressure for background species. This is
+    // separate from reward.drive_weight so protagonist training can keep its
+    // own reward balance while animal species learn their niche-specific
+    // social/territorial setpoints.
+    double background_drive_weight{0.0};
 
     double neat_add_node_rate{0.04};
     double neat_add_connection_rate{0.10};
@@ -670,6 +675,7 @@ TrainingParams loadTrainingParams(const config::Config& config) {
     params.predator_death_penalty = config.getOr<double>("reward.predator.death_penalty", params.predator_death_penalty);
     params.prey_social_radius = config.getOr<float>("reward.prey.social_radius", params.prey_social_radius);
     params.predator_social_radius = config.getOr<float>("reward.predator.social_radius", params.predator_social_radius);
+    params.background_drive_weight = config.getOr<double>("reward.background_drive_weight", params.background_drive_weight);
 
     params.neat_add_node_rate = config.getOr<double>("evolution.neat.add_node_rate", params.neat_add_node_rate);
     params.neat_add_connection_rate = config.getOr<double>("evolution.neat.add_connection_rate", params.neat_add_connection_rate);
@@ -3388,6 +3394,11 @@ void evaluatePopulation(World2D& world,
                 if (same_neighbours > 0) {
                     const double social_w = is_predator ? params.predator_social_weight : params.prey_social_weight;
                     bg_reward += social_w * static_cast<double>(same_neighbours) * static_cast<double>(dt_seconds);
+                }
+                if (params.background_drive_weight != 0.0) {
+                    bg_reward += params.background_drive_weight
+                               * static_cast<double>(concrete->driveSetpointPenalty())
+                               * static_cast<double>(dt_seconds);
                 }
             } else if (bg_alive_last_tick.contains(agent->id())) {
                 bg_reward -= is_predator ? params.predator_death_penalty : params.prey_death_penalty;
