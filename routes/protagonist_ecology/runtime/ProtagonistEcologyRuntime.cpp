@@ -4735,16 +4735,19 @@ int ProtagonistEcologyRuntime::runTraining() {
         // destroyed accumulated coverage (me_cov 39/96 -> 3..8 within a few
         // gens). Refuse to start unless explicitly overridden.
         if (!std::filesystem::exists(ckpt_archive_path)) {
-            const char* allow = std::getenv("PE_ALLOW_ARCHIVE_REBUILD");
-            if (allow == nullptr || std::string(allow) != "1") {
+            const char* allow_env = std::getenv("PE_ALLOW_ARCHIVE_REBUILD");
+            const bool allow_rebuild = route.me_neat_allow_archive_rebuild_on_resume
+                || (allow_env != nullptr && std::string(allow_env) == "1");
+            if (!allow_rebuild) {
                 spdlog::error("FATAL: resume checkpoint '{}' has no me_archive.bin. "
                               "Resuming would rebuild an EMPTY archive with the current "
                               "config geometry and discard all accumulated coverage. "
-                              "Set PE_ALLOW_ARCHIVE_REBUILD=1 to override deliberately.",
+                              "Set evolution.me_neat.allow_archive_rebuild_on_resume=true "
+                              "or PE_ALLOW_ARCHIVE_REBUILD=1 to override deliberately.",
                               checkpoint_path);
                 throw std::runtime_error("resume refused: me_archive.bin missing in checkpoint");
             }
-            spdlog::warn("PE_ALLOW_ARCHIVE_REBUILD=1: resuming '{}' without me_archive.bin; "
+            spdlog::warn("archive rebuild explicitly allowed: resuming '{}' without me_archive.bin; "
                          "archive will be rebuilt empty.", checkpoint_path);
         }
         if (std::filesystem::exists(ckpt_archive_path) && !me_archive.loadFromFile(ckpt_archive_path)) {

@@ -723,6 +723,9 @@ ProtagonistEcologyConfig ProtagonistEcologyConfig::fromConfig(const config::Conf
     out.me_neat_archive_breeding = config.getOr<bool>(
         "evolution.me_neat.archive_breeding",
         out.me_neat_archive_breeding);
+    out.me_neat_allow_archive_rebuild_on_resume = config.getOr<bool>(
+        "evolution.me_neat.allow_archive_rebuild_on_resume",
+        out.me_neat_allow_archive_rebuild_on_resume);
     out.me_neat_init_generations = config.getOr<std::size_t>(
         "evolution.me_neat.init_generations",
         out.me_neat_init_generations);

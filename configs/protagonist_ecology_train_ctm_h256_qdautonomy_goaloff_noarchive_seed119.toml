@@ -1,4 +1,6 @@
 [runtime]
+# Experiment-record checkpoint copy: seed118 checkpoint_gen75 with me_archive.bin
+# and me_archive_genomes deliberately removed to test archive-reset adaptation.
 resume_checkpoint_path = "data/run_inputs/seed118_gen75_noarchive"
 random_seed = 119
 log_level = "info"
@@ -231,6 +233,7 @@ workcraft_bin_size = 1
 max_bins = 5
 lifetime_archive_enabled = true
 archive_breeding = true
+allow_archive_rebuild_on_resume = true
 init_generations = 6
 line_sigma = 0.5
 mutation_boost = 1.3

@@ -863,6 +863,10 @@ struct ProtagonistEcologyConfig {
     //     change; 2.0+ adds extra exploration noise to break premature
     //     convergence.
     bool me_neat_archive_breeding{false};
+    // Deliberate archive-reset experiments may resume from a checkpoint copy
+    // whose me_archive files were removed. Keep the default refusal, but make
+    // the experiment explicit in TOML instead of relying on a shell env var.
+    bool me_neat_allow_archive_rebuild_on_resume{false};
     std::size_t me_neat_init_generations{10};
     double me_neat_line_sigma{0.0};
     double me_neat_mutation_boost{1.0};
