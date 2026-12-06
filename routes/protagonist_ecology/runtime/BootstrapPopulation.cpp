@@ -849,6 +849,14 @@ std::unique_ptr<Agent> makeNeatSpeciesAgent(AgentId id,
     }
     attachBackgroundCommonSensors(*agent, config, initial_energy, social_sense_radius);
 
+    // Passive cave occupancy must update before action capabilities consume
+    // outputs in the same tick. It consumes no outputs, so adding it first does
+    // not change the brain action layout. Scavengers are aerial and never count
+    // as cave-hidden merely by flying over cave terrain.
+    if (archetype != SpeciesArchetype::Scavenger) {
+        agent->addCapability(std::make_unique<CaveHideCapability>());
+    }
+
     // G1 two-stage flee params for background prey archetypes. When
     // config.prey.two_stage_flee is false (default) every ctor below
     // behaves exactly like the legacy 3-arg construction.
@@ -985,13 +993,6 @@ std::unique_ptr<Agent> makeNeatSpeciesAgent(AgentId id,
 
         default:
             throw std::runtime_error("makeNeatSpeciesAgent: unsupported archetype");
-    }
-
-    // Passive cave occupancy tracking is species-neutral: predators that enter
-    // a cave must count as inside observers, and cave occupants are hidden
-    // from outside observers regardless of role.
-    if (archetype != SpeciesArchetype::Scavenger) {
-        agent->addCapability(std::make_unique<CaveHideCapability>());
     }
 
     // L5 #9: DNC memory write (last to match the dim summation order in
@@ -1159,12 +1160,12 @@ std::unique_ptr<Agent> makeBackgroundPredator(AgentId id,
     if (config.background.cave_perception_enabled) {
         agent->addPerception(std::make_unique<CavePerception>());
     }
+    agent->addCapability(std::make_unique<CaveHideCapability>());
     agent->addCapability(std::make_unique<MoveCapability>(2.0f, 0.006f, 0.0012f, 20, false, config.movement_velocity_inertia));
     agent->addCapability(std::make_unique<PredatorHuntCapability>(5.0f, 12.0f, 8.0f, 0.02f));
     agent->addCapability(std::make_unique<DriveTickCapability>(/*sense_radius=*/18.0f));
     // L1 (Final Blueprint): thermal regulation R-001 for predator.
     agent->addCapability(std::make_unique<ThermalTickCapability>());
-    agent->addCapability(std::make_unique<CaveHideCapability>());
     return agent;
 }
 
