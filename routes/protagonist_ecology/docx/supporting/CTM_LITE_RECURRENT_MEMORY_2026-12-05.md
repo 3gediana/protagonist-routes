@@ -669,3 +669,11 @@ seed131 从 inventorylong `checkpoint_gen251` 继续，在完全相同环境下�
 这一轮把 seed130 的结论进一步加强：库存型 lineage 的组织链不是一次偶然峰值，而是在 60 代累计尺度上仍能维持并增强。行为汇总还包括 `962` 次成功砍树、`258` 次 craft、`282` 次 hunt、约 `92151` 秒的主角共在合作时间；fires 仍很少（active-fire nonzero episodes 只有 8 个），所以火堆维护不是当前强项。
 
 当前最重要的未解决问题已经不是“主角能不能建”，而是两个：第一，主角能否开始自己选择建筑类型，而不是只执行预设 wall/shelter/storage/lookout 分布；第二，背景小型物种能否在长 episode 中持续繁荣，而不是主角营地变强、其它物种逐步衰减。seed132 因此从 `checkpoint_gen283` 启用 protagonist building-type voting，并把 action dimension 从 14 扩展到 18；这不是为了继续证明 CTM 架构，而是测试 colony organization 能否从“会执行建设”推进到“会选择营地结构”。
+
+### seed132：建设保留但投票未学习，暴露 archive-breeding 种群填满问题
+
+seed132 从 inventorylong2 `checkpoint_gen283` 启用 protagonist building-type voting，action dimension `14→18`。修复 checkpoint population 和 lifetime-archive elite 的 action-dim extension 后，建设行为本身没有崩：gen284–313 总计 `278` 次真实送料、`46` 次 strict completion、`52/60` 个 nonzero-delivery episodes、`567` 次入库、`642/720` survivor-episodes；last5 仍有 `41` 送料、`6` completion、`9/10` nonzero。说明新增输出和 archive 续训至少没有破坏已有营地建设链。
+
+但这轮不是有效的“投票学习”证据。检查 `checkpoint_gen311` 发现，12 个 population genomes 和 25 个 archive genomes 的最后四个 vote 输出权重/bias 全部仍是精确的 `0`，最终 trace 中 active/completed worksites 也全部是 Wall。根因是 MAP-Elites archive breeding 的 clone 规则：当 lifetime archive 有 `25` cells、population 只有 `12` 时，前 12 个 archive elites 会塞满整个下一代，没有任何 offspring slot 执行 crossover/mutation。因此新增输出永远保持 zero-init，不可能学习。该问题也可能影响此前 QD lineage 的“继续进化”解释：archive 填满后，很多 generation 更像固定精英库的重复评估/筛选，而不是持续产生新基因组。
+
+已做两项修正：第一，archive-breeding 只保留少量随机 elite clones（由 `elite_ratio` 控制且最多一半人口），其余 slots 由 archive parents crossover+mutation 产生；archive 本身仍保存全部 stepping-stone elites。第二，world trace 新增 `vote_wall/shelter/storage/lookout` 分布，后续可以直接判断投票是否分化。seed133 已从 seed132 `checkpoint_gen311` 继续训练，目标是在不破坏建设链的前提下观察非 Wall vote 是否出现并影响营地类型。
