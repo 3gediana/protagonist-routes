@@ -456,3 +456,18 @@ seed116 在 seed115 的 QD/reward 基础上，把 episode 延长到 600 tick，�
 更关键的是 seed117：从 seed116 的高表现 checkpoint + ME archive 恢复，**全程无 action assist，并且关闭 worksite preactivation**。这意味着群体必须先入库触发 progression，解锁石头和工地，再配送材料并 assembly。结果不是零：24 个 resumed generations / 48 episodes 总计 `47` 次真实送料、`7` 次 strict completion、`169` 次入库、`374` 个 survivor-episodes。最重要的是 completion 不是开头残留：gen47 ep1、gen48 ep0+ep1、gen49 ep0 连续出现，且材料组成都是合理的 `2 stick + 1 stone` 或更多。这说明在自然 progression 中，行为链后期仍然能重新增强，而不是只靠 preactivated scaffold 的惯性。
 
 边界仍必须保守：seed117 的 gen50–51 又回落到零星/零送料；许多 episode 没有 completion；环境仍是 easy `2 stick + 1 stone`、规则 GoalManager、增强石头可得性和 600 tick 课程。因此不能说已经实现稳定自治涌现。但可以更自信地说：**这条路线第一次让 strict 建设链在无辅助、非预激活环境里真实保留并间歇完成**。下一步最值得做的是继续同一 lineage 训练，判断 gen47–49 的反弹能否被选择稳定下来，然后再提高材料需求或扩大世界。
+### seed118：同一 lineage 继续训练后的分工建设证据
+
+seed118 从 seed117 的 `checkpoint_gen51` 继续到 gen75，保持同样的自然 progression：**无 action assist、worksite 不预激活、strict passive absorption 关闭**。24 个 resumed generations / 48 episodes 总计 `49` 次真实送料、`9` 次 strict completion、`20` 个 nonzero-delivery episodes、`158` 次入库、`415` 个 survivor-episodes。completion 出现在 gen57/60/63/67/75；中间仍有长段低迷，所以不能说已经稳定。
+
+最重要的新证据在 gen75 episode1 的原始 event trace，而不是 CSV 汇总：
+
+- 工地1：protagonist `12` 在 tick1099/1110 连续送 `2` 根 stick，protagonist `7` 在 tick1270 送 `1` 块 stone；随后 protagonists `3/4/5/7/8/12` 同时进入工地 assembly，tick1278 建成。
+- 工地2：protagonist `4` 在 tick1366 送 stone，protagonist `8` 在 tick2177/2282 送 `2` 根 stick；protagonist `8` 随后单独贡献约 `5.1s` assembly，tick2332 建成。
+
+因此 seed118 最后一代不只是“指标上出现 completion”，而是明确记录了**分工送料 + 多 agent 共同 assembly + 第二个工地继续建设**。gen75 episode0 也有 protagonist `5` 连续配送 stick/stone 并完成一个工地。最后一代两个 episodes 合计 `10` 次真实送料、`3` 次 completion。
+
+物种空间分布在 seed118 gen75 也比早期“全部挤角落”好：protagonist entropy `0.87` / corner `0.12`，large herbivore `0.96 / 0.17`，small forager `0.89 / 0.31`，scavenger `0.87 / 0.28`，omnivore `0.84 / 0.37`。捕食者仍偏边缘/角落（pack hunter entropy `0.58` / corner `0.73`，apex `0.52 / 0.69`），这可能部分是捕食生态位，也可能仍是边界伪影；需要和其他 session 的 niche/boundary 改进合并后再判断。
+
+不过这条 lineage 仍依赖一个关键 scaffold：规则版 `GoalManager` 会直接根据材料需求设置 `GatherStick/GatherStone/BuildWorksite`。所以 seed118 证明的是：在规则高层目标存在时，神经控制器能在自然 progression 中完成感知、记忆、配送和运动执行；它还没有证明神经网络自主发明了高层建设意图。下一步 `seed119 goaloff` 已从 seed118 `checkpoint_gen75` 恢复并关闭 `population.protagonist.goal_manager_enabled`，测试建设行为是否依赖这个规则高层控制器。启动后的第一个 resumed generation 已显示强烈依赖性：stockpile 入库、worksite 解锁和真实送料基本归零，携带 agent 也接近 0。这只是初代 transfer 崩溃信号，不能作为最终结论；关键看继续进化 20 代后能否重新自发形成目标结构。
+
