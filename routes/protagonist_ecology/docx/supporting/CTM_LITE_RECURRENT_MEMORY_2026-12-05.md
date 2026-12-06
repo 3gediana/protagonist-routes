@@ -479,3 +479,16 @@ seed119 从 seed118 `checkpoint_gen75` 恢复，继续训练到 gen95，并同�
 结果不是简单清零：20 个 resumed generations / 40 episodes 总计 `42` 次真实送料、`4` 次 strict completion、`21` 个 nonzero-delivery episodes、`184` 次入库、`348` 个 survivor-episodes。completion 出现在 gen84 ep1（`6` 送料 / `2` 建成）、gen85 ep0（`5/1`）和 gen89 ep0（`4/1`）。gen95 ep1 的 tail trace 还记录到 protagonist `4` 在没有 GoalManager 的情况下主动向 active site 交付 `1 stone + 1 stick`；它只是缺少第二根 stick，因此没有完成。
 
 这比 seed118 更进一步：seed118 证明规则高层目标存在时神经控制器能完成配送和 assembly；seed119 说明去掉这个规则高层目标后，行为链仍会退化-波动，但经过继续进化可以重新出现，并非完全由 GoalManager 硬控出来。必须保留两个谨慎边界：第一，completion 仍不稳定，gen90 后多为零星送料、无建成；第二，当前 run 恢复了 lifetime ME archive，archive 可能把 seed116–118 中保存的行为多样性重新注入选择，因此它既可能是“自治行为真的保留”，也可能部分是“archive 记忆了旧 scaffold 下形成的 stepping stones”。为区分这两种解释，已从同一个 seed118 checkpoint 删除 `me_archive.bin` 和 `me_archive_genomes` 后启动 archive-reset 对照；它与 seed119 使用相同 seed 和训练长度。
+
+### seed119 archive-reset：QD archive 不是装饰，而是当前保留建设 stepping stones 的关键机制
+
+为检查 seed119 是否只是 lifetime archive 把旧 scaffold 时代的精英重新注入，archive-reset 对照从同一个 seed118 `checkpoint_gen75` 拷贝出发，但删除 `me_archive.bin` 和 `me_archive_genomes`，其余 seed、goaloff、训练长度和自然环境保持一致。20 代结果对比非常清楚：
+
+| 条件（均为 goaloff / no assist / no preactivation / strict） | 真实送工地材料 | strict completion | nonzero-delivery episodes | 入库 | survivor-episodes |
+|---|---:|---:|---:|---:|---:|
+| lifetime archive 保留 | 42 | 4 | 21/40 | 184 | 348 |
+| archive 清空重建 | 16 | 0 | 11/40 | 78 | 369 |
+
+archive-reset 并不是完全失去行为：gen95 ep0 的 tail trace 仍记录 protagonist `3` 在连续 tick 向 active site 交付 `1 stone + 1 stick`，只是缺少第二根 stick 而未完成。也就是说，部分低层配送能力确实保留在 population 里；但 lifetime archive 对“完整建设链”的保留贡献很大。没有 archive 时，行为多样性会被普通 fitness 快速磨掉，20 代内没有 completion。
+
+这给下一步一个很具体的方向：不要盲目崇拜 archive，也不能丢掉它。父 session 已经证明 reward/物理语义变化后 stale archive 会保留旧 exploit，所以正确做法不是永久信赖旧 archive，而是**在物理/奖励变化后清空 archive，同时用更真实的成本约束重新积累多样性**。当前已合并 object-logistics-cost 分支，并启动 goaloff + archive-reset + pickup/drop energy cost + 0.5s cooldown + drop penalty 的集成训练，测试反退化物理成本能否在不依赖旧 archive 的情况下保住真实物流链。
