@@ -9,7 +9,7 @@ namespace neuro::routes::protagonist {
 
 class ThrowCarriedObjectCapability final : public IAgentCapability {
 public:
-    ThrowCarriedObjectCapability(float throw_speed, float throw_radius, float stone_damage, float spear_damage, float energy_cost, float stick_damage = 4.0f, bool skip_protagonist_targets = false);
+    ThrowCarriedObjectCapability(float throw_speed, float throw_radius, float stone_damage, float spear_damage, float energy_cost, float stick_damage = 4.0f, bool skip_protagonist_targets = false, bool skip_large_herbivore_targets = false);
 
     std::size_t consumedOutputs() const override { return 2; }
     void apply(IAgent& agent, IWorld& world, std::span<const float> outputs, float dt) override;
@@ -31,6 +31,7 @@ private:
     float energy_cost_;
     float stick_damage_;
     bool skip_protagonist_targets_;
+    bool skip_large_herbivore_targets_;
 };
 
 }  // namespace neuro::routes::protagonist

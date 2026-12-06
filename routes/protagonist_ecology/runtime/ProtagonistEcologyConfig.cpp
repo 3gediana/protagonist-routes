@@ -456,6 +456,7 @@ ProtagonistEcologyConfig ProtagonistEcologyConfig::fromConfig(const config::Conf
     out.protagonist.hunt_share_threshold_energy = config.getOr<bool>("population.protagonist.hunt_share_threshold_energy", out.protagonist.hunt_share_threshold_energy);
     out.protagonist.hunt_threshold_wound_payoff = config.getOr<bool>("population.protagonist.hunt_threshold_wound_payoff", out.protagonist.hunt_threshold_wound_payoff);
     out.protagonist.throw_skip_protagonist_targets = config.getOr<bool>("population.protagonist.throw_skip_protagonist_targets", out.protagonist.throw_skip_protagonist_targets);
+    out.protagonist.throw_skip_large_herbivore_targets = config.getOr<bool>("population.protagonist.throw_skip_large_herbivore_targets", out.protagonist.throw_skip_large_herbivore_targets);
     out.protagonist.hunger_forage_seek_enabled = config.getOr<bool>("population.protagonist.hunger_forage_seek_enabled", out.protagonist.hunger_forage_seek_enabled);
     out.protagonist.hunger_forage_sense_radius = config.getOr<float>("population.protagonist.hunger_forage_sense_radius", out.protagonist.hunger_forage_sense_radius);
     out.protagonist.hunger_forage_stop_distance = config.getOr<float>("population.protagonist.hunger_forage_stop_distance", out.protagonist.hunger_forage_stop_distance);

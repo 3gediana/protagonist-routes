@@ -48,14 +48,16 @@ ThrowCarriedObjectCapability::ThrowCarriedObjectCapability(float throw_speed,
                                                            float spear_damage,
                                                            float energy_cost,
                                                            float stick_damage,
-                                                           bool skip_protagonist_targets)
+                                                           bool skip_protagonist_targets,
+                                                           bool skip_large_herbivore_targets)
     : throw_speed_(throw_speed),
       throw_radius_(throw_radius),
       stone_damage_(stone_damage),
       spear_damage_(spear_damage),
       energy_cost_(energy_cost),
       stick_damage_(stick_damage),
-      skip_protagonist_targets_(skip_protagonist_targets) {}
+      skip_protagonist_targets_(skip_protagonist_targets),
+      skip_large_herbivore_targets_(skip_large_herbivore_targets) {}
 
 void ThrowCarriedObjectCapability::apply(IAgent& agent, IWorld& world, std::span<const float> outputs, float dt) {
     if (outputs.size() < 2) {
@@ -110,9 +112,9 @@ void ThrowCarriedObjectCapability::apply(IAgent& agent, IWorld& world, std::span
         if (other == nullptr || other == concrete || !other->alive()) {
             continue;
         }
-        if (skip_protagonist_targets_) {
-            if (const auto* other_concrete = dynamic_cast<const Agent*>(other);
-                other_concrete != nullptr && other_concrete->archetypeTag() == 0) {
+        if (const auto* other_concrete = dynamic_cast<const Agent*>(other); other_concrete != nullptr) {
+            if ((skip_protagonist_targets_ && other_concrete->archetypeTag() == 0)
+                || (skip_large_herbivore_targets_ && other_concrete->archetypeTag() == 1)) {
                 continue;
             }
         }

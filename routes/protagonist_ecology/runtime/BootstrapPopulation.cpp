@@ -637,7 +637,8 @@ std::unique_ptr<Agent> makeProtagonistAgent(AgentId id,
             config.craft.respect_worksite_reservation));
         agent->addCapability(std::make_unique<ThrowCarriedObjectCapability>(
             kThrowSpeed, kThrowRadius, 10.0f, 18.0f, 0.02f, 4.0f,
-            config.protagonist.throw_skip_protagonist_targets));
+            config.protagonist.throw_skip_protagonist_targets,
+            config.protagonist.throw_skip_large_herbivore_targets));
     }
     if (config.objects.enabled) {
         agent->addCapability(std::make_unique<NurseryPickUpCapability>(kPickRadius, kPickCost));
