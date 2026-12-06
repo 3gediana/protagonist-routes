@@ -411,6 +411,7 @@ struct ProtagonistBrainConfig {
     float hunt_energy_gain{6.0f};
     float hunt_cost{0.02f};
     bool throw_skip_protagonist_targets{false};
+    bool hunger_forage_seek_enabled{false};
     // Chop curriculum knobs. Defaults reproduce the historical hardcoded
     // values (radius 6, damage 6/s, cost 0.02/s); raising radius/damage is
     // the curriculum lever for bootstrapping chop behaviour, mirroring the

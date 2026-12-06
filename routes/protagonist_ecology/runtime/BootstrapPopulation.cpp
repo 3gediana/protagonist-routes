@@ -15,6 +15,7 @@
 #include "capability/MateSeekCapability.h"
 #include "capability/GoalActionAssistCapability.h"
 #include "capability/GoalAwareDropCapability.h"
+#include "capability/HungerForageSeekCapability.h"
 #include "capability/NurseryPickUpCapability.h"
 #include "capability/PreySeekCapability.h"
 #include "capability/ProtagonistHuntCapability.h"
@@ -589,6 +590,9 @@ std::unique_ptr<Agent> makeProtagonistAgent(AgentId id,
     agent->addCapability(std::make_unique<CaveHideCapability>());
     if (config.protagonist.goal_action_assist_enabled) {
         agent->addCapability(std::make_unique<GoalActionAssistCapability>(5.0f, kPickRadius));
+    }
+    if (config.protagonist.hunger_forage_seek_enabled) {
+        agent->addCapability(std::make_unique<HungerForageSeekCapability>(140.0f, 4.5f, 1.5f, 0.0008f, 60.0f));
     }
     agent->addCapability(std::make_unique<EatCapability>(kEatRadius, kEatRate));
     if (config.signal.enabled) {

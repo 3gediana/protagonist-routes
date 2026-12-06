@@ -10,6 +10,7 @@ set(PROTAGONIST_ECOLOGY_ROUTE_SOURCES
     capability/SocialActionCapability.cpp
     capability/DrinkWaterCapability.cpp
     capability/GoalActionAssistCapability.cpp
+    capability/HungerForageSeekCapability.cpp
     capability/GoalAwareDropCapability.cpp
     capability/NurseryPickUpCapability.cpp
     capability/PreySeekCapability.cpp
