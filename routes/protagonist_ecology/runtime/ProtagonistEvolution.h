@@ -47,8 +47,8 @@ public:
     // with archive-uniform parent sampling (Mouret 2015 Tutorial step
     // "Pick two elites from the Archive"). Behaviour:
     //
-    //   - Each cell elite from archive_elite_ids is preserved as-is in
-    //     the next generation (clone, new id).
+    //   - A bounded sample of cell elites is preserved as-is in the next
+    //     generation (clone, new id); the archive itself preserves the rest.
     //   - Remaining offspring slots are filled by:
     //       a) if archive has >=2 cells: pick two parents uniformly
     //          from archive_elite_ids, crossover (iso+line if

@@ -320,19 +320,22 @@ std::vector<std::unique_ptr<IGenome>> ProtagonistEvolution::reproduceFromArchive
 
     const bool in_init_phase = current_generation < init_generations;
 
-    // Phase 1: preserve cell elites (except during init phase, when
-    // every offspring is a fresh random crossover so the archive can
-    // fill from scratch).
+    // Phase 1: preserve a bounded sample of cell elites (except during init
+    // phase). The archive itself is the full memory; cloning every cell elite
+    // would fill small populations and leave no offspring slots for mutation.
     if (!in_init_phase) {
-        for (GenomeId id : archive_elite_ids) {
+        std::vector<GenomeId> preservation_ids = archive_elite_ids;
+        std::shuffle(preservation_ids.begin(), preservation_ids.end(), rng_);
+        const std::size_t elite_slots = std::min(
+            population_size / 2,
+            std::max<std::size_t>(1, static_cast<std::size_t>(population_size * elite_ratio_)));
+        for (GenomeId id : preservation_ids) {
+            if (next_generation.size() >= elite_slots) break;
             const auto* elite = findGenome(current_genomes, id);
             if (elite == nullptr) continue;
             auto child = std::make_unique<ProtagonistGenome>(*elite);
             child->setId(GenomeId{++max_id.value});
             next_generation.push_back(std::move(child));
-            if (next_generation.size() >= population_size) {
-                return next_generation;
-            }
         }
     }
 
@@ -406,13 +409,16 @@ std::vector<std::unique_ptr<IGenome>> ProtagonistEvolution::reproduceFromArchive
 
     const bool in_init_phase = current_generation < init_generations;
     if (!in_init_phase) {
-        for (const ProtagonistGenome* elite : valid_archive_elites) {
+        std::vector<const ProtagonistGenome*> preservation_elites = valid_archive_elites;
+        std::shuffle(preservation_elites.begin(), preservation_elites.end(), rng_);
+        const std::size_t elite_slots = std::min(
+            population_size / 2,
+            std::max<std::size_t>(1, static_cast<std::size_t>(population_size * elite_ratio_)));
+        for (const ProtagonistGenome* elite : preservation_elites) {
+            if (next_generation.size() >= elite_slots) break;
             auto child = std::make_unique<ProtagonistGenome>(*elite);
             child->setId(GenomeId{++max_id.value});
             next_generation.push_back(std::move(child));
-            if (next_generation.size() >= population_size) {
-                return next_generation;
-            }
         }
     }
 
