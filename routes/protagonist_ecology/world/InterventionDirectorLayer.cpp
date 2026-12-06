@@ -1,5 +1,6 @@
 #include "world/InterventionDirectorLayer.h"
 
+#include "core/agent/Agent.h"
 #include "core/events/EventBus.h"
 #include "core/events/EventPayloads.h"
 #include "core/interfaces/IWorld.h"
@@ -254,6 +255,43 @@ bool InterventionDirectorLayer::execute(const Request& request, IWorld& world) {
                          && !overlaps_active_worksite(candidate);
                  };
                  bool found_transport_position = false;
+                 if (agents_ != nullptr) {
+                     std::vector<Agent*> empty_protagonists;
+                     for (auto* agent : agents_->agents()) {
+                         if (agent != nullptr && agent->alive() && !agent->isCarrying() && agent->archetypeTag() == 0) {
+                             empty_protagonists.push_back(agent);
+                         }
+                     }
+                     Vec2 best_centroid{};
+                     std::size_t best_cluster_size = 0;
+                     for (auto* anchor : empty_protagonists) {
+                         Vec2 centroid = anchor->position();
+                         std::size_t cluster_size = 1;
+                         for (auto* peer : empty_protagonists) {
+                             if (peer == anchor) continue;
+                             if (Vec2::distanceSquared(peer->position(), anchor->position()) <= 6.0f * 6.0f) {
+                                 centroid += peer->position();
+                                 ++cluster_size;
+                             }
+                         }
+                         if (cluster_size > best_cluster_size) {
+                             best_cluster_size = cluster_size;
+                             best_centroid = centroid / static_cast<float>(cluster_size);
+                         }
+                     }
+                     if (best_cluster_size >= 2) {
+                         std::uniform_real_distribution<float> jitter(-1.5f, 1.5f);
+                         for (int attempt = 0; attempt < 12 && !found_transport_position; ++attempt) {
+                             const Vec2 candidate = clampToWorld(
+                                 best_centroid + Vec2{jitter(rng_), jitter(rng_)},
+                                 world.size());
+                             if (valid_transport_position(candidate)) {
+                                 spawn_position = candidate;
+                                 found_transport_position = true;
+                             }
+                         }
+                     }
+                 }
                  for (int attempt = 0; attempt < 12 && !found_transport_position; ++attempt) {
                      const Vec2 candidate = clampToWorld(
                          base_->nestCenter() + assembly_trail * assembly_progress_dist(rng_) + assembly_normal * lateral_dist(rng_),
