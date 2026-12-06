@@ -242,7 +242,7 @@ bool InterventionDirectorLayer::execute(const Request& request, IWorld& world) {
                          if (!site.active || site.completed) {
                              continue;
                          }
-                         const float radius = site.radius + 0.5f;
+                         const float radius = site.radius + 5.5f;
                          if (Vec2::distanceSquared(candidate, site.position) <= radius * radius) {
                              return true;
                          }
