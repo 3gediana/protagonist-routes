@@ -685,3 +685,11 @@ seed133 从 seed132 `checkpoint_gen311` 继续，使用 bounded archive-elite cl
 关键正向证据是 vote 输出终于不再全零：gen323 population 里 `10/12` genomes 的 vote 权重非零，bias 偏好已出现 Wall/Storage/Lookout 分化；gen343 population bias vote 分布为 Wall `5`、Shelter `6`、Storage `1`、Lookout `0`，archive 中也有 `3` 个非零 Shelter-bias elites。最终 world trace 的 episodic vote 分布同样多样化，例如 gen343 ep1 平均约 Wall `3.43` / Shelter `2.75` / Storage `2.55` / Lookout `2.60`。
 
 最终 trace 还首次出现非 Wall active sites：gen342 ep0 末尾激活 Shelter，gen342 ep1 激活 Lookout，gen343 ep0 激活 Storage，gen343 ep1 建成 Wall 后下一个 active site 仍是 Wall。谨慎解释：这证明投票基因和营地类型都开始多样化，但还不能百分百证明每一次非 Wall activation 都由 protagonist votes 造成，因为无 protagonist 靠近时仍会 fallback 到预设类型分布。下一步 seed134 已从 gen343 checkpoint 继续，目标是观察非 Wall vote 能否进入 archive、持续影响 activation，并最终完成非 Wall buildings。
+
+### seed135：投票覆盖建筑类型的因果证据成立
+
+seed134 partial 只用于过渡到 activation logging；seed135 从 `checkpoint_gen355` 继续 gen356–375。20 代结果：`112` 次真实送料、`15` 次 strict completion、`35/40` 个 nonzero-delivery episodes、`280` 次入库、`358/480` survivor-episodes；last5 为 `23` 送料、`2` completion、`9/10` nonzero。建设链仍存在，但强度较 seed133 稍有下降。
+
+关键突破是 activation-decision logging 直接排除了 fallback 解释：seed135 共记录 `52` 次 worksite activation decision，`nearby_protagonists>0` 的比例是 `52/52`，fallback 为 `0`。最终类型分布为 Wall `30`、Shelter `10`、Storage `6`、Lookout `6`；例如同一个 episode 中可出现 seeded Wall 被 `3/4/0/3` 的附近投票改选为 Shelter，或 seeded Lookout 被 `2/2/0/3` 保持为 Lookout。也就是说，protagonist 的 vote 输出不只是“产生了非零噪声”，而是已经真实参与营地类型决策。
+
+ caveat 仍要保留：目前最后 trace 中完成的建筑仍主要是 Wall，非 Wall activation 能否稳定转成 completed Shelter/Storage/Lookout 还没有充分证据；seed136 已从 `checkpoint_gen375` 继续，专门验证“投票多样化”能否进一步变成“混合建筑落成”。
