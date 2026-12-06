@@ -5591,6 +5591,9 @@ int ProtagonistEcologyRuntime::runTraining() {
                 out.sum_x2 += in.sum_x2;
                 out.sum_y2 += in.sum_y2;
                 out.samples += in.samples;
+                out.edge10m_samples += in.edge10m_samples;
+                out.edge20m_samples += in.edge20m_samples;
+                out.corner20m_samples += in.corner20m_samples;
                 for (std::size_t cell = 0; cell < out.grid5x5.size(); ++cell) {
                     out.grid5x5[cell] += in.grid5x5[cell];
                 }
