@@ -701,3 +701,11 @@ seed137 从 seed136 `checkpoint_gen407` 继续 gen408–439，并新增 completi
 ### seed138：四类建筑全部出现真实完工证据
 
 seed138 从 seed137 `checkpoint_gen439` 继续 gen440–471。32 代结果：`125` 次真实送料、`15` 次 strict completion、`42/64` 个 nonzero-delivery episodes、`448` 次入库、`580/768` survivor-episodes；last5 为 `17` 送料、`3` completion、`5/10` nonzero。建设强度比最强 inventory lineage 弱，说明投票/ mutation 恢复后仍有稳定性成本；但类型多样性取得决定性进展：`15` 次 completion 类型为 Wall `8`、Shelter `5`、Storage `1`、Lookout `1`。至此四类建筑都有真实完工证据，且这些类型是在 protagonist vote 可覆盖 activation 的体系中出现的。谨慎边界：这不是说每个营地都稳定建成四类建筑，也不是说建设效率优于预设类型 lineage；它证明的是“自选择混合营地结构”已经可达。
+
+## 2026-12-06：火维护与混合营地初步共存（seed141）
+
+`firechoice3_seed141` 从 mixed-building checkpoint_gen471 继续训练，要求添柴必须消耗真实物理 stick（携带或身边散落），且燃料充足时不能反复添柴刷分；archive reset，`maintain_fire=10`，run_dir `data/runs/protagonist_ctm_h256_firechoice3/20261206-090801`，代码约 `a2715f0`。
+
+20 代（472–491）总计：657 次库存存入、222 次真实工地材料交付、43 次 strict completion、228 次成功点火/添柴、192 次 craft、398/480 survivor-episodes。最后 5 代仍保持：246 存入、85 交付、17 建成、55 次火维护、104/120 survivor。gen491 单代达到 24/24 存活、74 存入、37 交付、9 建成、11 次火维护。
+
+解释：这第一次显示“建设营地”和“维护火源”可以在同一主角 lineage 中并存，而不是完全互相挤掉。但它是带 dense fire maintenance reward 的课程结果；是否自治必须看 seed142 的 zero-reward transfer，不能直接宣称火维护已经涌现。
