@@ -4862,20 +4862,6 @@ int ProtagonistEcologyRuntime::runTraining() {
         }
     }
 
-    // Persisted triple-world pools can come from a scenario with a different
-    // perception stack. Such genomes cannot evaluate in the current world
-    // (their brains expect a different input width), so remove them instead
-    // of letting borderland silently score agents that can never decide.
-    {
-        const std::size_t purged_border = purgeShapeMismatchedPoolGenomes(triple_world.borderland(), route);
-        const std::size_t purged_main = purgeShapeMismatchedPoolGenomes(triple_world.mainWorld(), route);
-        if (purged_border + purged_main > 0) {
-            spdlog::warn("TripleWorldRuntime: purged {} borderland and {} main-world genomes "
-                         "because their input/output shape does not match the current scenario",
-                         purged_border, purged_main);
-        }
-    }
-
     // One-pot warmstart: grow resumed triple_world protagonist pool genomes to
     // the locked action_dim. Archetype 0 holds ProtagonistGenome (background
     // archetypes are NeatGenome and fail the dynamic_cast), so only protagonist
@@ -4909,6 +4895,20 @@ int ProtagonistEcologyRuntime::runTraining() {
                          grown_border, grown_main, locked_action_dim);
         }
     }
+
+    // Shape validation runs after the protagonist action-dimension warmstart:
+    // a checkpoint whose input width still matches but whose action width can
+    // be zero-grown is a valid ancestor, not an incompatible genome.
+    {
+        const std::size_t purged_border = purgeShapeMismatchedPoolGenomes(triple_world.borderland(), route);
+        const std::size_t purged_main = purgeShapeMismatchedPoolGenomes(triple_world.mainWorld(), route);
+        if (purged_border + purged_main > 0) {
+            spdlog::warn("TripleWorldRuntime: purged {} borderland and {} main-world genomes "
+                         "because their input/output shape does not match the current scenario",
+                         purged_border, purged_main);
+        }
+    }
+
 
     QualityDiversityArchive me_archive(route.me_neat_chops_bin_size,
                                        route.me_neat_workcraft_bin_size,
