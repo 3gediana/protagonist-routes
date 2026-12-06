@@ -952,6 +952,7 @@ std::unique_ptr<Agent> makeNeatSpeciesAgent(AgentId id,
             // resource channel lands.
             agent->setDietPreference(0.85f);
             agent->setScavengeEfficiency(3.0f);
+            agent->setAerial(true);
             agent->addCapability(std::make_unique<MoveCapability>(2.2f, 0.004f, 0.001f, 20, /*aerial=*/true, config.movement_velocity_inertia));
             agent->addCapability(std::make_unique<EatCapability>(5.0f, 54.0f));
             agent->addCapability(std::make_unique<PredatorHuntCapability>(4.0f, 7.0f, 5.0f, 0.018f));
