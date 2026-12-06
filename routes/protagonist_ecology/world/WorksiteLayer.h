@@ -90,6 +90,7 @@ public:
     void setBuildingTypeWeights(float wall, float shelter, float storage, float lookout,
                                 bool distance_stratified = false);
     void setPassiveAbsorptionEnabled(bool enabled) { passive_absorption_enabled_ = enabled; }
+    void setMaxActiveIncompleteSites(std::size_t count) { max_active_incomplete_sites_ = count == 0 ? 1 : count; }
     void setBuildingTypeVotingEnabled(bool enabled) { building_type_voting_enabled_ = enabled; }
 
     const char* layerName() const override { return kName; }
@@ -159,6 +160,7 @@ private:
     float assembly_rate_;
     float shelter_energy_bonus_;
     bool passive_absorption_enabled_{true};
+    std::size_t max_active_incomplete_sites_{1};
     std::mt19937 rng_;
     std::vector<Worksite> sites_;
     std::unordered_set<std::uint64_t> storage_rewarded_object_ids_;

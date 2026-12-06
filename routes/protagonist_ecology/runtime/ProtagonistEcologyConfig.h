@@ -225,6 +225,9 @@ struct WorksiteConfig {
     // Strict construction experiments can disable anonymous loose-object
     // absorption so required materials must arrive through attributed carried deposits.
     bool passive_absorption_enabled{true};
+    // Maximum incomplete worksites simultaneously open for construction.
+    // 1 preserves the legacy strictly sequential colony-expansion behavior.
+    std::size_t max_active_incomplete_sites{1};
     // When true the world factory activates the first dormant worksite at
     // bootstrap regardless of world_role. Used by eval tasks that need a
     // ready-to-build site without flipping the whole role to "live" (which

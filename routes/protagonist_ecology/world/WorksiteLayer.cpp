@@ -67,16 +67,17 @@ void WorksiteLayer::tick(IWorld& world, float dt) {
         absorbNearbyMaterials();
     }
     progressConstruction(world, dt);
-    bool has_active_incomplete = false;
+    std::size_t active_incomplete_count = 0;
     bool has_unlocked_site = false;
     for (const auto& site : sites_) {
         has_unlocked_site = has_unlocked_site || site.active || site.completed;
         if (site.active && !site.completed) {
-            has_active_incomplete = true;
+            ++active_incomplete_count;
         }
     }
-    if (has_unlocked_site && !has_active_incomplete) {
-        activateNextDormant();
+    while (has_unlocked_site && active_incomplete_count < max_active_incomplete_sites_
+           && activateNextDormant()) {
+        ++active_incomplete_count;
     }
     // Layer 5 R2: completed Storage buildings keep absorbing into retrievable depots.
     updateStorageRetrievalProtection(world);
