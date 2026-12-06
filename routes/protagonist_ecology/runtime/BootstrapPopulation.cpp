@@ -11,6 +11,7 @@
 #include "capability/BackgroundMemoryWriteCapability.h"
 #include "capability/ChooseBuildingTypeCapability.h"
 #include "capability/IgniteFireCapability.h"
+#include "capability/JuvenileForageSeekCapability.h"
 #include "capability/MateSeekCapability.h"
 #include "capability/GoalActionAssistCapability.h"
 #include "capability/GoalAwareDropCapability.h"
@@ -1015,6 +1016,25 @@ std::unique_ptr<Agent> makeNeatSpeciesAgent(AgentId id,
                 break;
             case SpeciesArchetype::Rabbit:
                 agent->addCapability(std::make_unique<MateSeekCapability>(100.0f, 7.0f, 1.3f, 0.0007f, 9.0f, 40.0f));
+                break;
+            default:
+                break;
+        }
+    }
+
+    if (config.background.juvenile_forage_seek_enabled) {
+        switch (archetype) {
+            case SpeciesArchetype::LargeHerbivore:
+                agent->addCapability(std::make_unique<JuvenileForageSeekCapability>(100.0f, 3.5f, 0.9f, 0.0005f));
+                break;
+            case SpeciesArchetype::SmallForager:
+                agent->addCapability(std::make_unique<JuvenileForageSeekCapability>(80.0f, 2.8f, 1.2f, 0.0005f));
+                break;
+            case SpeciesArchetype::Omnivore:
+                agent->addCapability(std::make_unique<JuvenileForageSeekCapability>(90.0f, 3.2f, 1.0f, 0.0005f));
+                break;
+            case SpeciesArchetype::Rabbit:
+                agent->addCapability(std::make_unique<JuvenileForageSeekCapability>(90.0f, 2.5f, 1.4f, 0.0004f));
                 break;
             default:
                 break;

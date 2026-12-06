@@ -506,6 +506,7 @@ struct BackgroundBrainConfig {
     bool mate_seek_enabled{false};
     bool prey_seek_enabled{false};
     bool strict_diet_niches_enabled{false};
+    bool juvenile_forage_seek_enabled{false};
     float predator_sense_radius_scale{1.0f};
     std::size_t forager_count{0};
     std::size_t predator_count{0};

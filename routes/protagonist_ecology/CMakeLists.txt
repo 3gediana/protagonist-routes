@@ -5,6 +5,7 @@ set(PROTAGONIST_ECOLOGY_ROUTE_SOURCES
     capability/ChopTreeCapability.cpp
     capability/CraftSpearCapability.cpp
     capability/IgniteFireCapability.cpp
+    capability/JuvenileForageSeekCapability.cpp
     capability/MateSeekCapability.cpp
     capability/SocialActionCapability.cpp
     capability/DrinkWaterCapability.cpp
