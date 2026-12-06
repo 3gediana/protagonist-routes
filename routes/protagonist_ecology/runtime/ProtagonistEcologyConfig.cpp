@@ -456,6 +456,8 @@ ProtagonistEcologyConfig ProtagonistEcologyConfig::fromConfig(const config::Conf
     out.background.mate_seek_enabled = config.getOr<bool>("population.background.mate_seek_enabled", out.background.mate_seek_enabled);
     out.background.prey_seek_enabled = config.getOr<bool>("population.background.prey_seek_enabled", out.background.prey_seek_enabled);
     out.background.prey_seek_sense_radius = std::clamp(config.getOr<float>("population.background.prey_seek_sense_radius", out.background.prey_seek_sense_radius), 10.0f, 300.0f);
+    out.background.cave_perception_enabled = config.getOr<bool>("population.background.cave_perception_enabled", out.background.cave_perception_enabled);
+
     out.background.forager_count = config.getOr<std::size_t>("population.background.forager_count", out.background.forager_count);
     out.background.predator_count = config.getOr<std::size_t>("population.background.predator_count", out.background.predator_count);
     out.background.ambient_count = config.getOr<std::size_t>("population.background.ambient_count", out.background.ambient_count);
