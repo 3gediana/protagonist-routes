@@ -150,8 +150,6 @@ heavy_unlock_stone_threshold = 2
 second_fire_stone_threshold = 3
 stone_unlock_count = 16
 heavy_unlock_count = 4
-unlock_radius_min = 12.0
-unlock_radius_max = 28.0
 event_min_interval_ticks = 20
 event_max_interval_ticks = 80
 
