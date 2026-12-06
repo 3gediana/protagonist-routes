@@ -705,3 +705,10 @@ R-008 期待逐项落层�?
 - seed162 ecoscale1（260m大世界，1.7x面积）：36代 245送料/36建成/508火/710存活——生态成功迁移到大世界且建设速度未降。物种空间分散改善（apex corner 0.07/食草0.17/小采集0.21/兔0.30）；拥挤主要是小世界artifact。回放 pe_gen938_bigworld_replay.html 已发用户。
 - seed163 ecoapex1 运行中：apex count 1->2/max_living 2->5，测试顶级捕食者能否恢复基因多样性（池=1无交叉多样性，NEAT失效）。run目录 data/runs/protagonist_ctm_h256_ecoapex1，目标gen975。
 - 注意：260m世界GPU利用率降至82%左右（世界sim CPU瓶颈加剧）。
+
+
+**seed163/164 续记（2026-12-06 14:55）APEX 死亡螺旋破解**：
+- apex 灭绝根因是四层叠加 bug：(1)捕食者无 mate-seek；(2)威胁扫描未跳过自身/同种导致死代码；(3)apex 停止距离9>繁殖半径8；(4)最根本——续训投放=min(池,上限)，池=1永远只刷1只，单身无法有性繁殖=死亡螺旋。
+- 修复：捕食者 mate-seek（apex半径180）+ 扫描排除自身同种 + local_radius 6.5 + 克隆补底机制（池<创始数时克隆补足，后代变异再多样化）+ fitness 按化身数平均（防克隆刷分）。
+- seed163 结果：apex 池 1→9 历史新高且持续增长；建设 258送料/45建成/521火/635存活=平历史纪录。35代。
+- seed164 ecofoodweb1 运行中：gen971 续到 1010，观察完整食物网（含顶级捕食者）的长期调节效应。run目录 data/runs/protagonist_ctm_h256_ecofoodweb1。
