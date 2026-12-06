@@ -623,3 +623,11 @@ completion 出现在 gen166/174/177/180/181/182/183。gen180 ep1 最强，交付
 因此这轮可以谨慎表述为：**该 lineage 在完全自治条件下，不只能建重复 Wall，而是已经能连续建设不同功能建筑，并在建成后转向下一处工地**。这不是 passive absorption，也不是背景物种代建；至少 gen182/183 的 completion 都由 protagonist 独立 assembly 完成。
 
 物种层面仍有明显未解决问题。gen183 的空间分布继续分化：protagonist corner `0.06`、entropy `0.75`，large herbivore / omnivore entropy `0.99/0.96`，small forager `0.95`；捕食者仍有边缘偏好。但 gen183 ep1 从 t5 到 t800，small forager `16→4`、scavenger `8→0`、omnivore `16→5`；large herbivore 保持 `20`，pack hunter `8→6`，主角 `12` 全部存活。也就是主角 colony 组织已经明显增强，但“万物竞生”还受小型背景物种持续补给/繁殖/避敌限制。下一步 seed125 已启动：从 gen183 checkpoint 继续，worksite 槽位从 4 扩到 6、半径从 16 扩到 18，测试能否形成更大的多建筑营地；物种持续性问题则优先吸收其他 session 的 resource-accessibility / niche 结果，不重复造一套。
+
+### seed125：6 槽位 colony expansion 与库存瓶颈
+
+seed125 从 mixed colony `checkpoint_gen183` 恢复，worksite 槽位从 4 扩到 6、半径从 16 到 18，其他条件不变。gen184–203 结果：`99` 次真实送料、`12` 次 strict completion、`31/40` 个 nonzero-delivery episodes、`350` 次入库、`425/480` survivor-episodes。completion 分散在 gen184/185/188/190/191/195/196/197/200/203，不是一次偶然。最后 5 代仍有 `19` 送料、`2` completion、`7/10` nonzero episodes。
+
+gen203 ep0 trace 是清晰分工：protagonist `4` 先送 stick，protagonist `2` 接着送 stick+stone，protagonist `4` 补第三根 stick；随后 `2/4` 共同 assembly，tick2848 建成 Wall。建成后 protagonist `2` 立刻给下一个 Lookout 工地送 stone，protagonist `4` 又补 stick。也就是说多 agent 分工和“建成后转下一工地”在更大 colony 里仍保留。
+
+但这轮也暴露下一瓶颈：不是材料稀缺。gen203 ep0 后期 loose sticks 通常仍有 `11–20`、loose stones 增至 `10`；真正缺的是稳定库存缓冲。world trace 中 stockpiled_total 常常均值小于 1，仅少数 episode 短暂积累到 6–8。群体会建，但更像 just-in-time 直送，还没有形成“采集入库—库存缓冲—按需取出—连续施工”的稳定后勤体系。seed126 因此启动 inventory-shaping：base stockpile 的一次性 deposit fitness 从 `1` 提高到 `50`，仍远低于 worksite delivery/completion，且同一 object 不能重复拿入库奖励；因 reward 语义改变，archive 按要求显式重置。
