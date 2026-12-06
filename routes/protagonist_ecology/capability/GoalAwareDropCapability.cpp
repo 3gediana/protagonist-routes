@@ -66,13 +66,12 @@ void GoalAwareDropCapability::apply(IAgent& agent, IWorld& world, std::span<cons
         concrete->setCarriedObject(0);
         return;
     }
-    if (shouldHoldLogisticsMaterial(*concrete, *obj)) {
-        return;
-    }
-
     const bool collective = obj->heavy || obj->carriers_required > 1;
     if (collective && obj->carried_since_seconds >= 0.0
         && world.currentTimeSeconds() - obj->carried_since_seconds < heavy_commitment_seconds_) {
+        return;
+    }
+    if (!collective && shouldHoldLogisticsMaterial(*concrete, *obj)) {
         return;
     }
     if (collective) {
