@@ -583,7 +583,8 @@ std::unique_ptr<Agent> makeProtagonistAgent(AgentId id,
                                                                         config.objects.pickup_energy_cost,
                                                                         config.objects.action_cooldown_seconds));
         agent->addCapability(std::make_unique<GoalAwareDropCapability>(config.objects.drop_energy_cost,
-                                                                       config.objects.action_cooldown_seconds));
+                                                                       config.objects.action_cooldown_seconds,
+                                                                       config.objects.heavy_drop_commitment_seconds));
     }
     // L5 #6: protagonist's BuildingType vote (4 outputs). Order matches
     // the required_action_dim summation above (last, after objects).

@@ -98,6 +98,10 @@ struct ObjectWorldConfig {
     // Zero preserves the legacy every-decision behavior; positive values
     // make object manipulation a physical action rather than a 10 Hz toggle.
     float action_cooldown_seconds{0.0f};
+    // Involuntary heavy-carriage commitment window. A positive value is
+    // useful for bootstrap experiments; zero lets helpers self-select out
+    // immediately, turning persistent teams into consent-based groups.
+    float heavy_drop_commitment_seconds{3.0f};
 };
 
 struct BaseZoneConfig {
