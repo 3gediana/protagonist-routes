@@ -17,7 +17,7 @@ namespace neuro::routes::protagonist {
 class CollectiveCarriageLayer final : public IWorldLayer {
 public:
     static constexpr const char* kName = "collective_carriage";
-    static constexpr float kBreakRadius = 3.0f;
+    static constexpr float kBreakRadius = 4.0f;
 
     const char* layerName() const override { return kName; }
     void onAttach(IWorld& world) override;

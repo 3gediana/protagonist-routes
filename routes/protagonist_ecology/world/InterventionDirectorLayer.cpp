@@ -251,7 +251,7 @@ bool InterventionDirectorLayer::execute(const Request& request, IWorld& world) {
                  const Vec2 corridor_normal{-corridor_dir.y, corridor_dir.x};
                  std::uniform_real_distribution<float> forward_dist(anchor_radius + 0.75f, anchor_radius + 2.5f);
                  std::uniform_real_distribution<float> lateral_dist(-2.0f, 2.0f);
-                 spawn_position = anchor + corridor_dir * forward_dist(rng_) + corridor_normal * lateral_dist(rng_);
+                 spawn_position = anchor - corridor_dir * forward_dist(rng_) + corridor_normal * lateral_dist(rng_);
              } else {
                  const Vec2 trail_start = base_->nestCenter();
                  const Vec2 trail_end = base_->stockpileCenter();
