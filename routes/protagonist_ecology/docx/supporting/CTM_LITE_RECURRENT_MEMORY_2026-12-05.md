@@ -291,10 +291,19 @@ reward 分量（每 protagonist-evaluation）也确认 rescale 生效：
 | CTM h256 | 1083.1 | 61 | 24 | 1（gen3） | 130 | 16089 |
 | dense64 | 1169.6 | 55 | 10 | 3（gen4/5/7） | 44 | 48489 |
 
-对比 balancedreward：dense64 的 deposits 从 `19→55`、craft 从 `3→10`、worksites 从 `2→3`，CTM 的 deposits 从 `46→61`、craft 从 `20→24`。所以搬运趋近 shaping 确实能增强材料配送链；但两边 last5 都没有 worksite completion，且 CTM 的唯一 completion 从 gen12 提前到 gen3，说明行为仍不稳定，未能把配送转化为持续 assembly。
+对比 balancedreward：dense64 的 stockpile deposits 从 `19→55`、craft 从 `3→10`、worksites 从 `2→3`，CTM 的 stockpile deposits 从 `46→61`、craft 从 `20→24`。当时这被解释为材料配送增强；后续归因审计证明这些 deposits 主要是库存点入库，不是送入工地，因此只能说明采集/库存链增强，不能证明建设链增强。
 
-关键代码审计发现：delivery chain 里“把材料送进 active worksite”这一瞬間原本只写 episodic memory，**没有直接 reward**。`WorksiteLayer` 只在站点仍缺材料时发出 `WorksiteMaterialDeposited`，因此这个事件天然有上限、不能被无限 farming；它正是缺失的中继奖励。已在 commit `7eefb06` 增加 `reward.worksite_material_deposit_reward`（默认 0，不改变旧实验），并排除 completed Storage overflow deposit，避免库存刷奖励。当前正在跑 `depositreward` seed108：在 deliveryreward 基础上设置 `worksite_material_deposit_reward=5.0`（乘 cooperation_weight 后每次有效材料交付约 30 fitness）。
+关键代码审计发现：delivery chain 里“把材料送进 active worksite”这一瞬間原本只写 episodic memory，**没有直接 reward**。`WorksiteLayer` 只在站点仍缺材料时发出 `WorksiteMaterialDeposited`，因此这个事件天然有上限、不能被无限 farming；它正是缺失的中继奖励。已在 commit `7eefb06` 增加 `reward.worksite_material_deposit_reward`（默认 0，不改变旧实验），并排除 completed Storage overflow deposit，避免库存刷奖励。
+
+随后发现更严重的归因问题：此前的 `deposits_total` 来自 `NurseryLogisticsLayer::totalDeposits()`， 意思是它统计的是**库存点入库**，不是直接送进工地的材料。`depositreward` clean telemetry 显示 CTM 15 代有 `3` 次 worksite completion，但 protagonist 的 `WorksiteMaterialDeposited` 是 `0`。也就是说，之前的 worksite completion 不能解释成主角建设成功；工地会把半径内散落材料被动吸入（`absorbNearbyMaterials`），而工地又刷在库存点附近，因此可能由环境噪声/投掷垃圾/被动材料完成。
+
+已做两个修正：
+
+- commit `57d344a`：behavior CSV 新增 `worksite_material_deposits_*`，把“送入工地”与“库存点入库”分开。
+- commit `b8cfe5a`：新增 `world.worksite.passive_absorption_enabled`；strict construction 下关闭被动吸收，要求材料必须通过可归属的搬运交付进入工地。
+
+`strictbuild` seed108 CTM 15 代首个干净结果：stockpile deposits `36`，真实 worksite material deposits 只有 `1`（1 个 stone，gen9），worksite completion `0`。这说明真实建设链几乎不存在；之前看似发生的建设大多是归因混叠。当前正在跑 dense64 strict control，并准备了 `strictboost`：材料送工地奖励从 `5→20`（乘 cooperation 后约 `120`/次），库存点入库奖励从 `20+12 energy` 降到 `5+4 energy`，测试库存点是否吸走了本该送往工地的材料。
 
 ## 诚实结论
 
-本轮 CTM-lite 是成功的工程原型和失败的强性能声明：它证明了低成本 recurrent memory 可以接入 PE 并训练，但没有证明它在当前生态任务中比 dense 更能产生像样群体行为。当前最像瓶颈的不是脑容量，而是任务/奖励/世界执行层没有给记忆型行为足够的可学习回报。更强的建设 shaping 能让建设发生，但目前主要帮助 dense control；因此下一步应区分“奖励工程有效”和“记忆架构有优势”这两个问题。
+本轮 CTM-lite 是成功的工程原型和失败的强性能声明：它证明了低成本 recurrent memory 可以接入 PE 并训练，但没有证明它在当前生态任务中比 dense 更能产生像样群体行为。当前最像瓶颈的不是脑容量，而是任务/奖励/世界执行层没有给记忆型行为足够的可学习回报。此前的“建设发生”很大一部分是被动吸收造成的归因假象；strict 模式下真实材料交付几乎为零。因此下一步必须先修复建设链的可学习性和归因，再谈记忆架构优势。
