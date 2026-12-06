@@ -2622,7 +2622,7 @@ void evaluatePopulation(World2D& world,
                             for (const auto& site : worksite_layer->sites()) {
                                 if (site.id != deposit.worksite_id) continue;
                                 if (params.worksite_material_deposit_reward > 0.0f
-                                    && site.active && !site.completed) {
+                                    && deposit.fills_required_material) {
                                     add_reward_component(params.cooperation_weight
                                             * static_cast<double>(params.worksite_material_deposit_reward), behavior.reward_construction_sum);
                                 }
