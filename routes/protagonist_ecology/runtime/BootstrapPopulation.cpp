@@ -594,7 +594,7 @@ std::unique_ptr<Agent> makeProtagonistAgent(AgentId id,
     if (config.protagonist.hunger_forage_seek_enabled) {
         agent->addCapability(std::make_unique<HungerForageSeekCapability>(
             config.protagonist.hunger_forage_sense_radius,
-            config.protagonist.hunger_forage_stop_distance,
+            std::min(config.protagonist.hunger_forage_stop_distance, kEatRadius - 0.5f),
             config.protagonist.hunger_forage_seek_speed,
             config.protagonist.hunger_forage_cost,
             config.protagonist.hunger_forage_energy_threshold));
