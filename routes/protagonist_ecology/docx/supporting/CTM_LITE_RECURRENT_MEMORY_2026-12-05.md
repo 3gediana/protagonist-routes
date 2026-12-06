@@ -295,14 +295,32 @@ reward 分量（每 protagonist-evaluation）也确认 rescale 生效：
 
 关键代码审计发现：delivery chain 里“把材料送进 active worksite”这一瞬間原本只写 episodic memory，**没有直接 reward**。`WorksiteLayer` 只在站点仍缺材料时发出 `WorksiteMaterialDeposited`，因此这个事件天然有上限、不能被无限 farming；它正是缺失的中继奖励。已在 commit `7eefb06` 增加 `reward.worksite_material_deposit_reward`（默认 0，不改变旧实验），并排除 completed Storage overflow deposit，避免库存刷奖励。
 
-随后发现更严重的归因问题：此前的 `deposits_total` 来自 `NurseryLogisticsLayer::totalDeposits()`， 意思是它统计的是**库存点入库**，不是直接送进工地的材料。`depositreward` clean telemetry 显示 CTM 15 代有 `3` 次 worksite completion，但 protagonist 的 `WorksiteMaterialDeposited` 是 `0`。也就是说，之前的 worksite completion 不能解释成主角建设成功；工地会把半径内散落材料被动吸入（`absorbNearbyMaterials`），而工地又刷在库存点附近，因此可能由环境噪声/投掷垃圾/被动材料完成。
+随后发现更严重的归因问题：此前的 `deposits_total` 来自 `NurseryLogisticsLayer::totalDeposits()`，意思是它统计的是**库存点入库**，不是直接送进工地的材料。`depositreward` clean telemetry 显示 CTM 15 代有 `3` 次 worksite completion，但 protagonist 的 `WorksiteMaterialDeposited` 是 `0`。也就是说，之前的 worksite completion 不能解释成主角建设成功；工地会把半径内散落材料被动吸入（`absorbNearbyMaterials`），而工地又刷在库存点附近，因此可能由环境噪声/投掷垃圾/被动材料完成。
 
 已做两个修正：
 
 - commit `57d344a`：behavior CSV 新增 `worksite_material_deposits_*`，把“送入工地”与“库存点入库”分开。
 - commit `b8cfe5a`：新增 `world.worksite.passive_absorption_enabled`；strict construction 下关闭被动吸收，要求材料必须通过可归属的搬运交付进入工地。
 
-`strictbuild` seed108 15 代干净对照：CTM stockpile deposits `36`、真实 worksite material deposits 只有 `1`（1 个 stone，gen9）；dense64 stockpile deposits `69`、真实 worksite material deposits `10`（7 stick + 3 stone，主要在 gen6/8/9/12）。两边 worksite completion 都是 `0`。这说明真实建设链几乎不存在；之前看似发生的建设大多是归因混叠。strict 条件下 dense64 反而比 CTM 更会执行配送链，但 delivery 仍太稀疏，无法在同一个 400-tick episode 内凑齐 `4 stick + 1 stone`。当前在跑 `strictboost`：材料送工地奖励从 `5→20`（乘 cooperation 后约 `120`/次），库存点入库奖励从 `20+12 energy` 降到 `5+4 energy`，测试库存点是否吸走了本该送往工地的材料。
+`strictbuild` seed108 15 代干净对照：CTM stockpile deposits `36`、真实 worksite material deposits 只有 `1`（1 个 stone，gen9）；dense64 stockpile deposits `69`、真实 worksite material deposits `10`（7 stick + 3 stone，主要在 gen6/8/9/12）。两边 worksite completion 都是 `0`。这说明真实建设链几乎不存在；之前看似发生的建设大多是归因混叠。strict 条件下 dense64 反而比 CTM 更会执行配送链，但 delivery 仍太稀疏，无法在同一个 400-tick episode 内凑齐 `4 stick + 1 stone`。
+
+`strictboost` seed108（材料交付奖励 `5→20`，库存点奖励 `20+12 energy→5+4 energy`）证明 reward alignment 有效但不是充分条件：
+
+| 配置 | mean last5 fitness | stockpile deposits | 真实送工地材料 | worksite completion | survivors |
+|---|---:|---:|---:|---:|---:|
+| CTM h256 | 1082.5 | 28 | 7（5 stick/2 stone） | 0 | 151 |
+| dense64 | 1260.4 | 22 | 4（2 stick/2 stone） | 0 | 85 |
+
+CTM 的真实交付从 strictbuild 的 `1` 提升到 `7`，且 gen10 单代出现 `3 stick + 1 stone`，离 `4+1` 只差一根 stick。问题是 episode 只有 400 tick，材料必须凑在同一个 episode 的同一个 active site；稀疏 delivery 仍然很难跨过 assembly 阈值。
+
+`stricteasy` seed108 把需求降为 `2 stick + 1 stone` 后出现首个可信 strict completion：
+
+| 配置 | mean last5 fitness | 真实送工地材料 | worksite completion | craft | survivors |
+|---|---:|---:|---:|---:|---:|
+| CTM h256 | 1151.5 | 5（2 stick/3 stone） | 0 | 18 | 140 |
+| dense64 | 1524.4 | 3（2 stick/1 stone） | 1（gen8） | 1 | 70 |
+
+dense64 gen8 的 `2 stick + 1 stone` 正好满足材料需求，并伴随 construction reward `605`，这是关闭被动吸收后的第一个可信建设完成信号。CTM 仍未完成，但 deliveries、craft、survival 更高。当前正在跑 `assisteasy`：启用仓库已有的 goal-action assist，把“决策/记忆失败”和“运动导航失败”分开。它是 scaffold，不会作为无辅助涌现证据。
 
 ## 诚实结论
 
