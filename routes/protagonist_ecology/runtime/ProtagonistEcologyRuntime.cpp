@@ -4959,6 +4959,20 @@ int ProtagonistEcologyRuntime::runTraining() {
                 // generation onto the per-episode config so createProtagonist can
                 // compute the annealed view-cone (difficulty = f(generation)).
                 generation_route.current_generation = generation;
+                if (route.worksite.shelter_seek_reflex_fade_end_generation
+                    > route.worksite.shelter_seek_reflex_fade_start_generation) {
+                    const double span = static_cast<double>(route.worksite.shelter_seek_reflex_fade_end_generation
+                                                            - route.worksite.shelter_seek_reflex_fade_start_generation);
+                    const double t = std::clamp((static_cast<double>(generation)
+                                                 - static_cast<double>(route.worksite.shelter_seek_reflex_fade_start_generation)) / span,
+                                                0.0, 1.0);
+                    const float scale = static_cast<float>(1.0 - t);
+                    generation_route.worksite.shelter_seek_reflex_intensity =
+                        route.worksite.shelter_seek_reflex_intensity * scale;
+                    if (scale <= 0.0f) {
+                        generation_route.worksite.shelter_seek_force_activation = false;
+                    }
+                }
                 generation_route.random_seed = route.random_seed
                     + static_cast<std::uint32_t>(generation * 9973 + 17)
                     + static_cast<std::uint32_t>(episode * 131);

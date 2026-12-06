@@ -221,6 +221,11 @@ struct WorksiteConfig {
     bool shelter_seek_flee_diagnostic{false};
     bool shelter_seek_force_activation{false};
     float shelter_seek_reflex_intensity{0.7f};
+    // Optional linear scaffold fade in generation units. End generation 0 means
+    // no fade. When the fade reaches zero, forced activation is also removed so
+    // the neural output must cross its own threshold.
+    std::size_t shelter_seek_reflex_fade_start_generation{0};
+    std::size_t shelter_seek_reflex_fade_end_generation{0};
     // Layer 5 R2: distribution of building types when seeding worksites.
     // Sum should be ~1.0; the factory normalizes anyway. Default = all Wall
     // for backward compatibility with v1-v17 training configs.
