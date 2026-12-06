@@ -592,7 +592,12 @@ std::unique_ptr<Agent> makeProtagonistAgent(AgentId id,
         agent->addCapability(std::make_unique<GoalActionAssistCapability>(5.0f, kPickRadius));
     }
     if (config.protagonist.hunger_forage_seek_enabled) {
-        agent->addCapability(std::make_unique<HungerForageSeekCapability>(140.0f, 4.5f, 1.5f, 0.0008f, 60.0f));
+        agent->addCapability(std::make_unique<HungerForageSeekCapability>(
+            config.protagonist.hunger_forage_sense_radius,
+            config.protagonist.hunger_forage_stop_distance,
+            config.protagonist.hunger_forage_seek_speed,
+            config.protagonist.hunger_forage_cost,
+            config.protagonist.hunger_forage_energy_threshold));
     }
     agent->addCapability(std::make_unique<EatCapability>(kEatRadius, kEatRate));
     if (config.signal.enabled) {

@@ -412,6 +412,11 @@ struct ProtagonistBrainConfig {
     float hunt_cost{0.02f};
     bool throw_skip_protagonist_targets{false};
     bool hunger_forage_seek_enabled{false};
+    float hunger_forage_sense_radius{140.0f};
+    float hunger_forage_stop_distance{4.5f};
+    float hunger_forage_seek_speed{1.5f};
+    float hunger_forage_cost{0.0008f};
+    float hunger_forage_energy_threshold{60.0f};
     // Chop curriculum knobs. Defaults reproduce the historical hardcoded
     // values (radius 6, damage 6/s, cost 0.02/s); raising radius/damage is
     // the curriculum lever for bootstrapping chop behaviour, mirroring the
