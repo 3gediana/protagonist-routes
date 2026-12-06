@@ -190,8 +190,10 @@ void PredatorHuntCapability::apply(IAgent& agent, IWorld& world, std::span<const
                 concrete->noteMeatFood(actual_gain);
             }
 
-            // Stealth dissolves on the first strike out of stealth.
-            if (stealth_strike) {
+            // Stealth dissolves on the first strike out of stealth, but only
+            // when the strike actually lands damage: a fully herd-blocked
+            // attack must not waste the one-shot ambush bonus.
+            if (stealth_strike && attack_landed) {
                 concrete->setStealth(false);
                 concrete->setStationarySeconds(0.0);
             }
