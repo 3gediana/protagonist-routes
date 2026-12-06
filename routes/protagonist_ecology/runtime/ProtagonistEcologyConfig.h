@@ -511,6 +511,7 @@ struct BackgroundMemoryConfig {
 struct BackgroundBrainConfig {
     bool mate_seek_enabled{false};
     bool prey_seek_enabled{false};
+    float prey_seek_sense_radius{110.0f};
     std::size_t forager_count{0};
     std::size_t predator_count{0};
     std::size_t ambient_count{0};
