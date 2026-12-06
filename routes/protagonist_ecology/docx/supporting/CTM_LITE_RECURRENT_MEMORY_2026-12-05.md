@@ -388,7 +388,11 @@ dense64 的同等 transfer 对照已经完成，结果支持 CTM 的相对优势
 
 关键是行为没有只停留在早期：completion 在 20 代里有 17 代出现，last5 仍有 `30` 次送料和 `7` 次 completion。generation19 episode0 trace 再次出现明确分工：protagonist `8` 连续送两根 stick，protagonist `2` 送 stone，随后 `2` 和 `8` 都贡献约 2.5s assembly，tick1991 建成。
 
-这说明 dropout 版本比“100% assist 后再 transfer”更健康：运动输出从一开始就有机会参与行为链，而 assist 只在一半 tick 接管方向/拾取。边界依然重要：这不是完全无辅助；一半 tick 的执行仍被覆盖，而且环境仍是 easy + preactivated。dense64 对照正在跑，之后还需要做更低 assist probability 和更多 seed。
+这说明 dropout 版本比“100% assist 后再 transfer”更健康：运动输出从一开始就有机会参与行为链，而 assist 只在一半 tick 接管方向/拾取。边界依然重要：这不是完全无辅助；一半 tick 的执行仍被覆盖，而且环境仍是 easy + preactivated。
+
+dense64 dropout50 对照已经完成：dense 并不是不会建设，它也有 `122` 次真实送料和 `26` 次 completion。因此“在强 scaffold 下完成建设”本身不是 CTM 独有证据。差异仍在稳定性和目标行为生态位：CTM 总计 `144` 送料 / `36` completion / `548` 入库 / `41` craft / `231` 存活；dense 是 `122 / 26 / 413 / 28 / 168`。last5 差距更清楚：CTM `30` 送料 / `7` completion / `9` craft / `56` 存活；dense `21 / 2 / 0 / 30`。dense 的 fitness 仍更高（`1536` vs `1179`）且 hunt 更多（`239` vs `114`），再次说明 fitness 仍偏向短周期收益。
+
+还必须明确一个解释边界：当前建设链仍有规则版 `GoalManager` 作为高层执行器。它会在工地缺 stick/stone 时直接设置 `GatherStick/GatherStone`，在携带材料且记得工地时设置 `BuildWorksite`。所以这些实验主要验证神经网络在**规则高层目标下的感知、记忆和运动执行**，还不能声称神经网络自主学会高层规划。下一步关键测试是从 dropout50 checkpoint 恢复后完全关闭 assist，观察行为保留多少；该实验正在跑。
 
 ## 诚实结论
 
