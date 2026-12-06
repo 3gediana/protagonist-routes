@@ -61,7 +61,9 @@ void WorksiteLayer::onAttach(IWorld& world) {
 
 void WorksiteLayer::tick(IWorld& world, float dt) {
     absorbCarriedMaterials(world);
-    absorbNearbyMaterials();
+    if (passive_absorption_enabled_) {
+        absorbNearbyMaterials();
+    }
     progressConstruction(world, dt);
     // Layer 5 R2: completed Storage buildings keep absorbing.
     absorbToCompletedStorages(world);
