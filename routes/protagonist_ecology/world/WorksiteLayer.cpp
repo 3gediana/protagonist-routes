@@ -269,50 +269,46 @@ void WorksiteLayer::updateStorageRetrievalProtection(IWorld& world) {
         if (object == nullptr) continue;
         carried_positions[object->id] = agent->position();
         if (!storage_inventory_object_ids_.contains(object->id)
-            || storage_retrieval_protected_site_ids_by_object_id_.contains(object->id)) {
+            || storage_retrieval_protected_site_by_object_id_.contains(object->id)) {
             continue;
         }
 
-        std::unordered_set<std::size_t> source_site_ids;
-        for (const auto& site : sites_) {
-            if (!site.completed || site.building_type != BuildingType::Storage) continue;
-            if (Vec2::distanceSquared(object->pos, site.position) <= site.radius * site.radius) {
-                source_site_ids.insert(site.id);
-            }
-        }
-        if (source_site_ids.empty()) {
+        std::size_t source_site_id = 0;
+        if (const auto owner_it = storage_owner_site_by_object_id_.find(object->id);
+            owner_it != storage_owner_site_by_object_id_.end()) {
+            source_site_id = owner_it->second;
+        } else {
+            float best_dist_sq = 0.0f;
             for (const auto& site : sites_) {
                 if (!site.completed || site.building_type != BuildingType::Storage) continue;
-                if (Vec2::distanceSquared(agent->position(), site.position) <= site.radius * site.radius) {
-                    source_site_ids.insert(site.id);
+                const float dist_sq = Vec2::distanceSquared(object->pos, site.position);
+                if (dist_sq > site.radius * site.radius) continue;
+                if (source_site_id == 0 || dist_sq < best_dist_sq) {
+                    source_site_id = site.id;
+                    best_dist_sq = dist_sq;
                 }
             }
         }
-        if (!source_site_ids.empty()) {
-            storage_retrieval_protected_site_ids_by_object_id_[object->id] = std::move(source_site_ids);
+        if (source_site_id != 0) {
+            storage_retrieval_protected_site_by_object_id_[object->id] = source_site_id;
         }
     }
 
-    for (auto it = storage_retrieval_protected_site_ids_by_object_id_.begin(); it != storage_retrieval_protected_site_ids_by_object_id_.end();) {
+    for (auto it = storage_retrieval_protected_site_by_object_id_.begin(); it != storage_retrieval_protected_site_by_object_id_.end();) {
         const auto carried_it = carried_positions.find(it->first);
         bool keep = carried_it != carried_positions.end();
         if (keep) {
             keep = false;
             for (const auto& site : sites_) {
-                if (!site.completed || site.building_type != BuildingType::Storage
-                    || !it->second.contains(site.id)) {
-                    continue;
-                }
-                if (Vec2::distanceSquared(carried_it->second, site.position) <= site.radius * site.radius) {
-                    keep = true;
-                    break;
-                }
+                if (site.id != it->second || !site.completed || site.building_type != BuildingType::Storage) continue;
+                keep = Vec2::distanceSquared(carried_it->second, site.position) <= site.radius * site.radius;
+                break;
             }
         }
         if (keep) {
             ++it;
         } else {
-            it = storage_retrieval_protected_site_ids_by_object_id_.erase(it);
+            it = storage_retrieval_protected_site_by_object_id_.erase(it);
         }
     }
 }
@@ -326,20 +322,51 @@ void WorksiteLayer::refreshStorageInventoryCounts() {
     }
     if (objects_ == nullptr) return;
 
-    for (auto& site : sites_) {
-        if (!site.completed || site.building_type != BuildingType::Storage) continue;
-        const float radius_sq = site.radius * site.radius;
-        for (const auto& object : objects_->objects()) {
-            if (object.carried) continue;
-            if (Vec2::distanceSquared(object.pos, site.position) > radius_sq) continue;
-            storage_inventory_object_ids_.insert(object.id);
+    std::unordered_map<std::uint64_t, std::size_t> next_owners;
+    for (const auto& object : objects_->objects()) {
+        if (object.carried) {
+            if (const auto owner_it = storage_owner_site_by_object_id_.find(object.id);
+                owner_it != storage_owner_site_by_object_id_.end()) {
+                next_owners[object.id] = owner_it->second;
+            }
+            continue;
+        }
+
+        std::size_t nearest_site_id = 0;
+        float nearest_dist_sq = 0.0f;
+        bool current_owner_contains_object = false;
+        const auto current_owner_it = storage_owner_site_by_object_id_.find(object.id);
+        for (const auto& site : sites_) {
+            if (!site.completed || site.building_type != BuildingType::Storage) continue;
+            const float dist_sq = Vec2::distanceSquared(object.pos, site.position);
+            if (dist_sq > site.radius * site.radius) continue;
+            if (current_owner_it != storage_owner_site_by_object_id_.end()
+                && current_owner_it->second == site.id) {
+                current_owner_contains_object = true;
+            }
+            if (nearest_site_id == 0 || dist_sq < nearest_dist_sq) {
+                nearest_site_id = site.id;
+                nearest_dist_sq = dist_sq;
+            }
+        }
+        if (nearest_site_id == 0) continue;
+
+        const std::size_t owner_site_id = current_owner_contains_object
+            ? current_owner_it->second
+            : nearest_site_id;
+        next_owners[object.id] = owner_site_id;
+        storage_inventory_object_ids_.insert(object.id);
+        for (auto& site : sites_) {
+            if (site.id != owner_site_id) continue;
             if (object.type == ObjectType::Stick) {
                 ++site.stored_sticks_overflow;
             } else if (object.type == ObjectType::Stone) {
                 ++site.stored_stones_overflow;
             }
+            break;
         }
     }
+    storage_owner_site_by_object_id_ = std::move(next_owners);
 }
 
 void WorksiteLayer::absorbToCompletedStorages(IWorld& world) {
@@ -370,7 +397,7 @@ void WorksiteLayer::absorbToCompletedStorages(IWorld& world) {
                 continue;
             }
 
-            if (storage_retrieval_protected_site_ids_by_object_id_.contains(object->id)) {
+            if (storage_retrieval_protected_site_by_object_id_.contains(object->id)) {
                 continue;
             }
 

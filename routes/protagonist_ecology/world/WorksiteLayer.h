@@ -157,7 +157,8 @@ private:
     std::vector<Worksite> sites_;
     std::unordered_set<std::uint64_t> storage_rewarded_object_ids_;
     std::unordered_set<std::uint64_t> storage_inventory_object_ids_;
-    std::unordered_map<std::uint64_t, std::unordered_set<std::size_t>> storage_retrieval_protected_site_ids_by_object_id_;
+    std::unordered_map<std::uint64_t, std::size_t> storage_owner_site_by_object_id_;
+    std::unordered_map<std::uint64_t, std::size_t> storage_retrieval_protected_site_by_object_id_;
     // L5 R2: building type distribution. Normalized so it sums to 1.
     std::array<float, 4> building_type_weights_{1.0f, 0.0f, 0.0f, 0.0f};
 };

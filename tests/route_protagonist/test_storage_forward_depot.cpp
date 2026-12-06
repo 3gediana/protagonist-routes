@@ -155,6 +155,9 @@ TEST(WorksiteStorageDepot, RetrievalProtectionIsSourceStorageSpecific) {
     ASSERT_EQ(deposits[0].worksite_id, 1u);
 
     object->pos = Vec2{21.5f, 25.0f};
+    worksites->tick(world, 0.1f);
+    world.eventBus().flush();
+
     object->carried = true;
     agent->setCarriedObject(object_id);
     agent->setPosition(Vec2{25.0f, 25.0f});
@@ -172,7 +175,7 @@ TEST(WorksiteStorageDepot, RetrievalProtectionIsSourceStorageSpecific) {
     EXPECT_FALSE(object->carried);
 }
 
-TEST(WorksiteStorageDepot, OverlapPickupProtectsEveryPhysicallyContainingDepot) {
+TEST(WorksiteStorageDepot, OverlapPickupUsesOwningDepot) {
     using namespace neuro;
 
     World2D world(WorldId{4}, Vec2{50.0f, 50.0f});
@@ -189,9 +192,9 @@ TEST(WorksiteStorageDepot, OverlapPickupProtectsEveryPhysicallyContainingDepot) 
     auto* agents = world.getLayer<AgentLayer>();
     const ObjectId object_id = objects->nextId();
     objects->objects().push_back(MovableObject{
-        object_id, Vec2{26.0f, 25.0f}, Vec2{0.0f, 0.0f}, 1.0f, ObjectType::Stick, false, false, 1});
+        object_id, Vec2{26.4f, 25.0f}, Vec2{0.0f, 0.0f}, 1.0f, ObjectType::Stick, false, false, 1});
 
-    auto agent_owned = makeStubAgent(AgentId{3}, Vec2{26.0f, 25.0f});
+    auto agent_owned = makeStubAgent(AgentId{3}, Vec2{26.4f, 25.0f});
     auto* agent = agent_owned.get();
     agents->addAgent(std::move(agent_owned), world);
 
@@ -210,23 +213,11 @@ TEST(WorksiteStorageDepot, OverlapPickupProtectsEveryPhysicallyContainingDepot) 
     EXPECT_TRUE(agent->isCarrying());
     EXPECT_TRUE(deposits.empty());
 
-    agent->setPosition(Vec2{31.0f, 25.0f});
-    worksites->tick(world, 0.1f);
-    world.eventBus().flush();
-    EXPECT_TRUE(agent->isCarrying());
-    EXPECT_TRUE(deposits.empty());
-
-    agent->setPosition(Vec2{33.0f, 25.0f});
-    worksites->tick(world, 0.1f);
-    world.eventBus().flush();
-    EXPECT_TRUE(agent->isCarrying());
-    EXPECT_TRUE(deposits.empty());
-
-    agent->setPosition(Vec2{31.0f, 25.0f});
+    agent->setPosition(Vec2{21.0f, 25.0f});
     worksites->tick(world, 0.1f);
     world.eventBus().flush();
     ASSERT_EQ(deposits.size(), 1u);
-    EXPECT_EQ(deposits[0].worksite_id, 2u);
+    EXPECT_EQ(deposits[0].worksite_id, 1u);
     EXPECT_FALSE(agent->isCarrying());
 }
 
