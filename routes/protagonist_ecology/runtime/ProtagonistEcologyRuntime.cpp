@@ -2004,7 +2004,7 @@ void evaluatePopulation(World2D& world,
     // gradient; see params.approach_tree_reward.
     std::unordered_map<AgentId, float> prev_nearest_tree_dist;
     std::unordered_map<AgentId, float> prev_nearest_site_dist;
-    std::unordered_map<AgentId, float> prev_nearest_food_dist;
+    std::unordered_map<AgentId, Vec2> prev_foodseek_pos;
     std::unordered_map<AgentId, std::uint32_t> repertoire_paid_mask;
     // Audit § 4.4 / 4.2 fix: each (listener, emitter, emit_tick) tuple
     // generates exactly one peer_signal_heard episodic event, so the
@@ -2341,22 +2341,28 @@ void evaluatePopulation(World2D& world,
                 }
                 if (params.approach_food_reward > 0.0f && resource_layer != nullptr) {
                     if (concrete->energy() >= params.approach_food_energy_threshold) {
-                        prev_nearest_food_dist.erase(agent->id());
+                        prev_foodseek_pos.erase(agent->id());
                     } else if (const auto nearest = resource_layer->nearestAvailableMatching(
                                    concrete->position(),
                                    [concrete](ResourceKind kind) { return concrete->eatEfficiencyOf(kind) > 0.0f; });
                                nearest.has_value()) {
-                        const float cur_dist = nearest->distance;
-                        auto [food_it, food_inserted] = prev_nearest_food_dist.try_emplace(agent->id(), cur_dist);
+                        const Vec2 cur_pos = concrete->position();
+                        auto [food_it, food_inserted] = prev_foodseek_pos.try_emplace(agent->id(), cur_pos);
                         if (!food_inserted) {
-                            const float closer_by = food_it->second - cur_dist;
-                            if (closer_by > 0.0f) {
-                                add_reward_component(static_cast<double>(params.approach_food_reward) * static_cast<double>(closer_by), behavior.reward_approach_sum);
+                            const Vec2 prev_pos = food_it->second;
+                            const Vec2 displacement = cur_pos - prev_pos;
+                            const Vec2 to_food = nearest->position - prev_pos;
+                            const float dist_to_food = to_food.length();
+                            if (dist_to_food > 0.0f) {
+                                const float toward_food = Vec2::dot(displacement, to_food / dist_to_food);
+                                if (toward_food != 0.0f) {
+                                    add_reward_component(static_cast<double>(params.approach_food_reward) * static_cast<double>(toward_food), behavior.reward_approach_sum);
+                                }
                             }
-                            food_it->second = cur_dist;
+                            food_it->second = cur_pos;
                         }
                     } else {
-                        prev_nearest_food_dist.erase(agent->id());
+                        prev_foodseek_pos.erase(agent->id());
                     }
                 }
                 // D-136 audit round 2: carry-to-worksite gradient (see
