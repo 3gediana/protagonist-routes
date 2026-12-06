@@ -829,13 +829,17 @@ std::unique_ptr<Agent> makeNeatSpeciesAgent(AgentId id,
     }
 
     float social_sense_radius = 18.0f;
+    bool meat_seeking = false;
     switch (archetype) {
-        case SpeciesArchetype::ApexPredator:    social_sense_radius = 45.0f; break;
-        case SpeciesArchetype::PackHunter:      social_sense_radius = 38.0f; break;
-        case SpeciesArchetype::AmbushPredator:  social_sense_radius = 42.0f; break;
-        case SpeciesArchetype::Scavenger:       social_sense_radius = 52.0f; break;
+        case SpeciesArchetype::ApexPredator:    social_sense_radius = 45.0f; meat_seeking = true; break;
+        case SpeciesArchetype::PackHunter:      social_sense_radius = 38.0f; meat_seeking = true; break;
+        case SpeciesArchetype::AmbushPredator:  social_sense_radius = 42.0f; meat_seeking = true; break;
+        case SpeciesArchetype::Scavenger:       social_sense_radius = 52.0f; meat_seeking = true; break;
         case SpeciesArchetype::Omnivore:        social_sense_radius = 26.0f; break;
         default: break;
+    }
+    if (meat_seeking) {
+        social_sense_radius *= config.background.predator_sense_radius_scale;
     }
     attachBackgroundCommonSensors(*agent, config, initial_energy, social_sense_radius);
 
