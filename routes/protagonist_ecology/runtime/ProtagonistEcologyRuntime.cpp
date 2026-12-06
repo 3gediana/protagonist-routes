@@ -3035,6 +3035,7 @@ void evaluatePopulation(World2D& world,
                             }
                             last_response_tick = emit.tick;
                             ++behavior.signal_response_events;
+                            concrete->noteGoalCompletion(static_cast<int>(GoalType::RespondSignal));
                             ++debug_listener_in_halo;  // DEBUG (audit § 7)
                             if (params.signal_response_reward != 0.0f) {
                                 add_reward_component(params.communication_weight * static_cast<double>(params.signal_response_reward), behavior.reward_communication_sum);
@@ -3938,7 +3939,7 @@ void accumulateGenomeBehavior(
         bd.signal_emits  += concrete->goalCompletionTotal(static_cast<int>(GoalType::EmitSignal));
         // A1 (v18) expansion axes (social / explore / provision).
         bd.respond_signals  += concrete->goalCompletionTotal(static_cast<int>(GoalType::RespondSignal));
-        bd.explore_count    += concrete->goalCompletionTotal(static_cast<int>(GoalType::Explore));
+        bd.explore_count    += static_cast<int>(concrete->visitedCellCount());
         bd.find_water_count += concrete->goalCompletionTotal(static_cast<int>(GoalType::FindWater));
         bd.find_food_count  += concrete->goalCompletionTotal(static_cast<int>(GoalType::FindFood));
         bd.rest_count       += concrete->goalCompletionTotal(static_cast<int>(GoalType::RestNearFire));

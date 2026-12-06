@@ -41,6 +41,9 @@ void EmitSignalCapability::apply(IAgent& agent, IWorld& world, std::span<const f
     }
 
     if (any_active) {
+        if (!was_active_) {
+            concrete->noteGoalCompletion(11);
+        }
         signal_layer->emitWithHistory(agent.id(), agent.position(), signal, world.currentTick(), world.currentTimeSeconds());
         concrete->setEnergy(concrete->energy() - energy_cost_ * emitted_intensity * dt);
         for (std::size_t i = 0; i < channels_ && i < signal.size(); ++i) {
@@ -52,6 +55,8 @@ void EmitSignalCapability::apply(IAgent& agent, IWorld& world, std::span<const f
             }
         }
     }
+
+    was_active_ = any_active;
 
     // Disease→signal linkage: infected agents auto-emit distress on last channel
     // This creates a natural "infection signal" that other agents can learn to avoid
