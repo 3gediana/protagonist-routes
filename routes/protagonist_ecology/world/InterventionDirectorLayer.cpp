@@ -316,11 +316,7 @@ bool InterventionDirectorLayer::execute(const Request& request, IWorld& world) {
                      if (best_cluster_size < 2) {
                          find_best_cluster(empty_protagonists);
                      }
-                     bool use_cluster = best_cluster_size >= 2;
-                     if (use_cluster && transport_target != nullptr
-                         && Vec2::distanceSquared(best_centroid, transport_target->position) > 35.0f * 35.0f) {
-                         use_cluster = false;
-                     }
+                     const bool use_cluster = best_cluster_size >= 2;
                      if (use_cluster) {
                          std::uniform_real_distribution<float> jitter(-1.5f, 1.5f);
                          for (int attempt = 0; attempt < 12 && !found_transport_position; ++attempt) {
