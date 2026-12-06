@@ -405,13 +405,20 @@ std::unique_ptr<World2D> createBootstrapWorld(const ProtagonistEcologyConfig& co
             pc.species_carrying_capacities[static_cast<std::size_t>(SpeciesArchetype::Protagonist)] =
                 std::max<std::size_t>(config.protagonist.count,
                     static_cast<std::size_t>(std::ceil(config.protagonist.count * mult)));
-            for (const auto& slot : config.background.slots) {
-                const auto archetype = parseSpeciesArchetype(slot.archetype);
+            auto set_species_cap = [&](SpeciesArchetype archetype, std::size_t count) {
                 const std::size_t idx = static_cast<std::size_t>(archetype);
-                if (idx < pc.species_carrying_capacities.size()) {
+                if (idx < pc.species_carrying_capacities.size() && count > 0) {
                     pc.species_carrying_capacities[idx] = std::max<std::size_t>(
-                        slot.count, static_cast<std::size_t>(std::ceil(slot.count * mult)));
+                        count, static_cast<std::size_t>(std::ceil(count * mult)));
                 }
+            };
+            if (!config.background.slots.empty()) {
+                for (const auto& slot : config.background.slots) {
+                    set_species_cap(parseSpeciesArchetype(slot.archetype), slot.count);
+                }
+            } else {
+                set_species_cap(SpeciesArchetype::SmallForager, config.background.forager_count);
+                set_species_cap(SpeciesArchetype::PackHunter, config.background.predator_count);
             }
         }
         pc.max_spawns_per_tick             = config.population.max_spawns_per_tick;
