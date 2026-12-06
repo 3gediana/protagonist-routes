@@ -5575,7 +5575,7 @@ int ProtagonistEcologyRuntime::runTraining() {
                     bg_src_compact.push_back(g->clone());
                 }
                 bg_promoted_total += triple_world.promoteExternalToBorderland(
-                    /*archetype=*/i + 1,
+                    /*archetype=*/static_cast<std::size_t>(species_contexts[i].archetype),
                     bg_src_compact,
                     bg_fitnesses,
                     bg_lineages,
@@ -5666,7 +5666,8 @@ int ProtagonistEcologyRuntime::runTraining() {
                     /*archetype=*/0, tw_cfg.borderland_max_pool_per_archetype);
                 for (std::size_t i = 0; i < species_contexts.size(); ++i) {
                     border_culled_total += triple_world.cullBorderland(
-                        /*archetype=*/i + 1, tw_cfg.borderland_max_pool_per_archetype);
+                        /*archetype=*/static_cast<std::size_t>(species_contexts[i].archetype),
+                        tw_cfg.borderland_max_pool_per_archetype);
                 }
             }
 
@@ -5692,7 +5693,8 @@ int ProtagonistEcologyRuntime::runTraining() {
                     /*archetype=*/0, tw_cfg.extinction_rescue_top_k);
                 for (std::size_t i = 0; i < species_contexts.size(); ++i) {
                     rescued_total += triple_world.rescueExtinctSpecies(
-                        /*archetype=*/i + 1, tw_cfg.extinction_rescue_top_k);
+                        /*archetype=*/static_cast<std::size_t>(species_contexts[i].archetype),
+                        tw_cfg.extinction_rescue_top_k);
                 }
                 if (rescued_total > 0) {
                     spdlog::info("TripleWorld gen {}: extinction rescue fired (rescued={} genomes)",
@@ -5730,9 +5732,10 @@ int ProtagonistEcologyRuntime::runTraining() {
                 }
                 std::vector<std::size_t> b2m_bg_promoted_per_arch(species_contexts.size(), 0);
                 for (std::size_t i = 0; i < species_contexts.size(); ++i) {
-                    if (isReady(i + 1)) {
+                    const std::size_t archetype = static_cast<std::size_t>(species_contexts[i].archetype);
+                    if (isReady(archetype)) {
                         b2m_bg_promoted_per_arch[i] = triple_world.promoteBorderlandToMain(
-                            /*archetype=*/i + 1, tw_cfg.borderland_to_main_top_k_background);
+                            /*archetype=*/archetype, tw_cfg.borderland_to_main_top_k_background);
                         b2m_bg_promoted_total += b2m_bg_promoted_per_arch[i];
                     } else {
                         ++b2m_gated_total;
@@ -5789,7 +5792,7 @@ int ProtagonistEcologyRuntime::runTraining() {
                     for (std::size_t i = 0; i < species_contexts.size(); ++i) {
                         const std::size_t promoted = (i < b2m_bg_promoted_per_arch.size())
                             ? b2m_bg_promoted_per_arch[i] : 0u;
-                        mw_seeded_bg += seedTail(i + 1,
+                        mw_seeded_bg += seedTail(static_cast<std::size_t>(species_contexts[i].archetype),
                                                  species_contexts[i].archetype,
                                                  promoted);
                     }
