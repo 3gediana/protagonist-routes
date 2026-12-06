@@ -878,6 +878,26 @@ std::unique_ptr<Agent> makeNeatSpeciesAgent(AgentId id,
             ? config.prey.large_herbivore_damage_threshold
             : 9.0f;
 
+    auto add_juvenile_forage_seek = [&]() {
+        if (!config.background.juvenile_forage_seek_enabled) return;
+        switch (archetype) {
+            case SpeciesArchetype::LargeHerbivore:
+                agent->addCapability(std::make_unique<JuvenileForageSeekCapability>(100.0f, 3.5f, 0.9f, 0.0005f));
+                break;
+            case SpeciesArchetype::SmallForager:
+                agent->addCapability(std::make_unique<JuvenileForageSeekCapability>(80.0f, 2.8f, 1.2f, 0.0005f));
+                break;
+            case SpeciesArchetype::Omnivore:
+                agent->addCapability(std::make_unique<JuvenileForageSeekCapability>(90.0f, 3.2f, 1.0f, 0.0005f));
+                break;
+            case SpeciesArchetype::Rabbit:
+                agent->addCapability(std::make_unique<JuvenileForageSeekCapability>(90.0f, 2.5f, 1.4f, 0.0004f));
+                break;
+            default:
+                break;
+        }
+    };
+
     switch (archetype) {
         case SpeciesArchetype::LargeHerbivore:
             // Large grazers: slow, defensive flee, plant diet.
@@ -888,6 +908,7 @@ std::unique_ptr<Agent> makeNeatSpeciesAgent(AgentId id,
             agent->setDietPreference(0.05f);  // pure herbivore
             agent->setDamageThreshold(large_herbivore_threshold);
             agent->addCapability(std::make_unique<MoveCapability>(1.8f, 0.0035f, 0.0009f, 20, false, config.movement_velocity_inertia));
+            add_juvenile_forage_seek();
             agent->addCapability(std::make_unique<EatCapability>(4.5f, 40.0f));
             agent->addCapability(std::make_unique<FleeCapability>(10.0f, 0.7f, 0.012f, prey_flee_params));
             // outputs: Move 2 + Eat 0 + Flee 1 = 3
@@ -901,6 +922,7 @@ std::unique_ptr<Agent> makeNeatSpeciesAgent(AgentId id,
             agent->setDietPreference(0.10f);
             agent->setDamageThreshold(0.0f);
             agent->addCapability(std::make_unique<MoveCapability>(2.3f, 0.005f, 0.0011f, 20, false, config.movement_velocity_inertia));
+            add_juvenile_forage_seek();
             agent->addCapability(std::make_unique<EatCapability>(3.5f, 44.0f));
             agent->addCapability(std::make_unique<FleeCapability>(
                 6.0f, 1.0f, 0.012f, prey_flee_params, refuge_seek_strength, refuge_search_radius));
@@ -976,6 +998,7 @@ std::unique_ptr<Agent> makeNeatSpeciesAgent(AgentId id,
             agent->setDietPreference(0.50f);  // balanced omnivore
             agent->setDamageThreshold(6.0f);
             agent->addCapability(std::make_unique<MoveCapability>(1.7f, 0.005f, 0.0011f, 20, false, config.movement_velocity_inertia));
+            add_juvenile_forage_seek();
             agent->addCapability(std::make_unique<EatCapability>(4.0f, 42.0f));
             agent->addCapability(std::make_unique<PredatorHuntCapability>(4.0f, 7.0f, 5.0f, 0.02f));
             agent->addCapability(std::make_unique<AttackCapability>(3.8f, 0.35f, 0.0f, 0.022f));
@@ -991,6 +1014,7 @@ std::unique_ptr<Agent> makeNeatSpeciesAgent(AgentId id,
             agent->setDietPreference(0.05f);  // strict herbivore
             agent->setDamageThreshold(0.0f);  // single-bite kill
             agent->addCapability(std::make_unique<MoveCapability>(2.8f, 0.003f, 0.0008f, 20, false, config.movement_velocity_inertia));  // very fast
+            add_juvenile_forage_seek();
             agent->addCapability(std::make_unique<EatCapability>(3.0f, 38.0f));
             agent->addCapability(std::make_unique<FleeCapability>(
                 8.0f, 1.2f, 0.010f, prey_flee_params, refuge_seek_strength, refuge_search_radius));
@@ -1016,25 +1040,6 @@ std::unique_ptr<Agent> makeNeatSpeciesAgent(AgentId id,
                 break;
             case SpeciesArchetype::Rabbit:
                 agent->addCapability(std::make_unique<MateSeekCapability>(100.0f, 7.0f, 1.3f, 0.0007f, 9.0f, 40.0f));
-                break;
-            default:
-                break;
-        }
-    }
-
-    if (config.background.juvenile_forage_seek_enabled) {
-        switch (archetype) {
-            case SpeciesArchetype::LargeHerbivore:
-                agent->addCapability(std::make_unique<JuvenileForageSeekCapability>(100.0f, 3.5f, 0.9f, 0.0005f));
-                break;
-            case SpeciesArchetype::SmallForager:
-                agent->addCapability(std::make_unique<JuvenileForageSeekCapability>(80.0f, 2.8f, 1.2f, 0.0005f));
-                break;
-            case SpeciesArchetype::Omnivore:
-                agent->addCapability(std::make_unique<JuvenileForageSeekCapability>(90.0f, 3.2f, 1.0f, 0.0005f));
-                break;
-            case SpeciesArchetype::Rabbit:
-                agent->addCapability(std::make_unique<JuvenileForageSeekCapability>(90.0f, 2.5f, 1.4f, 0.0004f));
                 break;
             default:
                 break;

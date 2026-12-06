@@ -3,6 +3,7 @@
 #include "core/agent/Agent.h"
 #include "core/interfaces/IWorld.h"
 #include "core/world/layers/ResourceLayer.h"
+#include "core/world/layers/terrain/TerrainLayer.h"
 
 #include <algorithm>
 #include <cmath>
@@ -31,19 +32,36 @@ void JuvenileForageSeekCapability::apply(neuro::IAgent& agent, neuro::IWorld& wo
     });
     if (!nearest.has_value() || nearest->distance > sense_radius_ || nearest->distance <= stop_distance_) return;
 
-    const float step = std::min(seek_speed_ * dt, nearest->distance - stop_distance_);
+    float step = std::min(seek_speed_ * dt, nearest->distance - stop_distance_);
     if (step <= 0.0f) return;
 
     const neuro::Vec2 self_pos = agent.position();
     const neuro::Vec2 delta = nearest->position - self_pos;
-    const neuro::Vec2 next = self_pos + (delta / nearest->distance) * step;
+    const neuro::Vec2 seek_dir = delta / nearest->distance;
+    const auto* terrain = world.getLayer<neuro::TerrainLayer>();
+    float terrain_cost_factor = 1.0f;
+    if (terrain != nullptr && !concrete->isAerial()) {
+        const neuro::Vec2 terrain_slope = terrain->slopeAt(self_pos.x, self_pos.y);
+        const float slope_mag = terrain_slope.length();
+        const float speed_factor = std::max(terrain->minVelocityFactor(),
+                                            1.0f / (1.0f + slope_mag * terrain->slopeResistance()));
+        step *= speed_factor;
+        const float uphill = neuro::Vec2::dot(seek_dir, terrain_slope);
+        if (uphill > 0.0f) {
+            terrain_cost_factor += uphill * terrain->slopeResistance();
+        }
+    }
+    const neuro::Vec2 next = self_pos + seek_dir * step;
     const neuro::Vec2 size = world.size();
     neuro::Vec2 clamped{std::clamp(next.x, 0.0f, size.x), std::clamp(next.y, 0.0f, size.y)};
     concrete->setPosition(clamped);
     if (dt > 0.0f) {
         concrete->setVelocity(concrete->velocity() + (clamped - self_pos) / dt);
     }
-    concrete->setEnergy(concrete->energy() - cost_ * dt);
+    concrete->setEnergy(concrete->energy() - cost_ * terrain_cost_factor * dt);
+    if (terrain != nullptr) {
+        concrete->setInCave(!concrete->isAerial() && terrain->inCave(clamped.x, clamped.y));
+    }
 }
 
 }  // namespace neuro::routes::protagonist
