@@ -376,6 +376,8 @@ struct BehaviorAccumulator {
     std::size_t throw_hits{0};
     std::size_t hunt_attempts{0};
     std::size_t hunt_successes{0};
+    std::size_t hunt_solo_kills{0};
+    std::size_t hunt_coop_kills{0};
     std::size_t drank_water_events{0};
     std::size_t signal_emits{0};
     std::size_t signal_response_events{0};
@@ -1101,6 +1103,8 @@ void mergeBehaviorAccumulator(BehaviorAccumulator& dst, const BehaviorAccumulato
     dst.throw_hits += src.throw_hits;
     dst.hunt_attempts += src.hunt_attempts;
     dst.hunt_successes += src.hunt_successes;
+    dst.hunt_solo_kills += src.hunt_solo_kills;
+    dst.hunt_coop_kills += src.hunt_coop_kills;
     dst.drank_water_events += src.drank_water_events;
     dst.signal_emits += src.signal_emits;
     dst.signal_response_events += src.signal_response_events;
@@ -3823,6 +3827,8 @@ void evaluatePopulation(World2D& world,
     behavior.throw_hits += ThrowCarriedObjectCapability::throw_hits.load();
     behavior.hunt_attempts += ProtagonistHuntCapability::hunt_attempts.load();
     behavior.hunt_successes += ProtagonistHuntCapability::hunt_successes.load();
+    behavior.hunt_solo_kills += ProtagonistHuntCapability::hunt_solo_kills.load();
+    behavior.hunt_coop_kills += ProtagonistHuntCapability::hunt_coop_kills.load();
     for (const auto* agent : agent_layer->agents()) {
         if (agent == nullptr) continue;
         const auto* concrete = dynamic_cast<const Agent*>(agent);
@@ -4747,7 +4753,7 @@ int ProtagonistEcologyRuntime::runTraining() {
     behavior_csv << "generation,episodes,total_protagonists,survived_protagonists,deaths_unknown,deaths_starvation,deaths_dehydration,deaths_predation,deaths_combat,deaths_old_age,deaths_disease,deaths_thermal,deaths_drowning,predation_deaths_inside_shelter,protagonist_births,offspring_total,offspring_survived,offspring_deaths,offspring_predation_deaths,protagonist_living_seconds,protagonist_population_peak_sum,deposits_total,deposits_stick,deposits_stone,"
                  << "worksite_material_deposits_total,worksite_material_deposits_stick,worksite_material_deposits_stone,"
                  << "completed_worksites,worksite_completion_events,worksite_completion_time_avg,predator_proximity_seconds,flee_activation_seconds,threat_flee_seconds,threat_shelter_available_seconds,threat_shelter_closing_seconds,threat_shelter_receding_seconds,shelter_occupancy_seconds,shelter_threat_occupancy_seconds,active_fires,chop_attempts,chop_successes,"
-                 << "craft_attempts,craft_successes,throw_attempts,throw_hits,hunt_attempts,hunt_successes,"
+                 << "craft_attempts,craft_successes,throw_attempts,throw_hits,hunt_attempts,hunt_successes,hunt_solo_kills,hunt_coop_kills,"
                  << "drank_water_events,signal_emits,signal_response_events,signal_co_attendance,cooperative_co_presence_seconds,"
                  << "reward_survival,reward_food,reward_intrinsic,reward_approach,reward_goal_completion,reward_drive,"
                  << "reward_combat,reward_construction,reward_communication,reward_social,reward_hunt_credit,"
@@ -5608,6 +5614,8 @@ int ProtagonistEcologyRuntime::runTraining() {
         behavior.throw_hits = ThrowCarriedObjectCapability::throw_hits.load();
         behavior.hunt_attempts = ProtagonistHuntCapability::hunt_attempts.load();
         behavior.hunt_successes = ProtagonistHuntCapability::hunt_successes.load();
+        behavior.hunt_solo_kills = ProtagonistHuntCapability::hunt_solo_kills.load();
+        behavior.hunt_coop_kills = ProtagonistHuntCapability::hunt_coop_kills.load();
 
         const auto evaluated = collectEvaluated(population, fitness_sum, episodes_per_generation);
         const auto stats = computeStats(evaluated);
@@ -6165,6 +6173,8 @@ int ProtagonistEcologyRuntime::runTraining() {
                      << behavior.throw_hits << ','
                      << behavior.hunt_attempts << ','
                      << behavior.hunt_successes << ','
+                     << behavior.hunt_solo_kills << ','
+                     << behavior.hunt_coop_kills << ','
                      << behavior.drank_water_events << ','
                      << behavior.signal_emits << ','
                      << behavior.signal_response_events << ','

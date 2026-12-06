@@ -108,15 +108,18 @@ void ProtagonistHuntCapability::apply(IAgent& agent, IWorld& world, std::span<co
         // Attacking a thresholded target without breaking its threshold
         // yields nothing - meat comes from wounds, not from swinging.
         bool damage_landed = false;
+        std::size_t kill_contributors = 0;
         if (target->damageThreshold() > 0.0f) {
             target->accumulateThreatDamage(agent.id(), actual_damage, now);
             const float window_total = target->threatDamageInWindow(now, kThreatWindow);
             if (window_total >= target->damageThreshold()) {
+                kill_contributors = target->threatDamageContributorCount(now, kThreatWindow);
                 target->setEnergy(target->energy() - window_total);
                 target->clearThreatDamageWindow();
                 damage_landed = true;
             }
         } else {
+            kill_contributors = 1;
             target->setEnergy(target->energy() - actual_damage);
             damage_landed = true;
         }
@@ -138,6 +141,11 @@ void ProtagonistHuntCapability::apply(IAgent& agent, IWorld& world, std::span<co
             target->killWithCause(Agent::DeathCause::Predation);
             concrete->noteKill();
             hunt_successes.fetch_add(1, std::memory_order_relaxed);
+            if (kill_contributors >= 2) {
+                hunt_coop_kills.fetch_add(1, std::memory_order_relaxed);
+            } else {
+                hunt_solo_kills.fetch_add(1, std::memory_order_relaxed);
+            }
             // L2.7 v13 HRL sub-reward: Hunt (GoalType=8) kill achieved.
             concrete->noteGoalCompletion(8);
         }
