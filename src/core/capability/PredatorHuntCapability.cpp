@@ -54,7 +54,8 @@ void PredatorHuntCapability::apply(IAgent& agent, IWorld& world, std::span<const
     }
 
     const auto* terrain = world.getLayer<TerrainLayer>();
-    const bool predator_in_cave = concrete->isInCave();
+    const bool predator_in_cave = terrain != nullptr
+        && terrain->inCave(agent.position().x, agent.position().y);
 
     for (auto* other : agent_layer->agents()) {
         if (other == &agent || !other->alive()) continue;
@@ -64,7 +65,7 @@ void PredatorHuntCapability::apply(IAgent& agent, IWorld& world, std::span<const
 
         if (other_concrete->isPredator()) continue;
 
-        if (terrain != nullptr && other_concrete->isInCave()) {
+        if (terrain != nullptr && terrain->inCave(other->position().x, other->position().y)) {
             if (!predator_in_cave) continue;
             if (!terrain->sameCaveRegion(agent.position(), other->position())) continue;
         }
