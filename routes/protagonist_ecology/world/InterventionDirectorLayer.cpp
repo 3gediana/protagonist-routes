@@ -163,9 +163,21 @@ bool InterventionDirectorLayer::canExecute(const Request& request, const IWorld&
             }
             for (auto* first : empty_protagonists) {
                 for (auto* second : empty_protagonists) {
-                    if (first != second
-                        && Vec2::distanceSquared(first->position(), second->position()) <= 6.0f * 6.0f) {
+                    if (first == second
+                        || Vec2::distanceSquared(first->position(), second->position()) > 6.0f * 6.0f) {
+                        continue;
+                    }
+                    if (worksite_ == nullptr) {
                         return true;
+                    }
+                    const Vec2 midpoint = (first->position() + second->position()) * 0.5f;
+                    for (const auto& site : worksite_->sites()) {
+                        if (site.active && !site.completed
+                            && (site.stored_stones < site.required_stones
+                                || site.stored_heavy_stones < site.required_heavy_stones)
+                            && Vec2::distanceSquared(midpoint, site.position) <= 28.0f * 28.0f) {
+                            return true;
+                        }
                     }
                 }
             }
