@@ -658,3 +658,24 @@ R-008 期待逐项落层�?
 - 现状：batched 脑前向已逐位修好（commit 5958f25，单测 MultiTick worst diff=0）；但 batched=同步更新 != 异步串行 eval，无法逐位一致，需一次性重立 baseline（bc_v9/v12+det 矩阵）+ 重验 harmony7/7+趋火预判节律。
 - 前提：CUDA 先跑通（nvcc 实体在 G:\ai\nvidia\bin\nvcc.exe，现 configure 未启用）。
 
+
+
+---
+
+## 2026-12-06 CTM-lite 生态整合线（devin-3039571b）— 建设+火+多物种共存
+
+**主线成果（本分支 devin/1796482847-ctm-lite-recurrent-memory，PR #11 未合并）**：
+
+- strict 建设链已稳定：库存塑形 lineage 30 代 316 送料/52 建成，最后 5 代 10/10 episode 有送料；4stick+2stone 需求下 8 主角同时 assembly、建成即转向下一工地。
+- 混合建筑类型投票有因果证据：52/52 次工地激活有主角投票、无 fallback；四类建筑（Wall/Shelter/Storage/Lookout）均真实建成过。
+- 火维护与建设可共存但不稳：seed143/144 低奖励下中段连续 18-28 送料 + 11-13 次火维护，末尾仍有波动。
+- 生态整合：mate-seek/公平繁殖/packseek/cave-refuge/juvenile-provisioning/饥饿觅食/混合植物生态位/食腐寻尸/同种攻击排除已并入。群体防御（半径10/每盟友0.15/上限0.6，近战+捕猎双通道）是最大单步突破：seed155 创 183 送料/33 建成纪录，清道夫在高密度下复活，pack 空间熵 0.46→0.88。
+- 物种迁移机制（c02e5894+f46fc1c）：checkpoint 续训可引入新物种为移民种群（fresh NEAT），缺失槽位若磁盘有基因组则拒绝静默替换。seed157 实机验证：rabbit 作为第 8 物种注入 gen771 checkpoint，gen778 已全图分散（entropy 0.90/spread 93）。
+- 边缘暴露荒原（556601c+18365ea）：margin15/drain0.05 已启用；edge push 后同步刷新洞穴状态。
+
+**当前运行**：seed157 ecorabbit1（rabbit 移民+边缘暴露），gen772-795。建设在迁移初期偏弱（4/1/0 送料）待观察是否恢复。
+
+**已知未解**：
+- 捕食者 corner_fraction 仍高（apex 0.62/ambush 0.54），边缘流失未逼散；apex 样本仅 800（接近灭绝边缘？）
+- 建设行为对环境扰动敏感，生态整合每加一层都有适应期
+- 小型物种长 episode 持续性仍是短板
