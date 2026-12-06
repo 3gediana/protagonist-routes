@@ -98,6 +98,11 @@ ProtagonistEcologyConfig ProtagonistEcologyConfig::fromConfig(const config::Conf
     out.compute.agent_decision_threads = config.getOr<std::size_t>("compute.agent_decision_threads", out.compute.agent_decision_threads);
 
     out.terrain_enabled = config.getOr<bool>("world.terrain.enabled", true);
+    out.edge_exposure.enabled = config.getOr<bool>("world.edge_exposure.enabled", out.edge_exposure.enabled);
+    out.edge_exposure.margin = config.getOr<float>("world.edge_exposure.margin", out.edge_exposure.margin);
+    out.edge_exposure.energy_drain_per_second = config.getOr<float>("world.edge_exposure.energy_drain_per_second", out.edge_exposure.energy_drain_per_second);
+    out.edge_exposure.inward_push_per_second = config.getOr<float>("world.edge_exposure.inward_push_per_second", out.edge_exposure.inward_push_per_second);
+    out.edge_exposure.push_predators = config.getOr<bool>("world.edge_exposure.push_predators", out.edge_exposure.push_predators);
     out.terrain.height_scale = config.getOr<float>("world.terrain.height_scale", out.terrain.height_scale);
     out.terrain.slope_resistance = config.getOr<float>("world.terrain.slope_resistance", out.terrain.slope_resistance);
     out.terrain.cave_density = config.getOr<float>("world.terrain.cave_density", out.terrain.cave_density);

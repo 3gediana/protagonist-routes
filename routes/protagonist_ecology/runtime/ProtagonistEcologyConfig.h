@@ -540,6 +540,17 @@ struct ProtagonistEcologyConfig {
     ComputeConfig compute{};
     bool terrain_enabled{true};
     TerrainParams terrain{};
+    // Exposed-border badlands: cells near the hard map edge cost extra energy
+    // and can optionally exert inward pressure, reducing the geometric
+    // "edge is safer" exploit without rewarding any particular behavior.
+    struct EdgeExposureConfig {
+        bool enabled{false};
+        float margin{20.0f};
+        float energy_drain_per_second{0.08f};
+        float inward_push_per_second{0.0f};
+        bool push_predators{true};
+    };
+    EdgeExposureConfig edge_exposure{};
     ResourceConfig resources{};
     SignalConfig signal{};
     ObjectWorldConfig objects{};
