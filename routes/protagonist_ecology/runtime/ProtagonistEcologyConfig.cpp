@@ -110,6 +110,10 @@ ProtagonistEcologyConfig ProtagonistEcologyConfig::fromConfig(const config::Conf
     out.terrain.perlin_persistence = config.getOr<float>("world.terrain.perlin_persistence", out.terrain.perlin_persistence);
     out.terrain.perlin_octaves = config.getOr<int>("world.terrain.perlin_octaves", out.terrain.perlin_octaves);
 
+    out.edge_exposure.enabled = config.getOr<bool>("world.edge_exposure.enabled", out.edge_exposure.enabled);
+    out.edge_exposure.margin = config.getOr<float>("world.edge_exposure.margin", out.edge_exposure.margin);
+    out.edge_exposure.energy_drain_per_second = config.getOr<float>("world.edge_exposure.energy_drain_per_second", out.edge_exposure.energy_drain_per_second);
+
     out.resources.count = config.getOr<std::size_t>("world.resources.count", out.resources.count);
     out.resources.amount = config.getOr<float>("world.resources.amount", out.resources.amount);
     out.resources.respawn_seconds = getDurationCompat(config,

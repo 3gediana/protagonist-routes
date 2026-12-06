@@ -1,0 +1,29 @@
+#pragma once
+
+#include "core/interfaces/IWorldLayer.h"
+
+namespace neuro::routes::protagonist {
+
+// Exposed-border badlands: cells near the hard map edge cost extra energy.
+// This removes the geometric "corner is safer" exploit without directly
+// rewarding or penalizing any particular behavior.
+class EdgeExposureLayer final : public IWorldLayer {
+public:
+    static constexpr const char* kName = "edge_exposure";
+
+    struct Coefficients {
+        float margin = 20.0f;
+        float energy_drain_per_second = 0.08f;
+    };
+
+    explicit EdgeExposureLayer(Coefficients coeffs) : coeffs_(coeffs) {}
+
+    const char* layerName() const override { return kName; }
+    void onAttach(IWorld& world) override;
+    void tick(IWorld& world, float dt) override;
+
+private:
+    Coefficients coeffs_;
+};
+
+}  // namespace neuro::routes::protagonist

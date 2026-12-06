@@ -541,8 +541,15 @@ struct ProtagonistEcologyConfig {
     Vec2 world_size{200.0f, 200.0f};
     SimulationTimeConfig sim_time{};
     ComputeConfig compute{};
+    struct EdgeExposureConfig {
+        bool enabled{false};
+        float margin{20.0f};
+        float energy_drain_per_second{0.08f};
+    };
+
     bool terrain_enabled{true};
     TerrainParams terrain{};
+    EdgeExposureConfig edge_exposure{};
     ResourceConfig resources{};
     SignalConfig signal{};
     ObjectWorldConfig objects{};
