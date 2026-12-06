@@ -1432,6 +1432,45 @@ std::optional<LoadedTrainingCheckpoint> tryLoadTrainingCheckpoint(const Protagon
     return loaded;
 }
 
+bool genomeMatchesCurrentShape(const IGenome& genome,
+                               std::size_t archetype,
+                               const ProtagonistEcologyConfig& route) {
+    if (archetype == static_cast<std::size_t>(SpeciesArchetype::Protagonist)) {
+        const auto* pg = dynamic_cast<const ProtagonistGenome*>(&genome);
+        return pg != nullptr
+            && pg->inputDim() == protagonistSensoryDim(route)
+            && pg->actionDim() == route.protagonist.action_dim;
+    }
+    const auto* ng = dynamic_cast<const NeatGenome*>(&genome);
+    if (ng == nullptr) return false;
+    const auto species = static_cast<SpeciesArchetype>(archetype);
+    return ng->inputDim() == backgroundSensoryDim(route)
+        && ng->outputDim() == backgroundOutputDim(species, &route);
+}
+
+std::size_t purgeShapeMismatchedPoolGenomes(WorldSlot& slot,
+                                            const ProtagonistEcologyConfig& route) {
+    std::size_t purged = 0;
+    for (std::size_t archetype = 0; archetype < slot.pools_by_archetype.size(); ++archetype) {
+        auto& pool = slot.pools_by_archetype[archetype];
+        for (std::size_t i = pool.genomes.size(); i-- > 0;) {
+            if (pool.genomes[i] != nullptr
+                && genomeMatchesCurrentShape(*pool.genomes[i], archetype, route)) {
+                continue;
+            }
+            pool.genomes.erase(pool.genomes.begin() + static_cast<std::ptrdiff_t>(i));
+            if (i < pool.lineage_ids.size()) {
+                pool.lineage_ids.erase(pool.lineage_ids.begin() + static_cast<std::ptrdiff_t>(i));
+            }
+            if (i < pool.fitnesses.size()) {
+                pool.fitnesses.erase(pool.fitnesses.begin() + static_cast<std::ptrdiff_t>(i));
+            }
+            ++purged;
+        }
+    }
+    return purged;
+}
+
 ProtagonistBrainArchitecture configuredBrainArchitecture(const ProtagonistEcologyConfig& config) {
     if (config.compute.protagonist_recurrent_cfc_enabled
         && config.compute.protagonist_neuromodulated_recurrent_enabled) {
@@ -4686,6 +4725,20 @@ int ProtagonistEcologyRuntime::runTraining() {
                          "borderland/main pools start empty (pre-snapshot checkpoint; resume will NOT "
                          "be bit-identical for triple_world runs)",
                          resume_triple_world_dir.string());
+        }
+    }
+
+    // Persisted triple-world pools can come from a scenario with a different
+    // perception stack. Such genomes cannot evaluate in the current world
+    // (their brains expect a different input width), so remove them instead
+    // of letting borderland silently score agents that can never decide.
+    {
+        const std::size_t purged_border = purgeShapeMismatchedPoolGenomes(triple_world.borderland(), route);
+        const std::size_t purged_main = purgeShapeMismatchedPoolGenomes(triple_world.mainWorld(), route);
+        if (purged_border + purged_main > 0) {
+            spdlog::warn("TripleWorldRuntime: purged {} borderland and {} main-world genomes "
+                         "because their input/output shape does not match the current scenario",
+                         purged_border, purged_main);
         }
     }
 
