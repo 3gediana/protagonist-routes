@@ -170,6 +170,7 @@ struct TrainingParams {
     float cooperative_team_reward{0.0f};
     float cooperative_transport_progress_reward{0.0f};
     float cooperative_transport_progress_bin{0.0f};
+    float cooperative_alignment_reward{0.0f};
     float cooperative_ready_reward{0.0f};
     // L5 #11: hard "must build to survive" gate. When true, every
     // protagonist that finishes the episode without contributing to at
@@ -657,6 +658,7 @@ TrainingParams loadTrainingParams(const config::Config& config) {
     params.cooperative_team_reward = config.getOr<float>("reward.cooperative_team_reward", params.cooperative_team_reward);
     params.cooperative_transport_progress_reward = config.getOr<float>("reward.cooperative_transport_progress_reward", params.cooperative_transport_progress_reward);
     params.cooperative_transport_progress_bin = config.getOr<float>("reward.cooperative_transport_progress_bin", params.cooperative_transport_progress_bin);
+    params.cooperative_alignment_reward = config.getOr<float>("reward.cooperative_alignment_reward", params.cooperative_alignment_reward);
     params.cooperative_ready_reward = config.getOr<float>("reward.cooperative_ready_reward", params.cooperative_ready_reward);
     params.storage_deposit_reward = config.getOr<float>("reward.storage_deposit_reward", params.storage_deposit_reward);
     params.storage_forward_reward = config.getOr<float>("reward.storage_forward_reward", params.storage_forward_reward);
@@ -3675,6 +3677,28 @@ void evaluatePopulation(World2D& world,
                         behavior.cooperative_no_valid_target_seconds += dt_seconds;
                         if (nearest_incomplete_distance <= nearest_incomplete_radius) {
                             behavior.cooperative_blocked_inside_seconds += dt_seconds;
+                        }
+                    }
+                    if (params.cooperative_alignment_reward != 0.0f && std::isfinite(best_site_distance) && best_site_distance > 0.001f) {
+                        const Vec2 to_site = (worksite_layer->sites()[best_site_id - 1].position - object->pos) / best_site_distance;
+                        for (const AgentId carrier_id : carriers) {
+                            for (auto* carrier : agent_layer->agents()) {
+                                if (carrier == nullptr || carrier->id() != carrier_id || !carrier->alive()
+                                    || !protagonist_ids.contains(carrier->genomeId())) {
+                                    continue;
+                                }
+                                const float speed = carrier->velocity().length();
+                                if (speed > 0.001f) {
+                                    const float alignment = (carrier->velocity().x * to_site.x + carrier->velocity().y * to_site.y) / speed;
+                                    const double amount = params.cooperation_weight
+                                        * static_cast<double>(params.cooperative_alignment_reward)
+                                        * static_cast<double>(alignment)
+                                        * dt_seconds;
+                                    carrier->addFitness(amount);
+                                    behavior.reward_construction_sum += amount;
+                                }
+                                break;
+                            }
                         }
                     }
                     if (params.cooperative_transport_progress_reward > 0.0f && std::isfinite(best_site_distance)) {
