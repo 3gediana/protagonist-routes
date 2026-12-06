@@ -532,3 +532,31 @@ archive-reset 并不是完全失去行为：gen95 ep0 的 tail trace 仍记录 p
 物种空间分布也开始符合“分化而非挤角落”的方向。costalign 末期主角 centroid 约 `(79,99)`，靠近 base/worksite 定居点且 corner fraction 仅约 `0.05`，更像定居/建设聚集而不是边界伪影；large herbivore 与 small forager entropy 约 `0.98/0.95`，几乎全图分散；pack predator 偏右侧，ambush predator 偏左边缘，scavenger 偏下方，omnivore 偏左中。捕食者仍有明显边缘偏好，尚需和 niche/boundary 分支合并验证，但至少不同物种已经不再共享同一个角落模式。
 
 下一步已从 costalign `checkpoint_gen95` 继续训练 seed120：物理/奖励语义不变、保留当前新 archive、episode 延长到 800 tick。目标不是再证明脑结构，而是测试这条群体能否从“单工地间歇建成”走向“多工地连续建设”。
+
+### seed120：800 tick 后出现连续多工地建设
+
+seed120 从 costalign `checkpoint_gen95` 恢复，保持同一组困难条件：goaloff、无 action assist、worksite 不预激活、strict passive absorption 关闭、object pickup/drop 有成本、pickup 本身无奖励、archive 在 episode 长度变化后清空重建。episode 从 600 tick 延长到 800 tick，训练 gen96–107，共 12 代 / 24 episodes。
+
+结果明显强于前一阶段：
+
+| 指标 | gen96-107 总计 |
+|---|---:|
+| 真实送工地材料 | 56 |
+| strict worksite completion | 11 |
+| nonzero-delivery episodes | 19/24 |
+| 入库 | 213 |
+| survivor-episodes | 244 |
+| throw attempts | 18727 |
+
+completion 出现在 gen97/98/99/100/103/106/107。最关键的是最后两代没有衰退，反而增强：gen104–107 的 8 个 episodes 仍有 `19` 次真实送料、`4` 次 completion、`6/8` 个 nonzero-delivery episodes、`55` 次入库、`88` 个 survivor-episodes。gen98 ep1 与 gen99 ep1 都交付 `4 stick + 2 stone` 并完成 **2 个 worksites**；gen107 ep1 再次交付 `4 stick + 2 stone` 并完成 **2 个 worksites**。这说明 800 tick 确实让群体从“常只够建一个”走向“同一 episode 连续建设多个工地”。
+
+gen107 tail trace 给出了直接证据：
+
+- ep0：protagonist `12` 在 tick2040 送 stick，protagonist `7` 在 tick2092 送 stick、tick2097 送 stone；protagonist `7` assembly 后 tick2147 建成工地1。之后 protagonist `2` 和 `10` 又分别给工地2送 stone/stick，但材料不够，未建成。该 episode 还有 `10` 次成功砍树、约 `27` 个 in-world birth events，仅 `1` 个 death event。
+- ep1：protagonist `5` 在 tick1640/1700 送 stick+stone；protagonist `12` 在 tick2754 补第二根 stick，protagonists `1/12` 共同 assembly，tick2778 建成工地1。随后 protagonist `12` 立刻在 tick2779 给工地2送 stick，protagonist `1` 在 tick2844 补第二根 stick，protagonist `8` 在 tick3090 送 stone 并 assembly，tick3140 建成工地2。该 episode 还有 `6` 次成功砍树、约 `23` 个 in-world birth events，仅 `2` 个 death events。
+
+这是目前最强的“有组织群体”证据：不是靠被动吸收，也不是单 agent 刷脚本；它包含分工送料、补料、建成后转向下一个工地、多人/单人 assembly、砍树和较高存活。仍不能说已经最终成功：不少 episode 仍只完成 0–1 个工地，材料需求仍是降低后的 `2 stick + 1 stone`，世界也只有两个 worksite 槽位；但这条 lineage 第一次表现出可重复的连续建设，而不是偶发 completion。
+
+物种层面，gen107 的空间分布也不是全部挤角落：protagonist entropy `0.76` / corner `0.09`，large herbivore `0.97 / 0.21`，small forager `0.90 / 0.14`，omnivore `0.86 / 0.35`；pack/ambush predator 仍明显边缘化（corner `0.68/0.84`），更像捕食/伏击生态位与边界伪影混合，需要结合其他 session 的 boundary 实验继续判断。计算瓶颈仍是 CPU world：gen107 generation `27.97s`，brain `17%`、world `63%`、reward/other `19%`。
+
+下一步已启动 seed121 material-scale：从 seed120 `checkpoint_gen107` 恢复，其他条件不变，把每个 worksite 需求从 `2 stick + 1 stone` 提高到 `3 stick + 1 stone`，并保留当前 ME archive。目标不是重新证明记忆架构，而是测试建设链能否在更真实材料需求下继续保留；如果能，再继续向原始更重材料需求和更大多物种世界推进。
