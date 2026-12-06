@@ -3035,6 +3035,7 @@ void evaluatePopulation(World2D& world,
                             }
                             last_response_tick = emit.tick;
                             ++behavior.signal_response_events;
+                            concrete->noteGoalCompletion(static_cast<int>(GoalType::RespondSignal));
                             ++debug_listener_in_halo;  // DEBUG (audit § 7)
                             if (params.signal_response_reward != 0.0f) {
                                 add_reward_component(params.communication_weight * static_cast<double>(params.signal_response_reward), behavior.reward_communication_sum);
@@ -4731,6 +4732,11 @@ int ProtagonistEcologyRuntime::runTraining() {
     }
     species_spatial_csv << "generation,species,samples,centroid_x,centroid_y,spatial_spread,occupancy_entropy,max_cell_fraction,corner_fraction\n";
 
+    std::ofstream behavior_descriptor_csv(run_dir / "behavior_descriptors.csv", std::ios::out | std::ios::trunc);
+    if (behavior_descriptor_csv.is_open()) {
+        behavior_descriptor_csv << "generation,genome_id,fitness,cell_key,chop_count,build_count,craft_count,hunt_count,signal_emits,respond_signals,explore_count,find_water_count,find_food_count,rest_count\n";
+    }
+
     // L6 R3 stage 3 commit H: per-generation borderland pool metrics.
     // One row per (generation, archetype) once the triple-world pipeline
     // is active. Lets analysis scripts watch borderland evolve — pool
@@ -5585,6 +5591,21 @@ int ProtagonistEcologyRuntime::runTraining() {
                     }
                 }
             }
+        }
+
+        if (behavior_descriptor_csv.is_open()) {
+            for (const auto& ev : evaluated) {
+                const auto bd_it = behavior_per_genome.find(ev.genome_id);
+                if (bd_it == behavior_per_genome.end()) continue;
+                const auto& bd = bd_it->second;
+                const int cell_key = route.me_neat_enabled ? me_archive.cellKeyFor(bd) : -1;
+                behavior_descriptor_csv << generation << ',' << ev.genome_id.value << ',' << ev.fitness << ',' << cell_key << ','
+                                        << bd.chop_count << ',' << bd.build_count << ',' << bd.craft_count << ','
+                                        << bd.hunt_count << ',' << bd.signal_emits << ',' << bd.respond_signals << ','
+                                        << bd.explore_count << ',' << bd.find_water_count << ',' << bd.find_food_count << ','
+                                        << bd.rest_count << '\n';
+            }
+            behavior_descriptor_csv.flush();
         }
 
         std::vector<std::vector<EvaluatedIndividual>> species_evaluated;
