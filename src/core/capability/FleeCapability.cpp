@@ -67,11 +67,10 @@ void FleeCapability::apply(IAgent& agent, IWorld& world, std::span<const float> 
         if (other == &agent || !other->alive()) continue;
         const auto* other_concrete = dynamic_cast<const Agent*>(other);
         if (other_concrete == nullptr) continue;
-        if (refuge_seeker) {
+        if (refuge_seeker && self_in_cave) {
             const bool other_in_cave = other_concrete->isInCave();
-            if (self_in_cave != other_in_cave) continue;
-            if (self_in_cave && other_in_cave
-                && !terrain->sameCaveRegion(agent.position(), other->position())) {
+            if (!other_in_cave) continue;
+            if (!terrain->sameCaveRegion(agent.position(), other->position())) {
                 continue;
             }
         }
