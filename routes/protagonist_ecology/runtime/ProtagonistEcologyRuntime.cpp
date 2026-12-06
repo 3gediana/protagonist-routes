@@ -329,6 +329,17 @@ struct TrainingParams {
     std::array<float, 16> goal_completion_rewards{};
 };
 
+struct SpeciesSpatialSnapshot {
+    std::uint8_t archetype_tag{0};
+    std::size_t living_count{0};
+    double centroid_x{0.0};
+    double centroid_y{0.0};
+    double mean_pairwise_distance{0.0};
+    double mean_radius_from_centroid{0.0};
+    double occupancy_entropy_norm{0.0};
+    std::size_t occupied_cells{0};
+};
+
 struct BehaviorAccumulator {
     std::size_t deposits_total{0};
     std::size_t deposits_stick{0};
@@ -3597,6 +3608,79 @@ void mergeBehaviorDescriptor(BehaviorDescriptor& dst, const BehaviorDescriptor& 
     dst.rest_count       += src.rest_count;
 }
 
+std::vector<SpeciesSpatialSnapshot> collectSpeciesSpatial(World2D& world) {
+    auto* agent_layer = world.getLayer<AgentLayer>();
+    if (agent_layer == nullptr) return {};
+
+    std::unordered_map<std::uint8_t, std::vector<Vec2>> positions_by_archetype;
+    for (const auto* agent : agent_layer->agents()) {
+        if (agent == nullptr || !agent->alive()) continue;
+        positions_by_archetype[agent->archetypeTag()].push_back(agent->position());
+    }
+
+    constexpr std::size_t kGridSide = 8;
+    constexpr std::size_t kGridCells = kGridSide * kGridSide;
+    std::vector<SpeciesSpatialSnapshot> out;
+    out.reserve(positions_by_archetype.size());
+    for (auto& [tag, positions] : positions_by_archetype) {
+        SpeciesSpatialSnapshot snap;
+        snap.archetype_tag = tag;
+        snap.living_count = positions.size();
+        if (positions.empty()) {
+            out.push_back(snap);
+            continue;
+        }
+
+        double sum_x = 0.0;
+        double sum_y = 0.0;
+        std::array<std::size_t, kGridCells> cells{};
+        const double width = std::max(1.0, static_cast<double>(world.size().x));
+        const double height = std::max(1.0, static_cast<double>(world.size().y));
+        for (const auto& pos : positions) {
+            sum_x += pos.x;
+            sum_y += pos.y;
+            const std::size_t cx = std::min<std::size_t>(kGridSide - 1,
+                static_cast<std::size_t>(std::clamp(pos.x / width, 0.0, 0.999999) * kGridSide));
+            const std::size_t cy = std::min<std::size_t>(kGridSide - 1,
+                static_cast<std::size_t>(std::clamp(pos.y / height, 0.0, 0.999999) * kGridSide));
+            ++cells[cy * kGridSide + cx];
+        }
+        snap.centroid_x = sum_x / positions.size();
+        snap.centroid_y = sum_y / positions.size();
+
+        double pairwise_sum = 0.0;
+        std::size_t pairwise_count = 0;
+        double radius_sum = 0.0;
+        for (std::size_t i = 0; i < positions.size(); ++i) {
+            const double dx_c = positions[i].x - snap.centroid_x;
+            const double dy_c = positions[i].y - snap.centroid_y;
+            radius_sum += std::sqrt(dx_c * dx_c + dy_c * dy_c);
+            for (std::size_t j = i + 1; j < positions.size(); ++j) {
+                const double dx = positions[i].x - positions[j].x;
+                const double dy = positions[i].y - positions[j].y;
+                pairwise_sum += std::sqrt(dx * dx + dy * dy);
+                ++pairwise_count;
+            }
+        }
+        snap.mean_pairwise_distance = pairwise_count > 0 ? pairwise_sum / pairwise_count : 0.0;
+        snap.mean_radius_from_centroid = radius_sum / positions.size();
+
+        double entropy = 0.0;
+        for (const std::size_t count : cells) {
+            if (count == 0) continue;
+            ++snap.occupied_cells;
+            const double p = static_cast<double>(count) / positions.size();
+            entropy -= p * std::log(p);
+        }
+        snap.occupancy_entropy_norm = entropy / std::log(static_cast<double>(kGridCells));
+        out.push_back(snap);
+    }
+    std::sort(out.begin(), out.end(), [](const auto& lhs, const auto& rhs) {
+        return lhs.archetype_tag < rhs.archetype_tag;
+    });
+    return out;
+}
+
 // L2.8 v14 ME-NEAT: collect per-genome behavioural descriptor at the end
 // of an episode. We read each protagonist agent's lifetime
 // goalCompletionTotal counters (chops/builds/crafts/hunts/signal_emits)
@@ -4376,6 +4460,14 @@ int ProtagonistEcologyRuntime::runTraining() {
     }
     species_csv << "generation,species,population,avg_fitness,best_fitness,min_fitness,avg_complexity\n";
 
+    std::ofstream species_spatial_csv(run_dir / "species_spatial.csv", std::ios::out | std::ios::trunc);
+    if (!species_spatial_csv.is_open()) {
+        LOG_ERROR("ProtagonistEcologyRuntime: failed to open species spatial output file");
+        return 1;
+    }
+    species_spatial_csv << "generation,episode,species,living_count,centroid_x,centroid_y,"
+                        << "mean_pairwise_distance,mean_radius_from_centroid,occupancy_entropy_norm,occupied_cells\n";
+
     // L6 R3 stage 3 commit H: per-generation borderland pool metrics.
     // One row per (generation, archetype) once the triple-world pipeline
     // is active. Lets analysis scripts watch borderland evolve — pool
@@ -4735,6 +4827,7 @@ int ProtagonistEcologyRuntime::runTraining() {
             };
             std::vector<std::vector<EpisodeBorn>> born_per_species;
             std::vector<EpisodeBorn> born_protagonists;
+            std::vector<SpeciesSpatialSnapshot> spatial_by_species;
         };
         std::vector<EpisodeResult> episode_results(episodes_per_generation);
         for (auto& r : episode_results) {
@@ -4897,6 +4990,7 @@ int ProtagonistEcologyRuntime::runTraining() {
                 // spawn). Run before world destruction; sums across
                 // episodes give a stable BD per genome.
                 accumulateGenomeBehavior(*world, population, result.behavior_per_genome);
+                result.spatial_by_species = collectSpeciesSpatial(*world);
                 for (std::size_t i = 0; i < background_view.size(); ++i) {
                     if (background_view[i].population != nullptr) {
                         accumulateGenomeFitness(*world, *background_view[i].population, result.species_fitness_sum[i]);
@@ -5605,6 +5699,23 @@ int ProtagonistEcologyRuntime::runTraining() {
                      << dnc_precedence_peak_avg << ','
                      << behavior.dnc_samples << '\n';
         behavior_csv.flush();
+
+        for (std::size_t episode = 0; episode < episode_results.size(); ++episode) {
+            for (const auto& snap : episode_results[episode].spatial_by_species) {
+                const auto archetype = static_cast<SpeciesArchetype>(snap.archetype_tag);
+                species_spatial_csv << generation << ','
+                                    << episode << ','
+                                    << speciesArchetypeName(archetype) << ','
+                                    << snap.living_count << ','
+                                    << snap.centroid_x << ','
+                                    << snap.centroid_y << ','
+                                    << snap.mean_pairwise_distance << ','
+                                    << snap.mean_radius_from_centroid << ','
+                                    << snap.occupancy_entropy_norm << ','
+                                    << snap.occupied_cells << '\n';
+            }
+        }
+        species_spatial_csv.flush();
 
         // ---- write species_metrics.csv (one row per species) ----
         for (std::size_t i = 0; i < species_contexts.size(); ++i) {
