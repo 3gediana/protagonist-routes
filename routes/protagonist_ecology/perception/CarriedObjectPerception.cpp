@@ -31,6 +31,9 @@ void CarriedObjectPerception::sense(const IAgent& self, const IWorld& world, std
         out[1] = 1.0f;
     } else if (carried->type == ObjectType::Stone) {
         out[2] = 1.0f;
+        if (carried->heavy || carried->carriers_required > 1) {
+            out[3] = -1.0f;
+        }
     } else if (carried->type == ObjectType::Spear) {
         out[3] = 1.0f;
     }
