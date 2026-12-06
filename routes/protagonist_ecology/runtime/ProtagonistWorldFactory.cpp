@@ -28,6 +28,7 @@
 #include "world/WaterLayer.h"
 #include "world/WorksiteLayer.h"
 
+
 #include <random>
 
 #include <algorithm>
@@ -396,6 +397,12 @@ std::unique_ptr<World2D> createBootstrapWorld(const ProtagonistEcologyConfig& co
         pc.elder_extra_mortality_per_sec   = config.population.elder_extra_mortality_per_sec;
         pc.max_living_agents               = config.population.max_living_agents;
         pc.max_spawns_per_tick             = config.population.max_spawns_per_tick;
+        for (const auto& slot : config.background.slots) {
+            const auto tag = static_cast<std::size_t>(parseSpeciesArchetype(slot.archetype));
+            if (tag < pc.max_living_by_archetype.size()) {
+                pc.max_living_by_archetype[tag] = slot.max_living;
+            }
+        }
         pc.seed = config.population.seed != 0
             ? config.population.seed
             : static_cast<std::uint32_t>(config.random_seed + 9000u);

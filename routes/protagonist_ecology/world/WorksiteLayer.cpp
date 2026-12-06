@@ -65,6 +65,17 @@ void WorksiteLayer::tick(IWorld& world, float dt) {
         absorbNearbyMaterials();
     }
     progressConstruction(world, dt);
+    bool has_active_incomplete = false;
+    bool has_unlocked_site = false;
+    for (const auto& site : sites_) {
+        has_unlocked_site = has_unlocked_site || site.active || site.completed;
+        if (site.active && !site.completed) {
+            has_active_incomplete = true;
+        }
+    }
+    if (has_unlocked_site && !has_active_incomplete) {
+        activateNextDormant();
+    }
     // Layer 5 R2: completed Storage buildings keep absorbing.
     absorbToCompletedStorages(world);
     // Layer 5 R3: update per-agent sense-radius scale based on Lookout proximity.

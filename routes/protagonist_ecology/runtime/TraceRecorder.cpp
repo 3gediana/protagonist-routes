@@ -751,7 +751,7 @@ void TraceRecorder::writeAgentSnapshot(World2D& world) {
                      << env_weather << ','
                      << agent->coreTemperature() << ','
                      << agent->driveState().hunger << ','
-                     << static_cast<int>(agent->archetypeTag()) << '\n';
+                     << static_cast<unsigned>(agent->archetypeTag()) << '\n';
     }
     agent_trace_.flush();
 }
