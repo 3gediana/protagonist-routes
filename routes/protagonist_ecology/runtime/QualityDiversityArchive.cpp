@@ -266,7 +266,7 @@ double QualityDiversityArchive::meanCellFitness() const {
 //   [4B hunt_bin_size] [4B hunt_max_bins]
 
 static constexpr char kMagic[4] = {'Q', 'D', 'A', 'V'};
-static constexpr std::uint32_t kVersion = 1;
+static constexpr std::uint32_t kVersion = 2;
 
 bool QualityDiversityArchive::saveToFile(const std::filesystem::path& path) const {
     std::ofstream f(path, std::ios::binary | std::ios::trunc);

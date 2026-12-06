@@ -5001,13 +5001,23 @@ int ProtagonistEcologyRuntime::runTraining() {
             spdlog::warn("PE_ALLOW_ARCHIVE_REBUILD=1: resuming '{}' without me_archive.bin; "
                          "archive will be rebuilt empty.", checkpoint_path);
         }
-        if (std::filesystem::exists(ckpt_archive_path) && !me_archive.loadFromFile(ckpt_archive_path)) {
-            spdlog::error("FATAL: me_archive.bin exists in checkpoint '{}' but failed to load "
-                          "(corrupt or incompatible format). Refusing to resume with an empty archive.",
-                          checkpoint_path);
-            throw std::runtime_error("resume refused: me_archive.bin load failed");
-        }
+        bool me_archive_loaded = false;
         if (std::filesystem::exists(ckpt_archive_path)) {
+            me_archive_loaded = me_archive.loadFromFile(ckpt_archive_path);
+            if (!me_archive_loaded) {
+                const char* allow = std::getenv("PE_ALLOW_ARCHIVE_REBUILD");
+                if (allow == nullptr || std::string(allow) != "1") {
+                    spdlog::error("FATAL: me_archive.bin exists in checkpoint '{}' but failed to load "
+                                  "(corrupt or incompatible format). Refusing to resume with an empty archive. "
+                                  "Set PE_ALLOW_ARCHIVE_REBUILD=1 to override deliberately.",
+                                  checkpoint_path);
+                    throw std::runtime_error("resume refused: me_archive.bin load failed");
+                }
+                spdlog::warn("PE_ALLOW_ARCHIVE_REBUILD=1: ignoring incompatible me_archive.bin in '{}'; "
+                             "archive will be rebuilt empty.", checkpoint_path);
+            }
+        }
+        if (me_archive_loaded) {
             me_archive_restored = true;
             LOG_INFO("ME archive restored from checkpoint: coverage={}/{} qd={:.1f}",
                      me_archive.coverage(), me_archive.maxCells(), me_archive.qdScore());
