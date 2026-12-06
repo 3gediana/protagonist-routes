@@ -55,8 +55,8 @@ public:
     // with archive-uniform parent sampling (Mouret 2015 Tutorial step
     // "Pick two elites from the Archive"). Behaviour:
     //
-    //   - Each cell elite from archive_elite_ids is preserved as-is in
-    //     the next generation (clone, new id).
+    //   - Cell elites are preserved as-is in the next generation (clone,
+    //     new id), up to the optional clone budget for the genome overload.
     //   - Remaining offspring slots are filled by:
     //       a) if archive has >=2 cells: pick two parents uniformly
     //          from archive_elite_ids, crossover (iso+line if
@@ -78,6 +78,9 @@ public:
         double line_sigma,
         double mutation_boost);
 
+    // elite_clone_fraction caps exact elite clones to a rounded fraction of
+    // population_size; the clone start rotates by generation so all archive
+    // roles are reinserted over time. Remaining slots are always variation.
     std::vector<std::unique_ptr<IGenome>> reproduceFromArchiveGenomes(
         const std::vector<const ProtagonistGenome*>& archive_elites,
         const std::vector<IGenome*>& current_genomes,
@@ -85,7 +88,8 @@ public:
         std::size_t current_generation,
         std::size_t init_generations,
         double line_sigma,
-        double mutation_boost);
+        double mutation_boost,
+        double elite_clone_fraction = 1.0);
 
     const char* name() const override;
 

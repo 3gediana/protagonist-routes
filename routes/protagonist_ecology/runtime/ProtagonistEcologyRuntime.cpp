@@ -6387,7 +6387,8 @@ int ProtagonistEcologyRuntime::runTraining() {
                         generation,
                         route.me_neat_init_generations,
                         route.me_neat_line_sigma,
-                        route.me_neat_mutation_boost);
+                        route.me_neat_mutation_boost,
+                        route.me_neat_elite_clone_fraction);
                 } else {
                     const auto archive_ids = me_archive.eliteIds();
                     next_population = protag_evolution->reproduceFromArchive(

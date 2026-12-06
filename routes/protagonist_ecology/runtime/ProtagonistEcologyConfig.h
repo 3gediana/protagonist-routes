@@ -867,6 +867,10 @@ struct ProtagonistEcologyConfig {
     // 0.05 = strong suppression (close to "only cell elites survive");
     // 1.0 = no suppression (archive only used for metrics).
     double me_neat_non_elite_weight{0.05};
+    // Fraction of the next protagonist population that may be exact clones
+    // of archive elites. 1.0 preserves the original archive-breeding
+    // behavior; smaller values reserve more slots for mutated/crossover offspring.
+    double me_neat_elite_clone_fraction{1.0};
 
     // L2.9 v15 "real" ME-NEAT (Mouret 2015 Tutorial + Nilsson 2021 PGA-MAP-Elites
     // + Vassiliades 2018 iso+line operator). v14/v14b's implicit fitness

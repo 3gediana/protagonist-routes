@@ -734,6 +734,9 @@ ProtagonistEcologyConfig ProtagonistEcologyConfig::fromConfig(const config::Conf
     out.me_neat_non_elite_weight = config.getOr<double>(
         "evolution.me_neat.non_elite_weight",
         out.me_neat_non_elite_weight);
+    out.me_neat_elite_clone_fraction = config.getOr<double>(
+        "evolution.me_neat.elite_clone_fraction",
+        out.me_neat_elite_clone_fraction);
 
     // L2.9 v15: explicit archive-driven breeding (see Config.h).
     out.me_neat_archive_breeding = config.getOr<bool>(
