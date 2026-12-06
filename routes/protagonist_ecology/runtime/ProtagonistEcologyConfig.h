@@ -237,6 +237,11 @@ struct WorksiteConfig {
     float type_dist_shelter{0.0f};
     float type_dist_storage{0.0f};
     float type_dist_lookout{0.0f};
+    // When true, building types are assigned as a balanced sequence along the
+    // nearest-first expansion order instead of independently per site. This
+    // keeps functional types (especially Storage) from being randomly pushed
+    // so far down the chain that forward logistics never become reachable.
+    bool type_distance_stratified{false};
 };
 
 // Craft (spear) prerequisite knobs. Defaults reproduce the historical

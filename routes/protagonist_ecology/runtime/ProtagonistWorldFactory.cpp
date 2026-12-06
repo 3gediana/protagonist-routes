@@ -274,7 +274,8 @@ std::unique_ptr<World2D> createBootstrapWorld(const ProtagonistEcologyConfig& co
             config.worksite.type_dist_wall,
             config.worksite.type_dist_shelter,
             config.worksite.type_dist_storage,
-            config.worksite.type_dist_lookout);
+            config.worksite.type_dist_lookout,
+            config.worksite.type_distance_stratified);
         worksite_layer->setPassiveAbsorptionEnabled(config.worksite.passive_absorption_enabled);
         world->addLayer(std::move(worksite_layer));
     }

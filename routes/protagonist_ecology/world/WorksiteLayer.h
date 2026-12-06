@@ -87,7 +87,8 @@ public:
     // Layer 5 R2: post-construction setter for building type weights.
     // Factory calls this before onAttach if it wants non-default
     // (all-Wall) distribution. Weights are normalized internally.
-    void setBuildingTypeWeights(float wall, float shelter, float storage, float lookout);
+    void setBuildingTypeWeights(float wall, float shelter, float storage, float lookout,
+                                bool distance_stratified = false);
     void setPassiveAbsorptionEnabled(bool enabled) { passive_absorption_enabled_ = enabled; }
 
     const char* layerName() const override { return kName; }
@@ -129,6 +130,7 @@ public:
 
 private:
     void seedSites(Vec2 world_size);
+    void stratifyBuildingTypesByDistance(Vec2 world_size);
     void absorbCarriedMaterials(IWorld& world);
     void absorbNearbyMaterials();
     // L5 R2: completed Storage buildings absorb carried sticks/stones into a
@@ -161,6 +163,7 @@ private:
     std::unordered_map<std::uint64_t, std::size_t> storage_retrieval_protected_site_by_object_id_;
     // L5 R2: building type distribution. Normalized so it sums to 1.
     std::array<float, 4> building_type_weights_{1.0f, 0.0f, 0.0f, 0.0f};
+    bool building_type_distance_stratified_{false};
 };
 
 }  // namespace neuro::routes::protagonist

@@ -274,6 +274,7 @@ ProtagonistEcologyConfig ProtagonistEcologyConfig::fromConfig(const config::Conf
     out.worksite.type_dist_shelter = config.getOr<float>("world.worksite.type_dist_shelter", out.worksite.type_dist_shelter);
     out.worksite.type_dist_storage = config.getOr<float>("world.worksite.type_dist_storage", out.worksite.type_dist_storage);
     out.worksite.type_dist_lookout = config.getOr<float>("world.worksite.type_dist_lookout", out.worksite.type_dist_lookout);
+    out.worksite.type_distance_stratified = config.getOr<bool>("world.worksite.type_distance_stratified", out.worksite.type_distance_stratified);
 
     out.craft.require_in_base = config.getOr<bool>("world.craft.require_in_base", out.craft.require_in_base);
     out.craft.require_stone = config.getOr<bool>("world.craft.require_stone", out.craft.require_stone);

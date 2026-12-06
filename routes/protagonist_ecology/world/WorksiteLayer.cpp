@@ -41,7 +41,8 @@ WorksiteLayer::WorksiteLayer(std::size_t site_count,
       shelter_energy_bonus_(shelter_energy_bonus),
       rng_(seed == 0 ? std::random_device{}() : seed) {}
 
-void WorksiteLayer::setBuildingTypeWeights(float wall, float shelter, float storage, float lookout) {
+void WorksiteLayer::setBuildingTypeWeights(float wall, float shelter, float storage, float lookout,
+                                             bool distance_stratified) {
     const float total = wall + shelter + storage + lookout;
     if (total <= 0.0f) {
         building_type_weights_ = {1.0f, 0.0f, 0.0f, 0.0f};
@@ -50,6 +51,7 @@ void WorksiteLayer::setBuildingTypeWeights(float wall, float shelter, float stor
     building_type_weights_ = {
         wall / total, shelter / total, storage / total, lookout / total
     };
+    building_type_distance_stratified_ = distance_stratified;
 }
 
 void WorksiteLayer::onAttach(IWorld& world) {
@@ -530,6 +532,68 @@ void WorksiteLayer::seedSites(Vec2 world_size) {
         ws.required_stones = required_stones_;
         ws.build_progress = 0.0f;
         sites_.push_back(std::move(ws));
+    }
+    if (building_type_distance_stratified_) {
+        stratifyBuildingTypesByDistance(world_size);
+    }
+}
+
+void WorksiteLayer::stratifyBuildingTypesByDistance(Vec2 world_size) {
+    if (sites_.empty()) {
+        return;
+    }
+
+    const Vec2 anchor = base_ != nullptr
+        ? base_->stockpileCenter()
+        : Vec2{world_size.x * 0.5f, world_size.y * 0.5f};
+    std::vector<std::size_t> indices(sites_.size());
+    for (std::size_t i = 0; i < indices.size(); ++i) {
+        indices[i] = i;
+    }
+    std::sort(indices.begin(), indices.end(), [&](std::size_t lhs, std::size_t rhs) {
+        return Vec2::distanceSquared(sites_[lhs].position, anchor)
+            < Vec2::distanceSquared(sites_[rhs].position, anchor);
+    });
+
+    std::array<std::size_t, 4> quotas{0, 0, 0, 0};
+    std::size_t assigned = 0;
+    for (std::size_t bt = 0; bt < 4; ++bt) {
+        quotas[bt] = static_cast<std::size_t>(building_type_weights_[bt] * sites_.size());
+        assigned += quotas[bt];
+    }
+    while (assigned < sites_.size()) {
+        std::size_t best = 0;
+        float best_remainder = -1.0f;
+        for (std::size_t bt = 0; bt < 4; ++bt) {
+            const float exact = building_type_weights_[bt] * sites_.size();
+            const float remainder = exact - static_cast<float>(quotas[bt]);
+            if (building_type_weights_[bt] > 0.0f && remainder > best_remainder) {
+                best = bt;
+                best_remainder = remainder;
+            }
+        }
+        ++quotas[best];
+        ++assigned;
+    }
+
+    std::array<std::size_t, 4> order{0, 1, 2, 3};
+    std::sort(order.begin(), order.end(), [&](std::size_t lhs, std::size_t rhs) {
+        if (building_type_weights_[lhs] == building_type_weights_[rhs]) return lhs < rhs;
+        return building_type_weights_[lhs] > building_type_weights_[rhs];
+    });
+
+    std::size_t rank = 0;
+    while (rank < indices.size()) {
+        bool progressed = false;
+        for (const std::size_t bt : order) {
+            if (quotas[bt] == 0) continue;
+            sites_[indices[rank]].building_type = static_cast<BuildingType>(bt);
+            --quotas[bt];
+            ++rank;
+            progressed = true;
+            if (rank == indices.size()) break;
+        }
+        if (!progressed) break;
     }
 }
 
