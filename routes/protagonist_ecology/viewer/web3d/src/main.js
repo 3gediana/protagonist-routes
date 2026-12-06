@@ -7,7 +7,7 @@ import { OrbitControls } from 'three/addons/OrbitControls.js';
 import { GLTFLoader } from 'three/addons/GLTFLoader.js';
 
 // ----------------------------------------------------------------------------- config
-const WORLD = 600;                 // world is WORLD x WORLD
+let WORLD = 600;                   // world is WORLD x WORLD; updated from viewer_world.json
 const VEXAG = 6.5;                 // vertical exaggeration of the heightmap relief
 const BASE_FPS = 24;               // frames advanced per second at 1x
 const SPECIES = [
@@ -97,6 +97,15 @@ async function init() {
   try {
     setLoad(8, 'loading world…');
     world = await fetchJSON('./data/viewer_world.json');
+    if (Array.isArray(world.world_size) && world.world_size[0] > 0) {
+      WORLD = world.world_size[0];
+      camera.position.set(0, WORLD * 0.38, WORLD * 0.93);
+      controls.target.set(0, WORLD * 0.07, 0);
+      controls.minDistance = WORLD * 0.10;
+      controls.maxDistance = WORLD * 2.7;
+      scene.fog.near = WORLD * 1.15;
+      scene.fog.far = WORLD * 2.85;
+    }
     setLoad(30, 'loading frames…');
     const fr = await fetchJSON('./data/frames.json');
     frames = fr.frames; nFrames = frames.length;
