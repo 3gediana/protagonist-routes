@@ -392,6 +392,9 @@ std::span<const float> ProtagonistBrain::forward(std::span<const float> inputs, 
     }
 
     if (recurrent_cfc_enabled_) {
+        if (cfc_reset_each_tick_) {
+            std::fill(cfc_hidden_state_.begin(), cfc_hidden_state_.end(), 0.0f);
+        }
         std::vector<float> full_input(external_input_dim_, 0.0f);
         std::copy(encoded_observation.begin(), encoded_observation.end(), full_input.begin());
 
@@ -496,6 +499,9 @@ void ProtagonistBrain::prepareInputs(std::span<const float> external_inputs, flo
     }
 
     if (recurrent_cfc_enabled_) {
+        if (cfc_reset_each_tick_) {
+            std::fill(cfc_hidden_state_.begin(), cfc_hidden_state_.end(), 0.0f);
+        }
         pending_full_input_.assign(external_input_dim_, 0.0f);
         std::copy(encoded_observation.begin(), encoded_observation.end(), pending_full_input_.begin());
         return;

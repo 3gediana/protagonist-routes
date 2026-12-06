@@ -57,6 +57,7 @@ public:
     std::span<const float> finalizeOutputs(float dt) override;
 
     bool recurrentCfcEnabled() const { return recurrent_cfc_enabled_; }
+    void setCfcResetEachTick(bool enabled) { cfc_reset_each_tick_ = enabled; }
     BatchedCfcSlot cfcSlot();
     // -------------------------------------------------------------------------
 
@@ -113,6 +114,7 @@ private:
     std::vector<float> interface_bias_;
 
     bool recurrent_cfc_enabled_{false};
+    bool cfc_reset_each_tick_{false};
     std::size_t cfc_backbone_dim_{0};
     std::vector<float> cfc_backbone_weights_;
     std::vector<float> cfc_backbone_bias_;

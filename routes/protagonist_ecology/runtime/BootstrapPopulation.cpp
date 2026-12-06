@@ -279,7 +279,9 @@ std::unique_ptr<IBrain> makeProtagonistBrain(const IGenome& genome,
                                              const ProtagonistEcologyConfig& config,
                                              AgentId id) {
     if (const auto* protagonist_genome = dynamic_cast<const ProtagonistGenome*>(&genome); protagonist_genome != nullptr) {
-        return std::make_unique<ProtagonistBrain>(*protagonist_genome, config.compute.protagonist_dense_gpu_enabled);
+        auto brain = std::make_unique<ProtagonistBrain>(*protagonist_genome, config.compute.protagonist_dense_gpu_enabled);
+        brain->setCfcResetEachTick(config.compute.protagonist_recurrent_cfc_reset_each_tick);
+        return brain;
     }
 
     if (config.compute.protagonist_recurrent_cfc_enabled) {
@@ -295,7 +297,9 @@ std::unique_ptr<IBrain> makeProtagonistBrain(const IGenome& genome,
             rng,
             ProtagonistBrainArchitecture::BottleneckCfc,
             config.compute.protagonist_recurrent_cfc_backbone_dim);
-        return std::make_unique<ProtagonistBrain>(*generated, false);
+        auto brain = std::make_unique<ProtagonistBrain>(*generated, false);
+        brain->setCfcResetEachTick(config.compute.protagonist_recurrent_cfc_reset_each_tick);
+        return brain;
     }
 
     return std::make_unique<ProtagonistBrain>(
