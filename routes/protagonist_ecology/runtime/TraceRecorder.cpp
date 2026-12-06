@@ -298,7 +298,8 @@ void TraceRecorder::writeCombatEvent(const events::Event& event) {
         return;
     }
     if (event.type() != events::EventType::AgentAttacked
-        && event.type() != events::EventType::AgentDied) {
+        && event.type() != events::EventType::AgentDied
+        && event.type() != events::EventType::AgentEmittedSignal) {
         return;
     }
 
@@ -333,11 +334,19 @@ void TraceRecorder::writeCombatEvent(const events::Event& event) {
                            payload.has_positions ? &payload.attacker_pos : nullptr);
         write_agent_fields("victim", payload.victim,
                            payload.has_positions ? &payload.victim_pos : nullptr);
-    } else {
+    } else if (event.type() == events::EventType::AgentDied) {
         const auto& payload = event.payloadAs<events::AgentDied>();
         combat_trace_ << ",\"agent_id\":" << payload.id.value
                       << ",\"cause\":\"" << jsonEscape(payload.cause) << "\"";
         write_agent_fields("agent", payload.id);
+    } else {
+        const auto& payload = event.payloadAs<events::AgentEmittedSignal>();
+        combat_trace_ << ",\"agent_id\":" << payload.id.value
+                      << ",\"signal_x\":" << payload.pos.x
+                      << ",\"signal_y\":" << payload.pos.y
+                      << ",\"channel\":" << static_cast<unsigned>(payload.channel)
+                      << ",\"intensity\":" << payload.intensity;
+        write_agent_fields("agent", payload.id, &payload.pos);
     }
     combat_trace_ << "}\n";
 }
