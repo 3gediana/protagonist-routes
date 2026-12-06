@@ -225,30 +225,14 @@ bool InterventionDirectorLayer::execute(const Request& request, IWorld& world) {
             const bool heavy = request.kind == RequestKind::ScatterHeavyStone;
             Vec2 spawn_position{};
             if (heavy) {
-                Vec2 anchor = base_->stockpileCenter();
-                if (worksite_ != nullptr) {
-                    for (const auto& site : worksite_->sites()) {
-                        if (!site.completed && !site.active) {
-                            continue;
-                        }
-                        anchor = site.position;
-                        break;
-                    }
+                const Vec2 assembly_trail = base_->stockpileCenter() - base_->nestCenter();
+                const float assembly_trail_len = assembly_trail.length();
+                Vec2 assembly_normal{0.0f, 1.0f};
+                if (assembly_trail_len > 0.0001f) {
+                    assembly_normal = Vec2{-assembly_trail.y / assembly_trail_len, assembly_trail.x / assembly_trail_len};
                 }
-                Vec2 corridor_dir = anchor - base_->stockpileCenter();
-                float corridor_len = corridor_dir.length();
-                if (corridor_len <= 0.0001f) {
-                    corridor_dir = base_->stockpileCenter() - base_->baseCenter();
-                    corridor_len = corridor_dir.length();
-                }
-                if (corridor_len <= 0.0001f) {
-                    corridor_dir = Vec2{1.0f, 0.0f};
-                    corridor_len = 1.0f;
-                 }
-                 corridor_dir /= corridor_len;
-                 const Vec2 corridor_normal{-corridor_dir.y, corridor_dir.x};
-                 std::uniform_real_distribution<float> forward_dist(base_->stockpileRadius() + 6.0f, base_->stockpileRadius() + 8.5f);
-                 std::uniform_real_distribution<float> lateral_dist(-4.0f, 4.0f);
+                std::uniform_real_distribution<float> assembly_progress_dist(0.0f, 0.25f);
+                std::uniform_real_distribution<float> lateral_dist(-4.0f, 4.0f);
                  const auto overlaps_active_worksite = [&](Vec2 candidate) {
                      if (worksite_ == nullptr) {
                          return false;
@@ -272,7 +256,7 @@ bool InterventionDirectorLayer::execute(const Request& request, IWorld& world) {
                  bool found_transport_position = false;
                  for (int attempt = 0; attempt < 12 && !found_transport_position; ++attempt) {
                      const Vec2 candidate = clampToWorld(
-                         base_->stockpileCenter() + corridor_dir * forward_dist(rng_) + corridor_normal * lateral_dist(rng_),
+                         base_->nestCenter() + assembly_trail * assembly_progress_dist(rng_) + assembly_normal * lateral_dist(rng_),
                          world.size());
                      if (valid_transport_position(candidate)) {
                          spawn_position = candidate;
@@ -280,18 +264,17 @@ bool InterventionDirectorLayer::execute(const Request& request, IWorld& world) {
                      }
                  }
                  if (!found_transport_position) {
-                     // Overlapping stockpile/worksite radii can make the direct
-                     // corridor mathematically unusable. Fall back to a ring
-                     // just outside the stockpile, then to any valid world
+                     // If the assembly trail is blocked by overlap rules, fall
+                     // back to a ring around the nest social hub, then to any
                      // position, rather than leaving the heavy-stone request
                      // stuck at the front of the intervention queue.
                      std::uniform_real_distribution<float> angle_dist(0.0f, 6.28318530718f);
-                     std::uniform_real_distribution<float> ring_dist(base_->stockpileRadius() + 6.0f, base_->stockpileRadius() + 8.5f);
+                     std::uniform_real_distribution<float> ring_dist(4.0f, 8.0f);
                      for (int attempt = 0; attempt < 24 && !found_transport_position; ++attempt) {
                          const float angle = angle_dist(rng_);
                          const float ring = ring_dist(rng_);
                          const Vec2 candidate = clampToWorld(
-                             base_->stockpileCenter() + Vec2{std::cos(angle) * ring, std::sin(angle) * ring},
+                             base_->nestCenter() + Vec2{std::cos(angle) * ring, std::sin(angle) * ring},
                              world.size());
                          if (valid_transport_position(candidate)) {
                              spawn_position = candidate;
