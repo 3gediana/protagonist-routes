@@ -49,8 +49,10 @@ struct Worksite {
     BuildingType building_type{BuildingType::Wall};  // L5
     std::size_t stored_sticks;
     std::size_t stored_stones;
+    std::size_t stored_heavy_stones{0};
     std::size_t required_sticks;
     std::size_t required_stones;
+    std::size_t required_heavy_stones{0};
     // L5 R2: current loose-material inventory physically inside a completed
     // Storage building. Objects remain retrievable; these counts are refreshed
     // from object positions each tick rather than being a hidden sink.
@@ -93,6 +95,8 @@ public:
     void setMaxActiveIncompleteSites(std::size_t count) { max_active_incomplete_sites_ = count == 0 ? 1 : count; }
     void setBuildingTypeVotingEnabled(bool enabled) { building_type_voting_enabled_ = enabled; }
     void setHeavyStoneUnits(std::size_t units) { heavy_stone_units_ = std::max<std::size_t>(1, units); }
+    void setRequiredHeavyStones(std::size_t count) { required_heavy_stones_ = count; }
+    std::size_t heavyStoneUnits() const { return heavy_stone_units_; }
 
     const char* layerName() const override { return kName; }
     void onAttach(IWorld& world) override;
@@ -175,6 +179,7 @@ private:
     bool building_type_distance_stratified_{false};
     bool building_type_voting_enabled_{false};
     std::size_t heavy_stone_units_{1};
+    std::size_t required_heavy_stones_{0};
 };
 
 }  // namespace neuro::routes::protagonist

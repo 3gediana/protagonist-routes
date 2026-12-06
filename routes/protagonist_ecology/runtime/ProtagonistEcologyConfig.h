@@ -220,6 +220,9 @@ struct WorksiteConfig {
     // legacy behavior; values above 1 give cooperative transport a real
     // payload advantage over repeated single-agent light-stone trips.
     std::size_t heavy_stone_units{1};
+    // Heavy foundation stones that must be delivered as multi-carrier objects
+    // before construction can start. 0 preserves legacy light-material sites.
+    std::size_t required_heavy_stones{0};
     float assembly_rate{0.08f};
     float shelter_energy_bonus{0.03f};
     bool direction_requires_visibility{false};

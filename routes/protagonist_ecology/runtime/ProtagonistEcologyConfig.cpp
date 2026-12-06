@@ -265,6 +265,7 @@ ProtagonistEcologyConfig ProtagonistEcologyConfig::fromConfig(const config::Conf
     out.worksite.required_sticks = config.getOr<std::size_t>("world.worksite.required_sticks", out.worksite.required_sticks);
     out.worksite.required_stones = config.getOr<std::size_t>("world.worksite.required_stones", out.worksite.required_stones);
     out.worksite.heavy_stone_units = config.getOr<std::size_t>("world.worksite.heavy_stone_units", out.worksite.heavy_stone_units);
+    out.worksite.required_heavy_stones = config.getOr<std::size_t>("world.worksite.required_heavy_stones", out.worksite.required_heavy_stones);
     out.worksite.assembly_rate = config.getOr<float>("world.worksite.assembly_rate", out.worksite.assembly_rate);
     out.worksite.shelter_energy_bonus = config.getOr<float>("world.worksite.shelter_energy_bonus", out.worksite.shelter_energy_bonus);
     out.worksite.direction_requires_visibility = config.getOr<bool>("world.worksite.direction_requires_visibility", out.worksite.direction_requires_visibility);

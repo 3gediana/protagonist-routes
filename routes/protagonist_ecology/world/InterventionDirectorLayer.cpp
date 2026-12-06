@@ -266,7 +266,9 @@ bool InterventionDirectorLayer::execute(const Request& request, IWorld& world) {
                      if (worksite_ != nullptr) {
                          for (auto* agent : empty_protagonists) {
                              for (const auto& site : worksite_->sites()) {
-                                 if (site.active && !site.completed && site.stored_stones < site.required_stones
+                                 if (site.active && !site.completed
+                                     && (site.stored_stones < site.required_stones
+                                         || site.stored_heavy_stones < site.required_heavy_stones)
                                      && Vec2::distanceSquared(agent->position(), site.position) <= 28.0f * 28.0f) {
                                      directional_protagonists.push_back(agent);
                                      break;

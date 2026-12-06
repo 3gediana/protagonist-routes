@@ -79,7 +79,8 @@ void WorksiteLayer::tick(IWorld& world, float dt) {
         for (const auto& site : sites_) {
             if (site.active && !site.completed
                 && (site.stored_sticks < site.required_sticks
-                    || site.stored_stones < site.required_stones)) {
+                    || site.stored_stones < site.required_stones
+                    || site.stored_heavy_stones < site.required_heavy_stones)) {
                 return false;
             }
         }
@@ -565,6 +566,8 @@ void WorksiteLayer::seedSites(Vec2 world_size) {
         ws.stored_stones = 0;
         ws.required_sticks = required_sticks_;
         ws.required_stones = required_stones_;
+        ws.stored_heavy_stones = 0;
+        ws.required_heavy_stones = required_heavy_stones_;
         ws.build_progress = 0.0f;
         sites_.push_back(std::move(ws));
     }
@@ -694,6 +697,11 @@ void WorksiteLayer::absorbCarriedMaterials(IWorld& world) {
                 ++site.stored_sticks;
                 consumed = true;
                 material_type = static_cast<std::uint8_t>(ObjectType::Stick);
+            } else if (object->type == ObjectType::Stone && object->heavy
+                       && site.stored_heavy_stones < site.required_heavy_stones) {
+                ++site.stored_heavy_stones;
+                consumed = true;
+                material_type = static_cast<std::uint8_t>(ObjectType::Stone);
             } else if (object->type == ObjectType::Stone && site.stored_stones < site.required_stones) {
                 const std::size_t units = object->heavy ? heavy_stone_units_ : 1u;
                 site.stored_stones += std::min(units, site.required_stones - site.stored_stones);
@@ -745,6 +753,9 @@ void WorksiteLayer::absorbNearbyMaterials() {
 
             if (object.type == ObjectType::Stick && site.stored_sticks < site.required_sticks) {
                 ++site.stored_sticks;
+            } else if (object.type == ObjectType::Stone && object.heavy
+                       && site.stored_heavy_stones < site.required_heavy_stones) {
+                ++site.stored_heavy_stones;
             } else if (object.type == ObjectType::Stone && site.stored_stones < site.required_stones) {
                 const std::size_t units = object.heavy ? heavy_stone_units_ : 1u;
                 site.stored_stones += std::min(units, site.required_stones - site.stored_stones);
@@ -772,7 +783,8 @@ void WorksiteLayer::progressConstruction(IWorld& world, float dt) {
         if (!site.active || site.completed) {
             continue;
         }
-        if (site.stored_sticks < site.required_sticks || site.stored_stones < site.required_stones) {
+        if (site.stored_sticks < site.required_sticks || site.stored_stones < site.required_stones
+            || site.stored_heavy_stones < site.required_heavy_stones) {
             continue;
         }
 

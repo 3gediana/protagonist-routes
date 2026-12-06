@@ -60,9 +60,10 @@ void CraftSpearCapability::apply(IAgent& agent, IWorld& world, std::span<const f
 
     if (require_stone_) {
         std::size_t loose_stone_count = 0;
+        const std::size_t heavy_units = worksites != nullptr ? worksites->heavyStoneUnits() : 1u;
         for (const auto& object : objects->objects()) {
             if (!object.carried && object.type == ObjectType::Stone && !base->inStockpile(object.pos)) {
-                ++loose_stone_count;
+                loose_stone_count += object.heavy ? heavy_units : 1u;
             }
         }
         std::size_t reserved_worksite_stones = 0;

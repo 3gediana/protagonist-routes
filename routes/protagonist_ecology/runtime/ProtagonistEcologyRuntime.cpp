@@ -3616,7 +3616,8 @@ void evaluatePopulation(World2D& world,
                             nearest_incomplete_distance = distance;
                             nearest_incomplete_radius = site.radius;
                         }
-                        if (site.stored_stones >= site.required_stones) {
+                        if (site.stored_stones >= site.required_stones
+                            && site.stored_heavy_stones >= site.required_heavy_stones) {
                             continue;
                         }
                         if (distance < best_site_distance) {

@@ -151,6 +151,47 @@ TEST(WorksiteStorageDepot, HeavyStoneContributesConfiguredUnits) {
     EXPECT_FALSE(agent->isCarrying());
 }
 
+
+TEST(WorksiteStorageDepot, HeavyFoundationRequiresHeavyStone) {
+    using namespace neuro;
+
+    World2D world(WorldId{5}, Vec2{50.0f, 50.0f});
+    world.addLayer(std::make_unique<ObjectLayer>(Vec2{50.0f, 50.0f}, 0));
+    world.addLayer(std::make_unique<AgentLayer>(-1.0e9f, 0.0f));
+
+    auto worksite_owned = std::make_unique<WorksiteLayer>(1, 0.0f, 5.0f, 0, 0, 0.10f, 0.0f, 1u);
+    auto* worksites = worksite_owned.get();
+    worksites->setRequiredHeavyStones(1);
+    world.addLayer(std::move(worksite_owned));
+    ASSERT_TRUE(worksites->activateNextDormant());
+    const Vec2 site_pos = worksites->sites().front().position;
+
+    auto* objects = world.getLayer<ObjectLayer>();
+    auto* agents = world.getLayer<AgentLayer>();
+    const ObjectId light_id = objects->nextId();
+    objects->objects().push_back(MovableObject{
+        light_id, site_pos, Vec2{0.0f, 0.0f}, 1.6f, ObjectType::Stone, true, false, 1});
+    auto light_agent_owned = makeStubAgent(AgentId{4}, site_pos);
+    auto* light_agent = light_agent_owned.get();
+    agents->addAgent(std::move(light_agent_owned), world);
+    light_agent->setCarriedObject(light_id);
+    worksites->tick(world, 0.1f);
+    world.eventBus().flush();
+    EXPECT_EQ(worksites->sites().front().stored_heavy_stones, 0u);
+    EXPECT_FALSE(worksites->sites().front().completed);
+
+    const ObjectId heavy_id = objects->nextId();
+    objects->objects().push_back(MovableObject{
+        heavy_id, site_pos, Vec2{0.0f, 0.0f}, 5.0f, ObjectType::Stone, true, true, 2});
+    auto heavy_agent_owned = makeStubAgent(AgentId{5}, site_pos);
+    auto* heavy_agent = heavy_agent_owned.get();
+    agents->addAgent(std::move(heavy_agent_owned), world);
+    heavy_agent->setCarriedObject(heavy_id);
+    worksites->tick(world, 0.1f);
+    world.eventBus().flush();
+    EXPECT_EQ(worksites->sites().front().stored_heavy_stones, 1u);
+}
+
 TEST(WorksiteStorageDepot, RetrievalProtectionIsSourceStorageSpecific) {
     using namespace neuro;
 
