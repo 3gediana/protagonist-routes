@@ -1420,10 +1420,9 @@ std::optional<LoadedTrainingCheckpoint> tryLoadTrainingCheckpoint(const Protagon
         resolved_slots.begin(),
         resolved_slots.end(),
         [](const ResolvedBackgroundSlot& slot) { return slot.count > 0; });
-    if (checkpoint_state.background_species.size() != expected_background_slots) {
-        throw std::runtime_error("checkpoint background species slot count does not match current scenario");
-    }
-
+    // Slots missing from the checkpoint are tolerated as newly introduced
+    // species (ecological migration): they resume with an empty population
+    // marker here and are freshly initialized at the application site.
     loaded.background_species.reserve(expected_background_slots);
     std::size_t expected_slot_index = 0;
     for (const auto& slot : resolved_slots) {
@@ -1437,15 +1436,17 @@ std::optional<LoadedTrainingCheckpoint> tryLoadTrainingCheckpoint(const Protagon
             [&](const TrainingCheckpointBackgroundEntry& entry) {
                 return entry.slot_index == expected_slot_index;
             });
+        LoadedTrainingCheckpoint::BackgroundSpeciesState species_state;
+        species_state.archetype = slot.archetype;
         if (entry_it == checkpoint_state.background_species.end()) {
-            throw std::runtime_error("checkpoint missing background species slot state");
+            loaded.background_species.push_back(std::move(species_state));
+            ++expected_slot_index;
+            continue;
         }
         if (entry_it->archetype != slot.archetype) {
             throw std::runtime_error("checkpoint background species archetype does not match current scenario");
         }
         const auto species_dir = checkpoint_dir / entry_it->directory;
-        LoadedTrainingCheckpoint::BackgroundSpeciesState species_state;
-        species_state.archetype = slot.archetype;
         // Background populations evolve in size across generations (predator/prey
         // dynamics grow or shrink each species), so the saved count is authoritative
         // for resume rather than the configured initial count. Validate the on-disk
@@ -4406,6 +4407,23 @@ int ProtagonistEcologyRuntime::runTraining() {
             for (std::size_t i = 0; i < species_contexts.size(); ++i) {
                 if (species_contexts[i].archetype != checkpoint->background_species[i].archetype) {
                     throw std::runtime_error("checkpoint background species order does not match current scenario");
+                }
+                if (checkpoint->background_species[i].population.empty()) {
+                    // Newly introduced species absent from the checkpoint:
+                    // seed a fresh NEAT population so the resumed world gains
+                    // the immigrant species without losing trained lineages.
+                    const auto output_dim = backgroundOutputDim(species_contexts[i].archetype, &route);
+                    const std::uint64_t id_base = static_cast<std::uint64_t>(species_contexts[i].slot_index + 1) * kIdStride + 1ULL;
+                    species_contexts[i].population = createInitialNeatPopulation(
+                        species_contexts[i].configured_count,
+                        background_input_dim,
+                        output_dim,
+                        GenomeId{id_base},
+                        species_contexts[i].evolution->innovationTracker(),
+                        init_rng);
+                    LOG_WARN("ProtagonistEcologyRuntime: species {} absent from checkpoint; initialized fresh immigrant population",
+                             speciesArchetypeName(species_contexts[i].archetype));
+                    continue;
                 }
                 species_contexts[i].population = std::move(checkpoint->background_species[i].population);
                 species_contexts[i].evolution->importState(checkpoint->background_species[i].evolution_state);
