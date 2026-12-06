@@ -32,13 +32,17 @@ void EatCapability::apply(IAgent& agent, IWorld& world, std::span<const float>, 
     }
 
     const float previous_energy = agent.energy();
-    const auto consume = resources->tryConsumeTyped(agent.position(), eat_radius_, world, consume_budget);
+    auto* concrete = dynamic_cast<Agent*>(&agent);
+    const auto consume = concrete != nullptr
+        ? resources->tryConsumeTypedMatching(
+            agent.position(), eat_radius_, world, consume_budget,
+            [concrete](ResourceKind kind) { return concrete->eatEfficiencyOf(kind) > 0.0f; })
+        : resources->tryConsumeTyped(agent.position(), eat_radius_, world, consume_budget);
     if (consume.amount <= 0.0f) {
         return;
     }
 
     float gained = consume.amount;
-    auto* concrete = dynamic_cast<Agent*>(&agent);
     if (concrete != nullptr) {
         // dietPreference 0.0 = pure herbivore, 1.0 = pure carnivore.
         // Plant resource: high gain for herbivore (1.15), low for carnivore (0.85).

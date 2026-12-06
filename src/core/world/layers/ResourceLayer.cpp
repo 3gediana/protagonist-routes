@@ -137,6 +137,15 @@ float ResourceLayer::tryConsume(Vec2 position, float radius, IWorld& world, floa
 }
 
 ResourceLayer::ConsumeResult ResourceLayer::tryConsumeTyped(Vec2 position, float radius, IWorld& world, float amount_limit) {
+    return tryConsumeTypedMatching(position, radius, world, amount_limit, {});
+}
+
+ResourceLayer::ConsumeResult ResourceLayer::tryConsumeTypedMatching(
+    Vec2 position,
+    float radius,
+    IWorld& world,
+    float amount_limit,
+    const std::function<bool(ResourceKind)>& kind_filter) {
     const float radius_sq = radius * radius;
     std::size_t best_index = resources_.size();
     float best_distance_sq = radius_sq;
@@ -144,6 +153,9 @@ ResourceLayer::ConsumeResult ResourceLayer::tryConsumeTyped(Vec2 position, float
     for (std::size_t i = 0; i < resources_.size(); ++i) {
         auto& resource = resources_[i];
         if (!resource.available) {
+            continue;
+        }
+        if (kind_filter && !kind_filter(resource.kind)) {
             continue;
         }
         const float distance_sq = Vec2::distanceSquared(position, resource.position);

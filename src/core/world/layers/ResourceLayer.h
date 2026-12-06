@@ -93,6 +93,11 @@ public:
         const std::function<bool(ResourceKind)>& kind_filter) const;
     float tryConsume(Vec2 position, float radius, IWorld& world, float amount_limit = -1.0f);
     ConsumeResult tryConsumeTyped(Vec2 position, float radius, IWorld& world, float amount_limit = -1.0f);
+    ConsumeResult tryConsumeTypedMatching(Vec2 position,
+                                          float radius,
+                                          IWorld& world,
+                                          float amount_limit,
+                                          const std::function<bool(ResourceKind)>& kind_filter);
     const std::vector<Resource>& resources() const;
 
     // Spawn a transient meat resource at the given position (used for corpses).
