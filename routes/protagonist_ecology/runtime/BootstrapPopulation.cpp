@@ -72,6 +72,7 @@
 #include "core/world/World2D.h"
 #include "core/world/layers/AgentLayer.h"
 #include "world/BaseLayer.h"
+#include "world/PopulationLayer.h"
 
 #include <spdlog/spdlog.h>
 
@@ -107,6 +108,23 @@ Vec2 nurseryPosition(const Vec2& size,
     position.x = std::clamp(position.x, 0.0f, size.x);
     position.y = std::clamp(position.y, 0.0f, size.y);
     return position;
+}
+
+void initializePopulationLayerIds(World2D& world) {
+    auto* population_layer = world.getLayer<PopulationLayer>();
+    auto* agent_layer = world.getLayer<AgentLayer>();
+    if (population_layer == nullptr || agent_layer == nullptr) return;
+
+    std::uint64_t max_agent_id = 0;
+    std::uint64_t max_genome_id = 0;
+    std::uint64_t max_lineage_id = 0;
+    for (const Agent* agent : agent_layer->agents()) {
+        if (agent == nullptr) continue;
+        max_agent_id = std::max(max_agent_id, agent->id().value);
+        max_genome_id = std::max(max_genome_id, agent->genomeId().value);
+        max_lineage_id = std::max(max_lineage_id, agent->lineageId());
+    }
+    population_layer->setNextIds(max_agent_id + 1, max_genome_id + 1, max_lineage_id + 1);
 }
 
 bool hasBackgroundAgents(const ProtagonistEcologyConfig& config) {
@@ -1469,6 +1487,7 @@ void seedBootstrapPopulation(World2D& world,
         stampLifecycleAndLineage(*agent, SpeciesArchetype::PackHunter, config, next_lineage++, rng);
         agent_layer->addAgent(std::move(agent), world);
     }
+    initializePopulationLayerIds(world);
 }
 
 void seedTrainingPopulation(World2D& world,
@@ -1515,6 +1534,7 @@ void seedTrainingPopulation(World2D& world,
             agent_layer->addAgent(std::move(agent), world);
         }
     }
+    initializePopulationLayerIds(world);
 }
 
 std::unique_ptr<Agent> makeChildFromParents(const Agent& parent_a,
