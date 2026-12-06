@@ -58,6 +58,8 @@ void MateSeekCapability::apply(IAgent& agent, IWorld& world, std::span<const flo
         if (other_concrete == nullptr || !other_concrete->alive()) continue;
         if (other_concrete->archetypeTag() != concrete->archetypeTag()) continue;
         if (other_concrete->lifecycleStage() != Agent::LifecycleStage::Adult) continue;
+        if (other_concrete->reproductionCooldown() > 0.0f) continue;
+        if (other_concrete->energy() < min_energy_) continue;
 
         const bool other_in_cave = other_concrete->isInCave();
         if (self_in_cave != other_in_cave) continue;
