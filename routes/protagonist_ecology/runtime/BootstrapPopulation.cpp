@@ -1166,6 +1166,14 @@ std::unique_ptr<Agent> makeBackgroundForager(AgentId id,
     // L1 (Final Blueprint): thermal regulation R-001 for forager.
     agent->addCapability(std::make_unique<ThermalTickCapability>());
     agent->addCapability(std::make_unique<CaveHideCapability>());
+    if (config.background.strict_diet_niches_enabled) {
+        Agent::EatEfficiencyByKind ee{};
+        ee.grass = 0.3f;
+        ee.browse = 1.0f;
+        ee.fruit = 0.8f;
+        ee.meat = 0.0f;
+        agent->setEatEfficiency(ee);
+    }
     return agent;
 }
 
