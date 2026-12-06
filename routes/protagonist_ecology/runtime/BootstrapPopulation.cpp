@@ -998,8 +998,12 @@ std::unique_ptr<Agent> makeNeatSpeciesAgent(AgentId id,
             agent->setDamageThreshold(0.0f);  // single-bite kill
             agent->addCapability(std::make_unique<MoveCapability>(2.8f, 0.003f, 0.0008f, 20));  // very fast
             agent->addCapability(std::make_unique<EatCapability>(3.0f, 38.0f));
-            agent->addCapability(std::make_unique<FleeCapability>(
-                8.0f, 1.2f, 0.010f, prey_flee_params, refuge_seek_strength, refuge_search_radius));
+            {
+                auto flee = std::make_unique<FleeCapability>(
+                    8.0f, 1.2f, 0.010f, prey_flee_params, refuge_seek_strength, refuge_search_radius);
+                flee->setVectorSum(config.prey.flee_vector_sum);
+                agent->addCapability(std::move(flee));
+            }
             // outputs: Move 2 + Eat 0 + Flee 1 + CaveHide 0 = 3
             break;
 

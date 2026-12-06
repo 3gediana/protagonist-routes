@@ -63,6 +63,7 @@ void FleeCapability::apply(IAgent& agent, IWorld& world, std::span<const float> 
     float nearest_dist = flee_radius_;
     float sum_dx = 0.0f;
     float sum_dy = 0.0f;
+    float sum_w = 0.0f;
     bool threat_found = false;
 
     for (const auto* other : agent_layer->agents()) {
@@ -89,10 +90,11 @@ void FleeCapability::apply(IAgent& agent, IWorld& world, std::span<const float> 
             nearest_dy = dy;
             threat_found = true;
         }
-        if (vector_sum_ && dist > 0.001f) {
+        if (vector_sum_ && dist > 0.001f && dist < flee_radius_) {
             const float w = 1.0f / dist;
             sum_dx += (dx / dist) * w;
             sum_dy += (dy / dist) * w;
+            sum_w += w;
         }
     }
 
@@ -141,10 +143,10 @@ void FleeCapability::apply(IAgent& agent, IWorld& world, std::span<const float> 
         if (mag < 0.001f) return;
         dir_x = sum_dx / mag;
         dir_y = sum_dy / mag;
-        // A single threat at distance d yields magnitude 1/d; a solo close-range
-        // chase (d ~ 2m, mag ~ 0.5) maps to full speed. Encirclement collapses
-        // the resultant toward zero, scaling the escape speed down with it.
-        speed_scale = std::min(1.0f, mag * 2.0f);
+        // Openness is the alignment ratio |sum w u| / sum w: a lone threat (or
+        // threats clustered on one side) yields ratio 1 at any distance, while
+        // opposed threats cancel the resultant and collapse escape speed.
+        speed_scale = (sum_w > 0.0f) ? std::min(1.0f, mag / sum_w) : 1.0f;
     } else {
         const float len = std::sqrt(nearest_dx * nearest_dx + nearest_dy * nearest_dy);
         if (len < 0.001f) return;
