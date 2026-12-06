@@ -90,6 +90,11 @@ public:
     // zero. Returns false (no-op) when new_action_dim <= current action_dim.
     bool extendActionDim(std::size_t new_action_dim);
 
+    // Grow external sensory input dimension, inserting zero-weight rows before
+    // recurrent/memory rows so existing behavior is preserved exactly until
+    // evolution learns weights for the new perception channels.
+    bool extendInputDim(std::size_t new_input_dim);
+
     // One-pot checkpoint surgery: zero the input->hidden weights for the
     // contiguous block of input channels [begin, begin + count). Used when a
     // previously zero-fed perception is activated so the first step stays

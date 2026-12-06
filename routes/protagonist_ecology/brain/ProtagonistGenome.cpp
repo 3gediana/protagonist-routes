@@ -187,6 +187,41 @@ bool ProtagonistGenome::extendActionDim(std::size_t new_action_dim) {
     return true;
 }
 
+bool ProtagonistGenome::extendInputDim(std::size_t new_input_dim) {
+    if (new_input_dim <= input_dim_) {
+        return false;
+    }
+    const std::size_t old_input_dim = input_dim_;
+    if (architecture_ == ProtagonistBrainArchitecture::BottleneckCfc) {
+        // Rows 0..old_input_dim-1 are external inputs, followed by hidden-state
+        // rows. Insert the new sensory rows before the recurrent rows.
+        std::vector<float> grown((new_input_dim + hidden_dim_) * cfc_backbone_dim_, 0.0f);
+        const auto copy_row = [&](std::size_t src, std::size_t dst) {
+            std::copy(cfc_backbone_weights_.begin() + static_cast<std::ptrdiff_t>(src * cfc_backbone_dim_),
+                      cfc_backbone_weights_.begin() + static_cast<std::ptrdiff_t>((src + 1) * cfc_backbone_dim_),
+                      grown.begin() + static_cast<std::ptrdiff_t>(dst * cfc_backbone_dim_));
+        };
+        for (std::size_t i = 0; i < old_input_dim; ++i) copy_row(i, i);
+        for (std::size_t h = 0; h < hidden_dim_; ++h) copy_row(old_input_dim + h, new_input_dim + h);
+        cfc_backbone_weights_ = std::move(grown);
+    } else {
+        // External input rows are followed by memory-read rows in the same
+        // row-major buffer, so use the same insertion logic.
+        const std::size_t memory_rows = memory_cells_ * read_heads_;
+        std::vector<float> grown((new_input_dim + memory_rows) * hidden_dim_, 0.0f);
+        const auto copy_row = [&](std::size_t src, std::size_t dst) {
+            std::copy(input_hidden_weights_.begin() + static_cast<std::ptrdiff_t>(src * hidden_dim_),
+                      input_hidden_weights_.begin() + static_cast<std::ptrdiff_t>((src + 1) * hidden_dim_),
+                      grown.begin() + static_cast<std::ptrdiff_t>(dst * hidden_dim_));
+        };
+        for (std::size_t i = 0; i < old_input_dim; ++i) copy_row(i, i);
+        for (std::size_t m = 0; m < memory_rows; ++m) copy_row(old_input_dim + m, new_input_dim + m);
+        input_hidden_weights_ = std::move(grown);
+    }
+    input_dim_ = new_input_dim;
+    return true;
+}
+
 void ProtagonistGenome::zeroInputChannelWeights(std::size_t begin, std::size_t count) {
     if (architecture_ == ProtagonistBrainArchitecture::BottleneckCfc) {
         // CfC backbone weights are [input+hidden]-major with backbone_dim columns.

@@ -1592,6 +1592,9 @@ std::vector<std::unique_ptr<IGenome>> loadProtagonistCheckpointPopulation(const 
                 throw std::runtime_error("failed to extend protagonist checkpoint genome action dimension: " + path.string());
             }
         }
+        if (genome->inputDim() < protagonistSensoryDim(route)) {
+            genome->extendInputDim(protagonistSensoryDim(route));
+        }
         if (genome->inputDim() != protagonistSensoryDim(route)
             || genome->architecture() != configuredBrainArchitecture(route)
             || (genome->architecture() == ProtagonistBrainArchitecture::BottleneckCfc
@@ -1628,6 +1631,10 @@ std::vector<std::unique_ptr<IGenome>> createPopulationFromGenomeFile(const Prota
         if (!loaded->extendActionDim(route.protagonist.action_dim)) {
             throw std::runtime_error("failed to extend protagonist genome action dimension");
         }
+    }
+
+    if (loaded->inputDim() < protagonistSensoryDim(route)) {
+        loaded->extendInputDim(protagonistSensoryDim(route));
     }
 
     if (loaded->inputDim() != protagonistSensoryDim(route)
