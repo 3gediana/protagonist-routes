@@ -2101,7 +2101,7 @@ void evaluatePopulation(World2D& world,
                 // skip them; protagonists are filtered by genome id.
                 for (auto* agent : agent_layer->agents()) {
                     if (agent == nullptr || !agent->alive()) continue;
-                    if (!protagonist_ids.contains(agent->genomeId())) continue;
+                    if (agent->archetypeTag() != 0) continue;
                     auto* concrete = dynamic_cast<Agent*>(agent);
                     if (concrete == nullptr) continue;
                     bool near_any_site = false;
@@ -2122,7 +2122,7 @@ void evaluatePopulation(World2D& world,
         std::vector<Agent*> alive_protagonists;
         alive_protagonists.reserve(population.size());
         for (auto* agent : agent_layer->agents()) {
-            if (agent == nullptr || !protagonist_ids.contains(agent->genomeId())) {
+            if (agent == nullptr || agent->archetypeTag() != 0) {
                 continue;
             }
             auto* concrete = dynamic_cast<Agent*>(agent);
@@ -2132,7 +2132,7 @@ void evaluatePopulation(World2D& world,
         }
 
         for (auto* agent : agent_layer->agents()) {
-            if (agent == nullptr || !protagonist_ids.contains(agent->genomeId())) {
+            if (agent == nullptr || agent->archetypeTag() != 0) {
                 continue;
             }
             auto* concrete = dynamic_cast<Agent*>(agent);
@@ -3501,7 +3501,7 @@ void evaluatePopulation(World2D& world,
     behavior.hunt_successes += ProtagonistHuntCapability::hunt_successes.load();
     for (const auto* agent : agent_layer->agents()) {
         if (agent == nullptr) continue;
-        if (!protagonist_ids.contains(agent->genomeId())) continue;
+        if (agent->archetypeTag() != 0) continue;
         ++behavior.total_protagonists;
         if (agent->alive()) {
             ++behavior.survived_protagonists;
@@ -3531,7 +3531,7 @@ void evaluatePopulation(World2D& world,
         std::size_t penalised = 0;
         for (auto* agent : agent_layer->agents()) {
             if (agent == nullptr) continue;
-            if (!protagonist_ids.contains(agent->genomeId())) continue;
+            if (agent->archetypeTag() != 0) continue;
             auto* concrete = dynamic_cast<Agent*>(agent);
             if (concrete == nullptr) continue;
             if (concrete->goalCompletionTotal(build_goal) > 0) continue;
