@@ -96,6 +96,12 @@ void CollectiveCarriageLayer::tick(IWorld& world, float dt) {
             continue;
         }
 
+        const Vec2 initial_centroid = centroidOf(carriers);
+        const float coupling = std::min(1.0f, 1.5f * dt);
+        for (auto* agent : carriers) {
+            agent->setPosition(agent->position() + (initial_centroid - agent->position()) * coupling);
+        }
+
         const Vec2 centroid = centroidOf(carriers);
         bool broken = false;
         for (const auto* agent : carriers) {
@@ -109,14 +115,8 @@ void CollectiveCarriageLayer::tick(IWorld& world, float dt) {
             continue;
         }
 
-        const Vec2 mean_velocity = meanVelocityOf(carriers);
-        const float coupling = std::min(1.0f, 4.0f * dt);
-        for (auto* agent : carriers) {
-            const Vec2 desired = mean_velocity + (centroid - agent->position()) * 1.2f;
-            agent->setVelocity(agent->velocity() + (desired - agent->velocity()) * coupling);
-        }
         object->pos = centroid;
-        object->velocity = mean_velocity;
+        object->velocity = meanVelocityOf(carriers);
     }
 }
 
