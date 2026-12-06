@@ -2131,7 +2131,7 @@ void evaluatePopulation(World2D& world,
     std::unordered_map<std::uint64_t, std::vector<AgentId>> collective_carriers_by_object;
     std::unordered_set<std::uint64_t> active_collective_objects;
     std::unordered_set<std::uint64_t> cooperative_team_rewarded_objects;
-    std::unordered_map<std::uint64_t, float> cooperative_best_worksite_distance;
+    std::unordered_map<std::uint64_t, std::pair<std::size_t, float>> cooperative_best_worksite_distance;
 
     const SimTimeSeconds effective_substep_dt = std::max<SimTimeSeconds>(1.0e-3, params.substep_dt);
     SimTimeSeconds elapsed_seconds = 0.0;
@@ -3551,24 +3551,28 @@ void evaluatePopulation(World2D& world,
 
                 if (params.cooperative_transport_progress_reward > 0.0f && worksite_layer != nullptr) {
                     float best_site_distance = std::numeric_limits<float>::infinity();
+                    std::size_t best_site_id = 0;
                     for (const auto& site : worksite_layer->sites()) {
                         if (!site.active || site.completed || site.stored_stones >= site.required_stones) {
                             continue;
                         }
-                        best_site_distance = std::min(best_site_distance,
-                            std::sqrt(Vec2::distanceSquared(object->pos, site.position)));
+                        const float distance = std::sqrt(Vec2::distanceSquared(object->pos, site.position));
+                        if (distance < best_site_distance) {
+                            best_site_distance = distance;
+                            best_site_id = site.id;
+                        }
                     }
                     if (std::isfinite(best_site_distance)) {
-                        auto [best_it, inserted] = cooperative_best_worksite_distance.emplace(object_id, best_site_distance);
-                        if (!inserted && best_site_distance < best_it->second) {
-                            const float improvement = best_it->second - best_site_distance;
-                            best_it->second = best_site_distance;
+                        auto [best_it, inserted] = cooperative_best_worksite_distance.emplace(
+                            object_id, std::pair{best_site_id, best_site_distance});
+                        if (inserted || best_it->second.first != best_site_id) {
+                            best_it->second = {best_site_id, best_site_distance};
+                        } else if (best_site_distance < best_it->second.second) {
+                            const float improvement = best_it->second.second - best_site_distance;
+                            best_it->second.second = best_site_distance;
                             award_team(params.cooperation_weight
                                 * static_cast<double>(params.cooperative_transport_progress_reward)
                                 * static_cast<double>(improvement));
-                        } else if (best_site_distance > best_it->second) {
-                            // Moving away does not reset the best-so-far watermark;
-                            // oscillating back and forth cannot farm progress reward.
                         }
                     }
                 }
