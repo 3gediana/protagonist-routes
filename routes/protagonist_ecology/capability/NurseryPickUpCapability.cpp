@@ -9,6 +9,7 @@
 #include "world/BaseLayer.h"
 #include "world/WorksiteLayer.h"
 
+#include <algorithm>
 #include <cmath>
 
 namespace neuro::routes::protagonist {
@@ -37,8 +38,10 @@ bool canCoordinateHeavyPickup(const Agent* concrete, const MovableObject& object
 
 }  // namespace
 
-NurseryPickUpCapability::NurseryPickUpCapability(float pick_radius, float energy_cost)
-    : pick_radius_(pick_radius), energy_cost_(energy_cost) {}
+NurseryPickUpCapability::NurseryPickUpCapability(float pick_radius, float energy_cost, float action_cooldown_seconds)
+    : pick_radius_(pick_radius),
+      energy_cost_(energy_cost),
+      action_cooldown_seconds_(std::max(0.0f, action_cooldown_seconds)) {}
 
 void NurseryPickUpCapability::apply(IAgent& agent, IWorld& world, std::span<const float> outputs, float dt) {
     (void)dt;
@@ -48,6 +51,9 @@ void NurseryPickUpCapability::apply(IAgent& agent, IWorld& world, std::span<cons
 
     auto* concrete = dynamic_cast<Agent*>(&agent);
     if (concrete == nullptr || concrete->isCarrying()) {
+        return;
+    }
+    if (world.currentTimeSeconds() < next_allowed_time_seconds_) {
         return;
     }
 
@@ -108,6 +114,7 @@ void NurseryPickUpCapability::apply(IAgent& agent, IWorld& world, std::span<cons
     obj->carried = true;
     concrete->setCarriedObject(obj->id);
     concrete->setEnergy(concrete->energy() - energy_cost_);
+    next_allowed_time_seconds_ = world.currentTimeSeconds() + action_cooldown_seconds_;
     // L2.7 v13 HRL sub-reward: GatherStick (GoalType=3) / GatherStone (4)
     if (obj->type == ObjectType::Stick) {
         concrete->noteGoalCompletion(3);

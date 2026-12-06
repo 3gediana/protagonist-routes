@@ -156,6 +156,9 @@ ProtagonistEcologyConfig ProtagonistEcologyConfig::fromConfig(const config::Conf
     out.objects.enabled = config.getOr<bool>("world.objects.enabled", out.objects.enabled);
     out.objects.count = config.getOr<std::size_t>("world.objects.count", out.objects.count);
     out.objects.damping = config.getOr<float>("world.objects.damping", out.objects.damping);
+    out.objects.pickup_energy_cost = config.getOr<float>("world.objects.pickup_energy_cost", out.objects.pickup_energy_cost);
+    out.objects.drop_energy_cost = config.getOr<float>("world.objects.drop_energy_cost", out.objects.drop_energy_cost);
+    out.objects.action_cooldown_seconds = config.getOr<float>("world.objects.action_cooldown_seconds", out.objects.action_cooldown_seconds);
 
     out.base.enabled = config.getOr<bool>("world.base.enabled", out.base.enabled);
     out.base.center.x = config.getOr<float>("world.base.center_x", out.base.center.x);

@@ -333,8 +333,6 @@ std::unique_ptr<Agent> makeProtagonistAgent(AgentId id,
     constexpr float kWeaponSenseRadius = 20.0f;
     constexpr float kObjectSenseRadius = 18.0f;
     constexpr float kPickRadius = 5.0f;
-    constexpr float kPickCost = 0.012f;
-    constexpr float kDropCost = 0.004f;
     constexpr float kDangerSenseRadius = 28.0f;
     constexpr float kWorksiteSenseRadius = 28.0f;
     constexpr float kWaterSenseRadius = 36.0f;
@@ -572,8 +570,11 @@ std::unique_ptr<Agent> makeProtagonistAgent(AgentId id,
         agent->addCapability(std::make_unique<ThrowCarriedObjectCapability>(kThrowSpeed, kThrowRadius, 10.0f, 18.0f, 0.02f));
     }
     if (config.objects.enabled) {
-        agent->addCapability(std::make_unique<NurseryPickUpCapability>(kPickRadius, kPickCost));
-        agent->addCapability(std::make_unique<GoalAwareDropCapability>(kDropCost));
+        agent->addCapability(std::make_unique<NurseryPickUpCapability>(kPickRadius,
+                                                                        config.objects.pickup_energy_cost,
+                                                                        config.objects.action_cooldown_seconds));
+        agent->addCapability(std::make_unique<GoalAwareDropCapability>(config.objects.drop_energy_cost,
+                                                                       config.objects.action_cooldown_seconds));
     }
     // L5 #6: protagonist's BuildingType vote (4 outputs). Order matches
     // the required_action_dim summation above (last, after objects).
