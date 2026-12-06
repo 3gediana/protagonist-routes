@@ -5,6 +5,7 @@
 #include "core/events/EventPayloads.h"
 #include "core/interfaces/IWorld.h"
 #include "core/world/layers/AgentLayer.h"
+#include "core/world/layers/terrain/TerrainLayer.h"
 
 #include <algorithm>
 #include <cmath>
@@ -56,6 +57,14 @@ void EdgeExposureLayer::tick(IWorld& world, float dt) {
             shifted.x = std::clamp(shifted.x, 0.0f, size.x);
             shifted.y = std::clamp(shifted.y, 0.0f, size.y);
             agent->setPosition(shifted);
+            // Keep cave occupancy consistent with the pushed position:
+            // social perception and predator targeting read the cached flag
+            // before the next movement capability refreshes it.
+            if (auto* concrete = dynamic_cast<Agent*>(agent); concrete != nullptr) {
+                if (const auto* terrain = world.getLayer<TerrainLayer>(); terrain != nullptr) {
+                    concrete->setInCave(!concrete->isAerial() && terrain->inCave(shifted.x, shifted.y));
+                }
+            }
         }
     }
 }
