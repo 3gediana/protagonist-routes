@@ -38,7 +38,8 @@ void CraftSpearCapability::apply(IAgent& agent, IWorld& world, std::span<const f
 
     auto find_loose_base_material = [&](ObjectType type) -> MovableObject* {
         for (auto& object : objects->objects()) {
-            if (object.carried || object.type != type || base->inStockpile(object.pos)) {
+            if (object.carried || object.type != type || object.heavy || object.carriers_required > 1
+                || base->inStockpile(object.pos)) {
                 continue;
             }
             if (require_in_base_ && !base->inBase(object.pos)) {
