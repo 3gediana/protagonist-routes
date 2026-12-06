@@ -4644,7 +4644,7 @@ int ProtagonistEcologyRuntime::runTraining() {
         LOG_ERROR("ProtagonistEcologyRuntime: failed to open protagonist behaviors output file");
         return 1;
     }
-    behavior_csv << "generation,episodes,total_protagonists,survived_protagonists,deposits_total,deposits_stick,deposits_stone,"
+    behavior_csv << "generation,episodes,total_protagonists,survived_protagonists,births_in_world,deposits_total,deposits_stick,deposits_stone,"
                  << "worksite_material_deposits_total,worksite_material_deposits_stick,worksite_material_deposits_stone,"
                  << "completed_worksites,worksite_completion_events,active_fires,ignite_attempts,ignite_successes,chop_attempts,chop_successes,"
                  << "craft_attempts,craft_successes,throw_attempts,throw_hits,hunt_attempts,hunt_successes,"
@@ -4659,7 +4659,7 @@ int ProtagonistEcologyRuntime::runTraining() {
         LOG_ERROR("ProtagonistEcologyRuntime: failed to open species metrics output file");
         return 1;
     }
-    species_csv << "generation,species,population,avg_fitness,best_fitness,min_fitness,avg_complexity\n";
+    species_csv << "generation,species,population,configured_count,births_in_world,avg_fitness,best_fitness,min_fitness,avg_complexity\n";
 
     std::ofstream species_spatial_episode_csv(run_dir / "species_spatial.csv", std::ios::out | std::ios::trunc);
     if (!species_spatial_episode_csv.is_open()) {
@@ -5450,6 +5450,7 @@ int ProtagonistEcologyRuntime::runTraining() {
         }
 
         std::size_t injected_species = 0;
+        std::vector<std::size_t> species_births_in_world(species_contexts.size(), 0);
         for (std::size_t i = 0; i < species_contexts.size(); ++i) {
             for (auto& r : episode_results) {
                 if (i >= r.born_per_species.size()) continue;
@@ -5459,6 +5460,7 @@ int ProtagonistEcologyRuntime::runTraining() {
                     assignPopulationGenomeId(*eb.genome, gid);
                     species_fitness_sum[i][gid] += eb.fitness * static_cast<double>(episodes_per_generation);
                     species_contexts[i].population.push_back(std::move(eb.genome));
+                    ++species_births_in_world[i];
                     ++injected_species;
                 }
                 r.born_per_species[i].clear();
@@ -5935,6 +5937,7 @@ int ProtagonistEcologyRuntime::runTraining() {
                      << episodes_per_generation << ','
                      << behavior.total_protagonists << ','
                      << behavior.survived_protagonists << ','
+                     << injected_protagonists << ','
                      << behavior.deposits_total << ','
                      << behavior.deposits_stick << ','
                      << behavior.deposits_stone << ','
@@ -6010,6 +6013,8 @@ int ProtagonistEcologyRuntime::runTraining() {
             species_csv << generation << ','
                         << speciesArchetypeName(species_contexts[i].archetype) << ','
                         << species_contexts[i].population.size() << ','
+                        << species_contexts[i].configured_count << ','
+                        << species_births_in_world[i] << ','
                         << species_stats[i].avg_fitness << ','
                         << species_stats[i].best_fitness << ','
                         << species_stats[i].min_fitness << ','
