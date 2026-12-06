@@ -2624,6 +2624,7 @@ void evaluatePopulation(World2D& world,
                                             * static_cast<double>(params.worksite_material_deposit_reward), behavior.reward_construction_sum);
                                 }
                                 if (params.storage_deposit_reward > 0.0f
+                                    && !deposit.required_for_active_site
                                     && site.completed
                                     && site.building_type == BuildingType::Storage) {
                                     add_reward_component(params.cooperation_weight
