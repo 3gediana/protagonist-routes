@@ -105,6 +105,8 @@ Vec2 nurseryPosition(const Vec2& size,
     return position;
 }
 
+}  // namespace
+
 bool hasBackgroundAgents(const ProtagonistEcologyConfig& config) {
     if (config.background.forager_count > 0 || config.background.predator_count > 0) {
         return true;
@@ -115,7 +117,15 @@ bool hasBackgroundAgents(const ProtagonistEcologyConfig& config) {
     return false;
 }
 
-}  // namespace
+std::size_t protagonistFleeActionIndex(const ProtagonistEcologyConfig& config) {
+    if (!hasBackgroundAgents(config)) {
+        return static_cast<std::size_t>(-1);
+    }
+    std::size_t cursor = 2;  // MoveCapability
+    cursor += config.signal.enabled ? config.signal.channels : 0;
+    cursor += config.water.enabled && config.survival.enabled ? 1 : 0;  // DrinkWaterCapability
+    return cursor + 1;  // ProtagonistHuntCapability consumes one output before FleeCapability
+}
 
 std::size_t protagonistSensoryDim(const ProtagonistEcologyConfig& config) {
     const bool has_tree_curriculum = config.tree.enabled && config.objects.enabled && config.base.enabled;

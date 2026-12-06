@@ -322,6 +322,10 @@ struct PopulationConfig {
     // weak positive fear outputs can produce partial movement instead of falling
     // below the default sparse 0.3 activation threshold.
     float protagonist_flee_activation_threshold{0.3f};
+    // Initial genetic bias for the protagonist flee output. Positive values are
+    // an innate-reflex exploration prior: the output itself still gates fleeing,
+    // so mutation/selection can retain, amplify, or suppress it.
+    float protagonist_initial_flee_bias{0.0f};
     std::uint32_t seed{0};
     // L4 perf throttle: max spawns per reproduction tick (default 1).
     std::size_t max_spawns_per_tick{1};

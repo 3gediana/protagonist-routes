@@ -1464,6 +1464,34 @@ std::size_t configuredCfcBackboneDim(const ProtagonistEcologyConfig& config) {
         : 0;
 }
 
+void applyInitialFleeBias(std::vector<std::unique_ptr<IGenome>>& population,
+                          const ProtagonistEcologyConfig& route) {
+    const float bias = route.population.protagonist_initial_flee_bias;
+    const std::size_t flee_index = protagonistFleeActionIndex(route);
+    if (bias == 0.0f || flee_index == static_cast<std::size_t>(-1)) {
+        return;
+    }
+    for (auto& genome : population) {
+        auto* protagonist = dynamic_cast<ProtagonistGenome*>(genome.get());
+        if (protagonist == nullptr) continue;
+        std::vector<float>* action_bias = nullptr;
+        switch (protagonist->architecture()) {
+        case ProtagonistBrainArchitecture::DenseDnc:
+            action_bias = &protagonist->actionBias();
+            break;
+        case ProtagonistBrainArchitecture::BottleneckCfc:
+            action_bias = &protagonist->cfcActionBias();
+            break;
+        case ProtagonistBrainArchitecture::Gru:
+            action_bias = &protagonist->gruActionBias();
+            break;
+        }
+        if (action_bias != nullptr && flee_index < action_bias->size()) {
+            (*action_bias)[flee_index] = bias;
+        }
+    }
+}
+
 std::vector<std::unique_ptr<IGenome>> createInitialPopulation(const ProtagonistEcologyConfig& route) {
     std::mt19937 rng(route.random_seed == 0 ? std::random_device{}() : route.random_seed);
     std::vector<std::unique_ptr<IGenome>> population;
@@ -4382,6 +4410,7 @@ int ProtagonistEcologyRuntime::runTraining() {
                 }
             }
         }
+        applyInitialFleeBias(population, route);
         for (auto& ctx : species_contexts) {
             const auto output_dim = backgroundOutputDim(ctx.archetype, &route);
             const std::uint64_t id_base = static_cast<std::uint64_t>(ctx.slot_index + 1) * kIdStride + 1ULL;
