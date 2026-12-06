@@ -366,7 +366,29 @@ seed109 dense 对照同时提醒我们不要把架构优势说满：dense64 达�
 
 dense64 的同等 transfer 对照已经完成，结果支持 CTM 的相对优势：dense 在 generation15–19 只有 `10` 次真实送料（`9 stick / 1 stone`）、`0` 次 completion、`19` 次入库、`0` 次 craft、`14` 存活；CTM 是 `25` 送料 / `4` completion / `66` 入库 / `11` craft / `52` 存活。dense 的平均 fitness 仍更高（`1631` vs `1419`），再次说明 fitness 仍偏向食物/捕猎/信号等短周期收益；但如果目标是“像样群体”的建设、库存和存活，no-assist transfer 下 CTM 明显更像样。
 
-这不是最终证明，因为 transfer 只跑了 5 代、单 seed，并且课程环境仍然简单；但它是目前最有价值的正向证据：**assist 不是完全不可替代的魔法，至少部分行为已经转移到无辅助控制里**。下一步用 `goal_action_assist_probability=0.5` 从头训练，测试能否一边 scaffold 一边让运动控制共同学习，避免“先全靠 assist、后靠 transfer 碰运气”。
+这不是最终证明，因为 transfer 只跑了 5 代、单 seed，并且课程环境仍然简单；但它是目前最有价值的正向证据：**assist 不是完全不可替代的魔法，至少部分行为已经转移到无辅助控制里**。
+
+### 50% assist 从头共学（seed110）
+
+为避免“先全靠 assist、后靠 transfer 碰运气”，下一轮把 `goal_action_assist_probability` 设为 `0.5`，从随机初始 population 重新训练 20 代。CTM 结果是目前最强的一组：
+
+| 指标（20 代总计） | CTM h256 dropout50 |
+|---|---:|
+| mean last5 fitness | 1179.5 |
+| stockpile deposits | 548 |
+| 真实送工地材料 | 144（96 stick/48 stone） |
+| strict worksite completion | 36 |
+| completion 出现代数 | 17/20 |
+| craft | 41 |
+| chop | 248 |
+| hunt | 114 |
+| throw attempts | 28446 |
+| survivors | 231 |
+| last5 送料 / completion / craft / survivors | 30 / 7 / 9 / 56 |
+
+关键是行为没有只停留在早期：completion 在 20 代里有 17 代出现，last5 仍有 `30` 次送料和 `7` 次 completion。generation19 episode0 trace 再次出现明确分工：protagonist `8` 连续送两根 stick，protagonist `2` 送 stone，随后 `2` 和 `8` 都贡献约 2.5s assembly，tick1991 建成。
+
+这说明 dropout 版本比“100% assist 后再 transfer”更健康：运动输出从一开始就有机会参与行为链，而 assist 只在一半 tick 接管方向/拾取。边界依然重要：这不是完全无辅助；一半 tick 的执行仍被覆盖，而且环境仍是 easy + preactivated。dense64 对照正在跑，之后还需要做更低 assist probability 和更多 seed。
 
 ## 诚实结论
 
