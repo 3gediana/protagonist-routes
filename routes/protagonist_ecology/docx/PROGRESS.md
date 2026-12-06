@@ -755,3 +755,13 @@ R-008 鏈熷緟閫愰」钀藉眰锛?
 - 根因：SignalPerception 无方向性，只有强度+时间导数。锁定感知瓶颈精确位置。
 - 方向性听觉实装：DirectionalSignalPerception 感知信号场梯度方向。追加式输入兼容理论上可行但 checkpoint 形状校验拦截；改走迁移 de novo：编辑 checkpoint_state.toml 移除 background_species 条目即触发移民机制（注意：是 checkpoint_state.toml 不是 manifest.json）。
 - seed173（ecodenovo1, gen1367→1420）：主角 lineage 保留 + 8 背景物种带方向听觉白手起家。若围猎协调出现则是方向听觉关键性的铁证。
+
+### seed173-174：方向性听觉 de novo 实验首轮判决（2026-12-06 晚）
+
+- 输入补齐机制（padInputs）实装并验证：append-only 扩展可携老基因组续训，配置开关 allow_checkpoint_input_padding 默认关闭防错位。review 三 finding 全结案。
+- seed173 de novo 52 代：8 物种全活（食草92/群猎41/omnivore89/兔49），herd 重进化（0.69，可重复性+1）。
+- 惨叫响应：未过滤检验 4/4 episode 正对齐，但存在追猎混淆；严格旁观者检验（5-20m 排除攻击者）后效应缩水但未归零：3/4 正（均值+0.05），1/4 负。诚实结论：微弱迹象，未定论。
+- 方法论教训：惨叫响应检验必须排除攻击者本人，否则追猎方向污染测量。
+- 围攻事件方差巨大（一 episode 86% 攻击有 3+ 捕食者在场 vs 另一 15%）不稳定。
+- 主角建设在 de novo 世界变弱但存活（最后10 episode 25 送料）。
+- seed174（gen1419→1480）检验进化梯度：若选择压存在，对齐度应随世代增强——这是判决性检验。
