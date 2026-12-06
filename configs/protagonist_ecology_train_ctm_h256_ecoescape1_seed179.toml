@@ -369,5 +369,6 @@ hunt = 0.2
 throw_attempt = -0.2
 
 [world.prey]
+two_stage_flee = true
 burst_s = 1.0
 rest_s = 1.2
