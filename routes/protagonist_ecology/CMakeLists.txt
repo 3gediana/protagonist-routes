@@ -11,6 +11,7 @@ set(PROTAGONIST_ECOLOGY_ROUTE_SOURCES
     capability/GoalActionAssistCapability.cpp
     capability/GoalAwareDropCapability.cpp
     capability/NurseryPickUpCapability.cpp
+    capability/PreySeekCapability.cpp
     capability/ProtagonistHuntCapability.cpp
     capability/StealthCapability.cpp
     capability/ThermalTickCapability.cpp
