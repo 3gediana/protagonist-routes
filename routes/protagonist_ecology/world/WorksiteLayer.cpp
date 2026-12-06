@@ -753,9 +753,11 @@ void WorksiteLayer::absorbNearbyMaterials() {
 
             if (object.type == ObjectType::Stick && site.stored_sticks < site.required_sticks) {
                 ++site.stored_sticks;
-            } else if (object.type == ObjectType::Stone && object.heavy
-                       && site.stored_heavy_stones < site.required_heavy_stones) {
-                ++site.stored_heavy_stones;
+            } else if (object.type == ObjectType::Stone && object.heavy) {
+                // Heavy foundation stones are valid only through attributed
+                // carried delivery; passive proximity must not bypass the
+                // multi-carrier transport requirement.
+                continue;
             } else if (object.type == ObjectType::Stone && site.stored_stones < site.required_stones) {
                 const std::size_t units = object.heavy ? heavy_stone_units_ : 1u;
                 site.stored_stones += std::min(units, site.required_stones - site.stored_stones);

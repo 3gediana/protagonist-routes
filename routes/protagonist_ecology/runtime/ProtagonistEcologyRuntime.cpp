@@ -2592,7 +2592,8 @@ void evaluatePopulation(World2D& world,
                                 if (Vec2::distanceSquared(agent_pos, site.position)
                                         > params.worksite_sighting_radius * params.worksite_sighting_radius) continue;
                                 if (site.stored_sticks < site.required_sticks) site_needs_sticks = true;
-                                if (site.stored_stones < site.required_stones) site_needs_stones = true;
+                                if (site.stored_stones < site.required_stones
+                                    || site.stored_heavy_stones < site.required_heavy_stones) site_needs_stones = true;
                             }
                         }
                         // Recent peer signal nearby -> chance to switch into

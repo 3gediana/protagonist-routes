@@ -42,8 +42,10 @@ void WorksitePerception::sense(const IAgent& self, const IWorld& world, std::spa
         out[5] = nearest->build_progress;
         const float expired_remaining_sticks = static_cast<float>(nearest->required_sticks > nearest->stored_sticks ? nearest->required_sticks - nearest->stored_sticks : 0u);
         const float expired_remaining_stones = static_cast<float>(nearest->required_stones > nearest->stored_stones ? nearest->required_stones - nearest->stored_stones : 0u);
+        const float expired_remaining_heavy = static_cast<float>(nearest->required_heavy_stones > nearest->stored_heavy_stones ? nearest->required_heavy_stones - nearest->stored_heavy_stones : 0u);
+        const float expired_stone_demand = static_cast<float>(nearest->required_stones + nearest->required_heavy_stones);
         out[6] = nearest->required_sticks > 0 ? expired_remaining_sticks / static_cast<float>(nearest->required_sticks) : 0.0f;
-        out[7] = nearest->required_stones > 0 ? expired_remaining_stones / static_cast<float>(nearest->required_stones) : 0.0f;
+        out[7] = expired_stone_demand > 0.0f ? (expired_remaining_stones + expired_remaining_heavy) / expired_stone_demand : 0.0f;
         return;
     }
     const auto* concrete = dynamic_cast<const Agent*>(&self);
@@ -63,8 +65,10 @@ void WorksitePerception::sense(const IAgent& self, const IWorld& world, std::spa
     out[5] = nearest->build_progress;
     const float remaining_sticks = static_cast<float>(nearest->required_sticks > nearest->stored_sticks ? nearest->required_sticks - nearest->stored_sticks : 0u);
     const float remaining_stones = static_cast<float>(nearest->required_stones > nearest->stored_stones ? nearest->required_stones - nearest->stored_stones : 0u);
+    const float remaining_heavy = static_cast<float>(nearest->required_heavy_stones > nearest->stored_heavy_stones ? nearest->required_heavy_stones - nearest->stored_heavy_stones : 0u);
+    const float stone_demand = static_cast<float>(nearest->required_stones + nearest->required_heavy_stones);
     out[6] = nearest->required_sticks > 0 ? remaining_sticks / static_cast<float>(nearest->required_sticks) : 0.0f;
-    out[7] = nearest->required_stones > 0 ? remaining_stones / static_cast<float>(nearest->required_stones) : 0.0f;
+    out[7] = stone_demand > 0.0f ? (remaining_stones + remaining_heavy) / stone_demand : 0.0f;
 }
 
 }  // namespace neuro::routes::protagonist
