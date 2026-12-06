@@ -370,6 +370,17 @@ struct BehaviorAccumulator {
     std::size_t signal_responder_count{0};
     std::size_t worksite_completion_events{0};
     double cooperative_co_presence_seconds{0.0};
+    double reward_survival_sum{0.0};
+    double reward_food_sum{0.0};
+    double reward_intrinsic_sum{0.0};
+    double reward_approach_sum{0.0};
+    double reward_goal_completion_sum{0.0};
+    double reward_drive_sum{0.0};
+    double reward_combat_sum{0.0};
+    double reward_construction_sum{0.0};
+    double reward_communication_sum{0.0};
+    double reward_social_sum{0.0};
+    double reward_hunt_credit_sum{0.0};
     std::size_t survived_protagonists{0};
     std::size_t total_protagonists{0};
     double dnc_usage_mean_sum{0.0};
@@ -1049,6 +1060,17 @@ void mergeBehaviorAccumulator(BehaviorAccumulator& dst, const BehaviorAccumulato
     dst.signal_responder_count += src.signal_responder_count;
     dst.worksite_completion_events += src.worksite_completion_events;
     dst.cooperative_co_presence_seconds += src.cooperative_co_presence_seconds;
+    dst.reward_survival_sum += src.reward_survival_sum;
+    dst.reward_food_sum += src.reward_food_sum;
+    dst.reward_intrinsic_sum += src.reward_intrinsic_sum;
+    dst.reward_approach_sum += src.reward_approach_sum;
+    dst.reward_goal_completion_sum += src.reward_goal_completion_sum;
+    dst.reward_drive_sum += src.reward_drive_sum;
+    dst.reward_combat_sum += src.reward_combat_sum;
+    dst.reward_construction_sum += src.reward_construction_sum;
+    dst.reward_communication_sum += src.reward_communication_sum;
+    dst.reward_social_sum += src.reward_social_sum;
+    dst.reward_hunt_credit_sum += src.reward_hunt_credit_sum;
     dst.survived_protagonists += src.survived_protagonists;
     dst.total_protagonists += src.total_protagonists;
     dst.dnc_usage_mean_sum += src.dnc_usage_mean_sum;
@@ -2113,6 +2135,10 @@ void evaluatePopulation(World2D& world,
             }
 
             double reward = 0.0;
+            auto add_reward_component = [&](double amount, double& component) {
+                reward += amount;
+                component += amount;
+            };
             // A2.signal credit ledger: claim any deferred signal-share credit
             // from prior ticks' settlements. Settlement happens in the
             // post-protagonist-loop block below, but the share_reward applies
@@ -2120,7 +2146,7 @@ void evaluatePopulation(World2D& world,
             // after claim so a single settle pays out exactly once.
             if (auto pend_it = pending_signal_share_credit.find(agent->id());
                 pend_it != pending_signal_share_credit.end()) {
-                reward += pend_it->second;
+                add_reward_component(pend_it->second, behavior.reward_communication_sum);
                 pending_signal_share_credit.erase(pend_it);
             }
             const bool alive_now = concrete->alive();
@@ -2137,8 +2163,8 @@ void evaluatePopulation(World2D& world,
                 // chains and letting "lazy survivor" genomes dominate NEAT
                 // selection. 0.004 keeps survival mattering (~2.9/episode)
                 // while letting mechanism completions differentiate genomes.
-                reward += outcome_w * params.survival_weight * 0.004 * static_cast<double>(dt_seconds);
-                reward += outcome_w * params.food_weight * evaluateFoodReward(*concrete, world);
+                add_reward_component(outcome_w * params.survival_weight * 0.004 * static_cast<double>(dt_seconds), behavior.reward_survival_sum);
+                add_reward_component(outcome_w * params.food_weight * evaluateFoodReward(*concrete, world), behavior.reward_food_sum);
                 // L2.6 v12: NEAT-style intrinsic motivation (Cuccu &
                 // Schmidhuber 2011, "Intrinsically Motivated NeuroEvolution").
                 // Decoupled from outcome_w on purpose - novelty is what
@@ -2146,7 +2172,7 @@ void evaluatePopulation(World2D& world,
                 // when sparse outcome rewards (worksite/craft) are too
                 // weak to overcome drive penalty. v10/v11 had it
                 // multiplied by outcome_w which silently zeroed it.
-                reward += params.intrinsic_weight * evaluateIntrinsicReward(*concrete);
+                add_reward_component(params.intrinsic_weight * evaluateIntrinsicReward(*concrete), behavior.reward_intrinsic_sum);
                 // D-136 audit (approach-tree PBRS): pay for net progress
                 // toward the nearest available tree. Only positive deltas
                 // pay (walking away just resets the baseline), and the
@@ -2161,7 +2187,7 @@ void evaluatePopulation(World2D& world,
                         if (!inserted) {
                             const float closer_by = dist_it->second - cur_dist;
                             if (closer_by > 0.0f) {
-                                reward += static_cast<double>(params.approach_tree_reward) * static_cast<double>(closer_by);
+                                add_reward_component(static_cast<double>(params.approach_tree_reward) * static_cast<double>(closer_by), behavior.reward_approach_sum);
                             }
                             dist_it->second = cur_dist;
                         }
@@ -2190,7 +2216,7 @@ void evaluatePopulation(World2D& world,
                             if (!site_inserted) {
                                 const float closer_by = site_it->second - best;
                                 if (closer_by > 0.0f) {
-                                    reward += static_cast<double>(params.approach_worksite_reward) * static_cast<double>(closer_by);
+                                    add_reward_component(static_cast<double>(params.approach_worksite_reward) * static_cast<double>(closer_by), behavior.reward_approach_sum);
                                 }
                                 site_it->second = best;
                             }
@@ -2207,7 +2233,7 @@ void evaluatePopulation(World2D& world,
                     if (w == 0.0f) continue;
                     const int n = concrete->goalCompletionThisTick(static_cast<int>(g));
                     if (n > 0) {
-                        reward += static_cast<double>(w) * static_cast<double>(n);
+                        add_reward_component(static_cast<double>(w) * static_cast<double>(n), behavior.reward_goal_completion_sum);
                     }
                 }
                 // D-136 audit round 3: repertoire breadth bonus (see
@@ -2220,7 +2246,7 @@ void evaluatePopulation(World2D& world,
                         if ((paid & bit) == 0u
                             && concrete->goalCompletionThisTick(static_cast<int>(g)) > 0) {
                             paid |= bit;
-                            reward += static_cast<double>(params.repertoire_bonus);
+                            add_reward_component(static_cast<double>(params.repertoire_bonus), behavior.reward_goal_completion_sum);
                         }
                     }
                 }
@@ -2235,12 +2261,12 @@ void evaluatePopulation(World2D& world,
                 }
                 // L2.2 v2: drive-delta reward.
                 if (params.drive_weight != 0.0) {
-                    reward += params.drive_weight
+                    add_reward_component(params.drive_weight
                               * static_cast<double>(concrete->driveSetpointPenalty())
-                              * static_cast<double>(dt_seconds);
+                              * static_cast<double>(dt_seconds), behavior.reward_drive_sum);
                 }
             } else if (alive_last_tick.contains(agent->id())) {
-                reward -= outcome_w * params.combat_weight * static_cast<double>(params.combat_death_penalty);
+                add_reward_component(-outcome_w * params.combat_weight * static_cast<double>(params.combat_death_penalty), behavior.reward_combat_sum);
                 alive_last_tick.erase(agent->id());
             }
 
@@ -2253,8 +2279,8 @@ void evaluatePopulation(World2D& world,
                 : 0;
             previous_damage[agent->id()] = current_damage;
             previous_kills[agent->id()] = current_kills;
-            reward += outcome_w * params.combat_weight * static_cast<double>(std::max(0.0f, damage_delta) * params.combat_attack_reward);
-            reward += outcome_w * params.combat_weight * static_cast<double>(kill_delta) * params.combat_kill_bonus;
+            add_reward_component(outcome_w * params.combat_weight * static_cast<double>(std::max(0.0f, damage_delta) * params.combat_attack_reward), behavior.reward_combat_sum);
+            add_reward_component(outcome_w * params.combat_weight * static_cast<double>(kill_delta) * params.combat_kill_bonus, behavior.reward_combat_sum);
 
             if (alive_now) {
                 // Memory V2: Record sensory sightings & episodic events to brain banks
@@ -2594,14 +2620,14 @@ void evaluatePopulation(World2D& world,
                                 if (site.id != deposit.worksite_id) continue;
                                 if (params.worksite_material_deposit_reward > 0.0f
                                     && deposit.required_for_active_site) {
-                                    reward += params.cooperation_weight
-                                            * static_cast<double>(params.worksite_material_deposit_reward);
+                                    add_reward_component(params.cooperation_weight
+                                            * static_cast<double>(params.worksite_material_deposit_reward), behavior.reward_construction_sum);
                                 }
                                 if (params.storage_deposit_reward > 0.0f
                                     && site.completed
                                     && site.building_type == BuildingType::Storage) {
-                                    reward += params.cooperation_weight
-                                            * static_cast<double>(params.storage_deposit_reward);
+                                    add_reward_component(params.cooperation_weight
+                                            * static_cast<double>(params.storage_deposit_reward), behavior.reward_construction_sum);
                                 }
                                 break;
                             }
@@ -2766,10 +2792,10 @@ void evaluatePopulation(World2D& world,
                             if (params.signal_response_dense_reward != 0.0f
                                 && dist_sq <= dense_radius_sq) {
                                 const float strength = std::clamp(1.0f - dist / dense_radius, 0.0f, 1.0f);
-                                reward += params.communication_weight
+                                add_reward_component(params.communication_weight
                                         * static_cast<double>(params.signal_response_dense_reward)
                                         * static_cast<double>(strength)
-                                        * static_cast<double>(dt_seconds);
+                                        * static_cast<double>(dt_seconds), behavior.reward_communication_sum);
                             }
 
                             if (dist_sq > halo_r2) {
@@ -2809,7 +2835,7 @@ void evaluatePopulation(World2D& world,
                             ++behavior.signal_response_events;
                             ++debug_listener_in_halo;  // DEBUG (audit § 7)
                             if (params.signal_response_reward != 0.0f) {
-                                reward += params.communication_weight * static_cast<double>(params.signal_response_reward);
+                                add_reward_component(params.communication_weight * static_cast<double>(params.signal_response_reward), behavior.reward_communication_sum);
                             }
                             halo_credited_this_tick = true;
                         }
@@ -2854,7 +2880,7 @@ void evaluatePopulation(World2D& world,
                     if (concrete->isCarrying()
                         && (params.worksite_proximity_cap_seconds <= 0.0f
                             || ws_paid < params.worksite_proximity_cap_seconds)) {
-                        reward += params.cooperation_weight * static_cast<double>(params.worksite_proximity_reward) * static_cast<double>(dt_seconds);
+                        add_reward_component(params.cooperation_weight * static_cast<double>(params.worksite_proximity_reward) * static_cast<double>(dt_seconds), behavior.reward_construction_sum);
                         ws_paid += static_cast<float>(dt_seconds);
                     }
                     if (params.social_memory_writes_enabled) {
@@ -2920,9 +2946,9 @@ void evaluatePopulation(World2D& world,
                             }
                         }
                         if (predator_nearby) {
-                            reward += params.cooperation_weight
+                            add_reward_component(params.cooperation_weight
                                     * static_cast<double>(params.shelter_camp_reward)
-                                    * static_cast<double>(dt_seconds);
+                                    * static_cast<double>(dt_seconds), behavior.reward_construction_sum);
                         }
                     }
                 }
@@ -2961,7 +2987,7 @@ void evaluatePopulation(World2D& world,
                         }
                     }
                     if (my_payout == nullptr) continue;
-                    reward += static_cast<double>(my_payout->reward);
+                    add_reward_component(static_cast<double>(my_payout->reward), behavior.reward_construction_sum);
                     world.eventBus().publish(events::Event{
                         events::EventType::CreditAssigned,
                         events::CreditAssigned{
@@ -2999,7 +3025,7 @@ void evaluatePopulation(World2D& world,
                     float& soc_paid = social_dwell_paid_seconds[agent->id()];
                     if (params.social_proximity_cap_seconds <= 0.0f
                         || soc_paid < params.social_proximity_cap_seconds) {
-                        reward += params.cooperation_weight * static_cast<double>(params.social_proximity_reward) * static_cast<double>(neighbours) * static_cast<double>(dt_seconds);
+                        add_reward_component(params.cooperation_weight * static_cast<double>(params.social_proximity_reward) * static_cast<double>(neighbours) * static_cast<double>(dt_seconds), behavior.reward_social_sum);
                         soc_paid += static_cast<float>(dt_seconds);
                     }
                     if (neighbours >= 2) {
@@ -3023,7 +3049,7 @@ void evaluatePopulation(World2D& world,
                                 continue;
                             }
                             if (Vec2::distanceSquared(emit_pos, peer->position()) <= params.signal_emit_companion_radius * params.signal_emit_companion_radius) {
-                                reward += params.communication_weight * static_cast<double>(params.signal_emit_reward);
+                                add_reward_component(params.communication_weight * static_cast<double>(params.signal_emit_reward), behavior.reward_communication_sum);
                                 if (params.social_memory_writes_enabled) {
                                     if (auto* protagonist_brain = dynamic_cast<ProtagonistBrain*>(&concrete->brain()); protagonist_brain != nullptr) {
                                         protagonist_brain->socialMemory().rewardCommunication(peer->id(), 0.10f);
@@ -3045,7 +3071,7 @@ void evaluatePopulation(World2D& world,
                                 }
                                 if (Vec2::distanceSquared(concrete->position(), peer->position()) <= params.signal_co_attendance_radius * params.signal_co_attendance_radius
                                     && peer->foodEatenThisTick() > 0.0f) {
-                                    reward += params.communication_weight * static_cast<double>(params.signal_co_attendance_reward);
+                                    add_reward_component(params.communication_weight * static_cast<double>(params.signal_co_attendance_reward), behavior.reward_communication_sum);
                                     ++behavior.signal_co_attendance;
                                     if (params.social_memory_writes_enabled) {
                                         if (auto* protagonist_brain = dynamic_cast<ProtagonistBrain*>(&concrete->brain()); protagonist_brain != nullptr) {
@@ -3088,7 +3114,7 @@ void evaluatePopulation(World2D& world,
                         }
                     }
                     if (my_payout == nullptr) continue;
-                    reward += static_cast<double>(my_payout->reward);
+                    add_reward_component(static_cast<double>(my_payout->reward), behavior.reward_hunt_credit_sum);
                     world.eventBus().publish(events::Event{
                         events::EventType::CreditAssigned,
                         events::CreditAssigned{
@@ -4332,6 +4358,8 @@ int ProtagonistEcologyRuntime::runTraining() {
                  << "completed_worksites,worksite_completion_events,active_fires,chop_attempts,chop_successes,"
                  << "craft_attempts,craft_successes,throw_attempts,throw_hits,hunt_attempts,hunt_successes,"
                  << "drank_water_events,signal_emits,signal_response_events,signal_co_attendance,cooperative_co_presence_seconds,"
+                 << "reward_survival,reward_food,reward_intrinsic,reward_approach,reward_goal_completion,reward_drive,"
+                 << "reward_combat,reward_construction,reward_communication,reward_social,reward_hunt_credit,"
                  << "dnc_usage_mean_avg,dnc_write_peak_avg,dnc_read_peak_avg,dnc_precedence_peak_avg,dnc_samples\n";
 
     std::ofstream species_csv(run_dir / "species_metrics.csv", std::ios::out | std::ios::trunc);
@@ -4999,6 +5027,17 @@ int ProtagonistEcologyRuntime::runTraining() {
             behavior.signal_emits += r.behavior.signal_emits;
             behavior.signal_co_attendance += r.behavior.signal_co_attendance;
             behavior.cooperative_co_presence_seconds += r.behavior.cooperative_co_presence_seconds;
+            behavior.reward_survival_sum += r.behavior.reward_survival_sum;
+            behavior.reward_food_sum += r.behavior.reward_food_sum;
+            behavior.reward_intrinsic_sum += r.behavior.reward_intrinsic_sum;
+            behavior.reward_approach_sum += r.behavior.reward_approach_sum;
+            behavior.reward_goal_completion_sum += r.behavior.reward_goal_completion_sum;
+            behavior.reward_drive_sum += r.behavior.reward_drive_sum;
+            behavior.reward_combat_sum += r.behavior.reward_combat_sum;
+            behavior.reward_construction_sum += r.behavior.reward_construction_sum;
+            behavior.reward_communication_sum += r.behavior.reward_communication_sum;
+            behavior.reward_social_sum += r.behavior.reward_social_sum;
+            behavior.reward_hunt_credit_sum += r.behavior.reward_hunt_credit_sum;
             behavior.survived_protagonists += r.behavior.survived_protagonists;
             behavior.total_protagonists += r.behavior.total_protagonists;
             behavior.dnc_usage_mean_sum += r.behavior.dnc_usage_mean_sum;
@@ -5529,6 +5568,17 @@ int ProtagonistEcologyRuntime::runTraining() {
                      << behavior.signal_response_events << ','
                      << behavior.signal_co_attendance << ','
                      << behavior.cooperative_co_presence_seconds << ','
+                     << behavior.reward_survival_sum << ','
+                     << behavior.reward_food_sum << ','
+                     << behavior.reward_intrinsic_sum << ','
+                     << behavior.reward_approach_sum << ','
+                     << behavior.reward_goal_completion_sum << ','
+                     << behavior.reward_drive_sum << ','
+                     << behavior.reward_combat_sum << ','
+                     << behavior.reward_construction_sum << ','
+                     << behavior.reward_communication_sum << ','
+                     << behavior.reward_social_sum << ','
+                     << behavior.reward_hunt_credit_sum << ','
                      << dnc_usage_mean_avg << ','
                      << dnc_write_peak_avg << ','
                      << dnc_read_peak_avg << ','
