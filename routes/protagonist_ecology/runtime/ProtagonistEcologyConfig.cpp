@@ -79,6 +79,7 @@ ProtagonistEcologyConfig ProtagonistEcologyConfig::fromConfig(const config::Conf
     }
     out.world_size = Vec2{static_cast<float>(world_size[0]), static_cast<float>(world_size[1])};
     out.movement_velocity_inertia = std::clamp(config.getOr<float>("world.movement_velocity_inertia", out.movement_velocity_inertia), 0.0f, 0.95f);
+    out.movement_boundary_repulsion_strength = std::clamp(config.getOr<float>("world.movement_boundary_repulsion_strength", out.movement_boundary_repulsion_strength), 0.0f, 4.0f);
     out.sim_time.substep_dt = config.getOr<double>("simulation.time.substep_dt", out.sim_time.substep_dt);
     out.sim_time.max_substeps_per_advance = config.getOr<std::size_t>("simulation.time.max_substeps_per_advance", out.sim_time.max_substeps_per_advance);
     out.sim_time.preview_duration_seconds = getDurationCompat(config,
