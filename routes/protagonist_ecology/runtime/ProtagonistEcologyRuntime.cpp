@@ -290,6 +290,7 @@ struct TrainingParams {
     // own reward balance while animal species learn their niche-specific
     // social/territorial setpoints.
     double background_drive_weight{0.0};
+    double background_loneliness_weight{0.0};
 
     double neat_add_node_rate{0.04};
     double neat_add_connection_rate{0.10};
@@ -676,6 +677,7 @@ TrainingParams loadTrainingParams(const config::Config& config) {
     params.prey_social_radius = config.getOr<float>("reward.prey.social_radius", params.prey_social_radius);
     params.predator_social_radius = config.getOr<float>("reward.predator.social_radius", params.predator_social_radius);
     params.background_drive_weight = config.getOr<double>("reward.background_drive_weight", params.background_drive_weight);
+    params.background_loneliness_weight = config.getOr<double>("reward.background_loneliness_weight", params.background_loneliness_weight);
 
     params.neat_add_node_rate = config.getOr<double>("evolution.neat.add_node_rate", params.neat_add_node_rate);
     params.neat_add_connection_rate = config.getOr<double>("evolution.neat.add_connection_rate", params.neat_add_connection_rate);
@@ -3398,6 +3400,13 @@ void evaluatePopulation(World2D& world,
                 if (params.background_drive_weight != 0.0) {
                     bg_reward += params.background_drive_weight
                                * static_cast<double>(concrete->driveSetpointPenalty())
+                               * static_cast<double>(dt_seconds);
+                }
+                if (params.background_loneliness_weight != 0.0) {
+                    const float loneliness_delta = concrete->driveState().loneliness
+                                                 - concrete->driveSetpoints().loneliness;
+                    bg_reward += -params.background_loneliness_weight
+                               * static_cast<double>(loneliness_delta * loneliness_delta)
                                * static_cast<double>(dt_seconds);
                 }
             } else if (bg_alive_last_tick.contains(agent->id())) {
