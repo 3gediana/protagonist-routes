@@ -62,7 +62,8 @@ void DriveTickCapability::apply(IAgent& agent,
             const float dy = other->position().y - agent.position().y;
             const float dist_sq = dx * dx + dy * dy;
             if (dist_sq > radius_sq) continue;
-            if (other_concrete->isPredator()) {
+            if (other_concrete->isPredator()
+                && other_concrete->archetypeTag() != concrete->archetypeTag()) {
                 predator_in_radius = true;
             }
             if (other_concrete->archetypeTag() == concrete->archetypeTag()) {
