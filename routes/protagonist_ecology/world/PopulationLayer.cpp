@@ -224,10 +224,15 @@ void PopulationLayer::tick(IWorld& world, float dt) {
     }
 
     std::vector<std::unique_ptr<Agent>> new_agents;
+    std::array<std::size_t, 16> spawned_by_archetype{};
 
     for (std::size_t i = 0; i < candidates.size(); ++i) {
         if (used[i]) continue;
         const std::uint8_t candidate_archetype = candidates[i].archetype_tag;
+        if (candidate_archetype < spawned_by_archetype.size()
+            && spawned_by_archetype[candidate_archetype] > 0) {
+            continue;
+        }
         if (candidate_archetype < coeffs_.max_living_by_archetype.size()) {
             const std::size_t cap = coeffs_.max_living_by_archetype[candidate_archetype];
             if (cap > 0 && living_by_archetype[candidate_archetype] >= cap) continue;
@@ -303,6 +308,9 @@ void PopulationLayer::tick(IWorld& world, float dt) {
                     }
                     if (candidate_archetype < living_by_archetype.size()) {
                         ++living_by_archetype[candidate_archetype];
+                    }
+                    if (candidate_archetype < spawned_by_archetype.size()) {
+                        ++spawned_by_archetype[candidate_archetype];
                     }
                     new_agents.push_back(std::move(child));
                     ++total_births_;
