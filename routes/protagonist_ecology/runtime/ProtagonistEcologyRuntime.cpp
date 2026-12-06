@@ -3690,11 +3690,22 @@ void accumulateGenomeFitness(World2D& world,
             protagonist_ids.insert(genome->id());
         }
     }
+    std::unordered_map<GenomeId, std::size_t> embodiment_count;
     for (const auto* agent : agent_layer->agents()) {
         if (agent == nullptr || !protagonist_ids.contains(agent->genomeId())) {
             continue;
         }
         fitness_sum[agent->genomeId()] += agent->fitness();
+        ++embodiment_count[agent->genomeId()];
+    }
+    // A genome embodied by multiple agents (e.g. stocking-floor clones that
+    // break a sexual species' death spiral) must not multiply its selective
+    // score: average across embodiments so clones compete on quality, not count.
+    for (auto& [id, sum] : fitness_sum) {
+        const auto it = embodiment_count.find(id);
+        if (it != embodiment_count.end() && it->second > 1) {
+            sum /= static_cast<double>(it->second);
+        }
     }
 }
 
