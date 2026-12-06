@@ -1237,8 +1237,18 @@ void seedTrainingPopulation(World2D& world,
 
     for (const auto& species : background_species) {
         if (species.population == nullptr) continue;
+        std::size_t max_living = 0;
+        for (const auto& slot : config.background.slots) {
+            if (parseSpeciesArchetype(slot.archetype) == species.archetype) {
+                max_living = slot.max_living;
+                break;
+            }
+        }
+        std::size_t spawned = 0;
         for (const auto& genome : *species.population) {
             if (genome == nullptr) continue;
+            if (max_living > 0 && spawned >= max_living) break;
+            ++spawned;
             auto agent = makeBackgroundAgent(AgentId{next_agent_id++}, species.archetype, *genome, config, rng);
             stampLifecycleAndLineage(*agent, species.archetype, config, next_lineage++, rng);
             // L4: archive genome clone for in-world reproduction.
