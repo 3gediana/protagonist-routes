@@ -15,7 +15,7 @@
 [runtime]
 # Experiment-record checkpoint copy: seed118 checkpoint_gen75 with me_archive.bin
 # and me_archive_genomes deliberately removed to test archive-reset adaptation.
-resume_checkpoint_path = "/home/ubuntu/repos/protagonist-routes/data/runs/protagonist_ctm_h256_ecoedge1/20261206-123339/checkpoint_gen819"
+resume_checkpoint_path = "/home/ubuntu/repos/protagonist-routes/data/runs/protagonist_ctm_h256_ecorabbit2/20261206-123339/checkpoint_gen819"
 reset_best_on_resume = true
 random_seed = 159
 log_level = "info"
