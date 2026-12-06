@@ -167,6 +167,8 @@ struct TrainingParams {
     // worksite. WorksiteLayer emits the event only while that material is
     // still needed, so the reward is bounded and cannot be farmed after completion.
     float worksite_material_deposit_reward{0.0f};
+    float cooperative_team_reward{0.0f};
+    float cooperative_transport_progress_reward{0.0f};
     // L5 #11: hard "must build to survive" gate. When true, every
     // protagonist that finishes the episode without contributing to at
     // least one completed worksite receives a -must_build_penalty
@@ -640,6 +642,8 @@ TrainingParams loadTrainingParams(const config::Config& config) {
     params.worksite_proximity_cap_seconds = config.getOr<float>("reward.worksite_proximity_cap_seconds", params.worksite_proximity_cap_seconds);
     params.worksite_completion_reward = config.getOr<float>("reward.worksite_completion_reward", params.worksite_completion_reward);
     params.worksite_material_deposit_reward = config.getOr<float>("reward.worksite_material_deposit_reward", params.worksite_material_deposit_reward);
+    params.cooperative_team_reward = config.getOr<float>("reward.cooperative_team_reward", params.cooperative_team_reward);
+    params.cooperative_transport_progress_reward = config.getOr<float>("reward.cooperative_transport_progress_reward", params.cooperative_transport_progress_reward);
     params.storage_deposit_reward = config.getOr<float>("reward.storage_deposit_reward", params.storage_deposit_reward);
     params.storage_forward_reward = config.getOr<float>("reward.storage_forward_reward", params.storage_forward_reward);
     params.object_drop_penalty = config.getOr<float>("reward.object_drop_penalty", params.object_drop_penalty);
@@ -2126,6 +2130,8 @@ void evaluatePopulation(World2D& world,
 
     std::unordered_map<std::uint64_t, std::vector<AgentId>> collective_carriers_by_object;
     std::unordered_set<std::uint64_t> active_collective_objects;
+    std::unordered_set<std::uint64_t> cooperative_team_rewarded_objects;
+    std::unordered_map<std::uint64_t, float> cooperative_best_worksite_distance;
 
     const SimTimeSeconds effective_substep_dt = std::max<SimTimeSeconds>(1.0e-3, params.substep_dt);
     SimTimeSeconds elapsed_seconds = 0.0;
@@ -3518,8 +3524,53 @@ void evaluatePopulation(World2D& world,
                 if ((!object->heavy && required <= 1) || carriers.size() < required) continue;
                 next_carriers[object_id] = carriers;
                 behavior.cooperative_team_seconds += dt_seconds;
-                if (active_collective_objects.insert(object_id).second) {
+                const bool newly_active = active_collective_objects.insert(object_id).second;
+                if (newly_active) {
                     ++behavior.cooperative_teams_formed_total;
+                }
+
+                const auto award_team = [&](double amount) {
+                    if (amount == 0.0) return;
+                    for (const AgentId carrier_id : carriers) {
+                        for (auto* carrier : agent_layer->agents()) {
+                            if (carrier == nullptr || carrier->id() != carrier_id || !carrier->alive()
+                                || !protagonist_ids.contains(carrier->genomeId())) {
+                                continue;
+                            }
+                            carrier->addFitness(amount);
+                            behavior.reward_construction_sum += amount;
+                            break;
+                        }
+                    }
+                };
+                if (newly_active
+                    && params.cooperative_team_reward > 0.0f
+                    && cooperative_team_rewarded_objects.insert(object_id).second) {
+                    award_team(params.cooperation_weight * static_cast<double>(params.cooperative_team_reward));
+                }
+
+                if (params.cooperative_transport_progress_reward > 0.0f && worksite_layer != nullptr) {
+                    float best_site_distance = std::numeric_limits<float>::infinity();
+                    for (const auto& site : worksite_layer->sites()) {
+                        if (!site.active || site.completed || site.stored_stones >= site.required_stones) {
+                            continue;
+                        }
+                        best_site_distance = std::min(best_site_distance,
+                            std::sqrt(Vec2::distanceSquared(object->pos, site.position)));
+                    }
+                    if (std::isfinite(best_site_distance)) {
+                        auto [best_it, inserted] = cooperative_best_worksite_distance.emplace(object_id, best_site_distance);
+                        if (!inserted && best_site_distance < best_it->second) {
+                            const float improvement = best_it->second - best_site_distance;
+                            best_it->second = best_site_distance;
+                            award_team(params.cooperation_weight
+                                * static_cast<double>(params.cooperative_transport_progress_reward)
+                                * static_cast<double>(improvement));
+                        } else if (best_site_distance > best_it->second) {
+                            // Moving away does not reset the best-so-far watermark;
+                            // oscillating back and forth cannot farm progress reward.
+                        }
+                    }
                 }
             }
             for (auto it = active_collective_objects.begin(); it != active_collective_objects.end(); ) {
