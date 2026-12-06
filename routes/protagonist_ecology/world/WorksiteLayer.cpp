@@ -100,7 +100,7 @@ std::optional<Worksite> WorksiteLayer::nearestActiveSite(Vec2 position) const {
     const Worksite* best = nullptr;
     float best_dist_sq = 0.0f;
     for (const auto& site : sites_) {
-        if (!site.active) {
+        if (!site.active || site.completed) {
             continue;
         }
         const float dist_sq = Vec2::distanceSquared(site.position, position);
@@ -114,7 +114,7 @@ std::optional<Worksite> WorksiteLayer::nearestActiveSite(Vec2 position) const {
 
 bool WorksiteLayer::inActiveSite(Vec2 position) const {
     for (const auto& site : sites_) {
-        if (!site.active) {
+        if (!site.active || site.completed) {
             continue;
         }
         if (Vec2::distanceSquared(site.position, position) <= site.radius * site.radius) {
