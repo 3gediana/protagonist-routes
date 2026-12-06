@@ -225,6 +225,11 @@ void PopulationLayer::tick(IWorld& world, float dt) {
 
     for (std::size_t i = 0; i < candidates.size(); ++i) {
         if (used[i]) continue;
+        const std::uint8_t candidate_archetype = candidates[i].archetype_tag;
+        if (candidate_archetype < coeffs_.species_carrying_capacities.size()) {
+            const std::size_t cap = coeffs_.species_carrying_capacities[candidate_archetype];
+            if (cap > 0 && living_by_archetype[candidate_archetype] >= cap) continue;
+        }
         if (agent_layer->livingCount() + new_agents.size() >= coeffs_.max_living_agents) break;
         // Layer 4 perf throttle: amortize NeatBrain reconstruction cost
         // across multiple reproduction ticks instead of stalling one tick
@@ -293,6 +298,9 @@ void PopulationLayer::tick(IWorld& world, float dt) {
                         } catch (...) {
                             spdlog::error("PopulationLayer born-child clone failed");
                         }
+                    }
+                    if (candidate_archetype < living_by_archetype.size()) {
+                        ++living_by_archetype[candidate_archetype];
                     }
                     new_agents.push_back(std::move(child));
                     ++total_births_;
