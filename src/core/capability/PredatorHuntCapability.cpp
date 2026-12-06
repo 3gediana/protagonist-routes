@@ -97,7 +97,7 @@ void PredatorHuntCapability::apply(IAgent& agent, IWorld& world, std::span<const
                 int defenders = 0;
                 const float radius_sq = group_defense_radius_ * group_defense_radius_;
                 for (const auto* ally : agent_layer->agents()) {
-                    if (ally == other || !ally->alive()) continue;
+                    if (ally == other || ally == &agent || !ally->alive()) continue;
                     const auto* ally_concrete = dynamic_cast<const Agent*>(ally);
                     if (ally_concrete == nullptr
                         || ally_concrete->archetypeTag() != other_concrete->archetypeTag()) continue;
