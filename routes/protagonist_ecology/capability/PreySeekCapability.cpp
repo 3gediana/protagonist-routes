@@ -55,11 +55,25 @@ void PreySeekCapability::apply(IAgent& agent, IWorld& world, std::span<const flo
 
     const float dist = std::sqrt(best_d2);
     if (dist <= stop_distance_) return;
-    const float step = std::min(seek_speed_ * dt, dist - stop_distance_);
+    float step = std::min(seek_speed_ * dt, dist - stop_distance_);
     if (step <= 0.0f) return;
 
     const Vec2 delta = best_target->position() - self_pos;
-    Vec2 next = self_pos + (delta / dist) * step;
+    const Vec2 seek_dir = delta / dist;
+    Vec2 terrain_slope{0.0f, 0.0f};
+    float terrain_cost_factor = 1.0f;
+    if (terrain != nullptr && !concrete->isAerial()) {
+        terrain_slope = terrain->slopeAt(self_pos.x, self_pos.y);
+        const float slope_mag = terrain_slope.length();
+        const float speed_factor = std::max(terrain->minVelocityFactor(),
+                                            1.0f / (1.0f + slope_mag * terrain->slopeResistance()));
+        step *= speed_factor;
+        const float uphill = Vec2::dot(seek_dir, terrain_slope);
+        if (uphill > 0.0f) {
+            terrain_cost_factor += uphill * terrain->slopeResistance();
+        }
+    }
+    Vec2 next = self_pos + seek_dir * step;
     const Vec2 size = world.size();
     next.x = std::clamp(next.x, 0.5f, std::max(0.5f, size.x - 0.5f));
     next.y = std::clamp(next.y, 0.5f, std::max(0.5f, size.y - 0.5f));
@@ -67,7 +81,7 @@ void PreySeekCapability::apply(IAgent& agent, IWorld& world, std::span<const flo
     if (dt > 0.0f) {
         concrete->setVelocity(concrete->velocity() + (next - self_pos) / dt);
     }
-    concrete->setEnergy(concrete->energy() - cost_ * dt);
+    concrete->setEnergy(concrete->energy() - cost_ * terrain_cost_factor * dt);
     if (terrain != nullptr) {
         concrete->setInCave(!concrete->isAerial() && terrain->inCave(next.x, next.y));
     }
