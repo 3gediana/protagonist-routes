@@ -396,6 +396,7 @@ std::unique_ptr<World2D> createBootstrapWorld(const ProtagonistEcologyConfig& co
             .margin = config.edge_exposure.margin,
             .energy_drain_per_second = config.edge_exposure.energy_drain_per_second,
         .inward_push_per_second = config.edge_exposure.inward_push_per_second,
+            .push_predators = config.edge_exposure.push_predators,
         }));
     }
 
