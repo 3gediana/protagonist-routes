@@ -591,7 +591,8 @@ std::unique_ptr<Agent> makeProtagonistAgent(AgentId id,
         agent->addCapability(std::make_unique<FleeCapability>(
             16.0f, 3.0f, 0.03f, FleeCapability::TwoStageFleeParams{}, std::move(shelter_anchor),
             config.worksite.shelter_seek_flee_diagnostic && config.worksite.shelter_seek_force_activation,
-            config.population.protagonist_flee_activation_threshold));
+            config.population.protagonist_flee_activation_threshold,
+            config.worksite.shelter_seek_reflex_intensity));
     }
     if (has_tree_curriculum) {
         agent->addCapability(std::make_unique<ChopTreeCapability>(config.protagonist.chop_radius,
