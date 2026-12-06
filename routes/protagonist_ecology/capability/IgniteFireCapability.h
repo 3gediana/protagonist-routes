@@ -4,7 +4,7 @@
 // a nearby campfire on demand by spending firewood (a Stick), rather than the
 // world handing out lightning-lit fires for free. This is the "ignite" skill:
 //   - claims one NEAT output (consumedOutputs() == 1); fires when output >= thr
-//   - requires a Stick source (a loose stick within reach, or the stockpile)
+//   - requires a physical Stick source (carried, or a loose stick within reach)
 //   - requires a campfire site within ignite_radius; on success the site is lit
 //     and gains fuel_per_stick seconds of burn (capped in CampfireLayer)
 //   - costs energy_cost energy

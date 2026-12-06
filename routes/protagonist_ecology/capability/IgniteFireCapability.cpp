@@ -4,7 +4,6 @@
 #include "core/interfaces/IWorld.h"
 #include "core/world/layers/object/ObjectLayer.h"
 #include "world/CampfireLayer.h"
-#include "world/NurseryLogisticsLayer.h"
 
 #include <algorithm>
 
@@ -36,11 +35,18 @@ void IgniteFireCapability::apply(IAgent& agent, IWorld& world, std::span<const f
 
     const Vec2 pos = concrete->position();
 
-    // Firewood source: a loose stick within reach, or one from the stockpile.
-    // The agent's *carried* tool (e.g. a spear-in-progress) is left alone.
-    auto* logistics = world.getLayer<NurseryLogisticsLayer>();
-    const bool have_stockpile_stick =
-        (logistics != nullptr && logistics->stockpiledCount(ObjectType::Stick) > 0);
+    // Firewood must be physical: either the stick the protagonist is already
+    // carrying, or a loose stick within reach. In particular, do not teleport
+    // stockpile sticks into the fire; the stockpile shortcut made fire reward
+    // compete with construction without requiring the logistics behavior we
+    // are trying to select for.
+    MovableObject* carried_stick = nullptr;
+    if (concrete->isCarrying()) {
+        auto* carried = objects->findById(concrete->carriedObject());
+        if (carried != nullptr && carried->type == ObjectType::Stick) {
+            carried_stick = carried;
+        }
+    }
 
     auto find_loose_stick = [&]() -> MovableObject* {
         for (auto& object : objects->objects()) {
@@ -54,9 +60,9 @@ void IgniteFireCapability::apply(IAgent& agent, IWorld& world, std::span<const f
         }
         return nullptr;
     };
-    MovableObject* loose_stick = have_stockpile_stick ? nullptr : find_loose_stick();
-    if (!have_stockpile_stick && loose_stick == nullptr) {
-        return;  // no firewood within reach
+    MovableObject* loose_stick = carried_stick == nullptr ? find_loose_stick() : nullptr;
+    if (carried_stick == nullptr && loose_stick == nullptr) {
+        return;  // no physical firewood within reach
     }
 
     // Do not reward fuel hoarding: once the nearest site still has plenty of
@@ -86,13 +92,15 @@ void IgniteFireCapability::apply(IAgent& agent, IWorld& world, std::span<const f
         return;
     }
 
-    // Spend exactly one stick of firewood.
-    if (have_stockpile_stick) {
-        logistics->consumeStockpiledObject(ObjectType::Stick);
-    } else if (loose_stick != nullptr) {
-        loose_stick->carried = true;
-        loose_stick->velocity = kZeroVec2;
-        loose_stick->pos = Vec2{-1024.0f, -1024.0f};
+    // Spend exactly one physical stick of firewood.
+    MovableObject* spent_stick = carried_stick != nullptr ? carried_stick : loose_stick;
+    if (spent_stick != nullptr) {
+        if (carried_stick != nullptr) {
+            concrete->setCarriedObject(0);
+        }
+        spent_stick->carried = true;
+        spent_stick->velocity = kZeroVec2;
+        spent_stick->pos = Vec2{-1024.0f, -1024.0f};
     }
 
     const float prev = concrete->energy();
