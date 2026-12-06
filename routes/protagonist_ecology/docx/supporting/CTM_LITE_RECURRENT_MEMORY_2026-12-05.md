@@ -593,3 +593,33 @@ seed123 从 materialscale `checkpoint_gen143` 恢复，保持 `3 stick + 1 stone
 不过必须同时记录一个实验语义 bug：这轮虽配置了混合 building type，但 `WorksiteLayer` 会把 capability-disabled 状态产生的默认 Wall 投票计入建筑类型决策，导致类型分布实际上可能仍偏向/等同 Wall。因此 seed123 的数字是**多槽位连续建设能力的有效证据**，不是墙/庇护所/仓库/瞭望塔混合营地功能的有效证据。已修复为只有 `building_type_choice_enabled` 时才统计投票，并新增 regression test：禁用 choice capability 时默认 Wall 不再覆盖预设分布。seed124 已从同一 gen163 checkpoint 用修复后的 binary 继续训练，后续 completion 才能作为真正 mixed-type colony 证据。
 
 物种空间分布在 seed123 末尾继续改善：protagonist entropy `0.83` / corner `0.11`，large herbivore `0.99 / 0.17`，small forager `0.91 / 0.25`，omnivore `0.96 / 0.25`，scavenger `0.89 / 0.38`；pack/ambush predator 仍有边缘/角落偏好。可是长 episode 内的物种持续性仍是明显瓶颈：gen163 ep1 从 t5 到 t800，small forager `16→3`、scavenger `8→0`、omnivore `16→1`；large herbivore 保持 `20`，pack hunter `8→6`，主角 `12→11`。这说明“看起来分散”不等于“长期繁荣”：空间熵显示活动范围分化，但小型采集者/清道夫/杂食者在长 episode 里仍会衰减。后续不应只优化主角建设，还需要结合其他 session 的资源可达性、niche 和繁殖结果，优先修复小型物种持续补给问题。
+
+### seed124：真正 mixed-type colony 的连续建设证据
+
+seed124 用修复 building-type vote bug 后的 binary，从 seed123 `checkpoint_gen163` 继续训练 gen164–183。环境仍是 `3 stick + 1 stone`、goaloff、无 action assist、自然 progression、strict passive absorption 关闭、object-cost 和 gather-neutral 奖励；worksite 数量 4，wall/shelter/storage/lookout 预设分布为 `0.4/0.3/0.2/0.1`。
+
+| 指标 | gen164-183 总计 |
+|---|---:|
+| 真实送工地材料 | 83 |
+| strict worksite completion | 8 |
+| nonzero-delivery episodes | 26/40 |
+| 入库 | 317 |
+| survivor-episodes | 409/480 |
+| throw attempts | 32999 |
+| last5（gen179-183，10 episodes） | 37 送料 / 5 completion / 9 nonzero / 105 survivor-episodes |
+
+completion 出现在 gen166/174/177/180/181/182/183。gen180 ep1 最强，交付 `7 stick + 3 stone` 并完成 2 个工地；后期 completion 不是一次性运气，而是在 gen180–183 连续出现。
+
+这轮的关键是类型语义终于有效。新 world trace 按建筑类型拆分 active/completed 后直接显示：
+
+- gen182 ep1 结束时有 `completed_wall=1`，同时下一个 active site 是 `Shelter`。
+- gen183 ep1 结束时有 `completed_storage=1`，同时下一个 active site 是 `Shelter`。
+
+最后的 protagonist-only trace 也很干净：
+
+- gen182 ep1：protagonist `11` 送 stick+stone，protagonist `2` 补 stick，protagonist `11` 再补第三根 stick；之后 protagonist `11` 独自 assembly 5 秒建成 Wall，随后 protagonist `3` 开始给第二个 Shelter 工地送 stone。
+- gen183 ep1：protagonist `11` 连续送 `3 stick + 1 stone`，独自 assembly 5 秒建成 Storage；之后 protagonist `12` 给第二个 Shelter 工地送 stick+stone，protagonist `11` 又补一根 stick。该 episode 结束时尚未完工，但连续转向下一个工地的行为很明确。
+
+因此这轮可以谨慎表述为：**该 lineage 在完全自治条件下，不只能建重复 Wall，而是已经能连续建设不同功能建筑，并在建成后转向下一处工地**。这不是 passive absorption，也不是背景物种代建；至少 gen182/183 的 completion 都由 protagonist 独立 assembly 完成。
+
+物种层面仍有明显未解决问题。gen183 的空间分布继续分化：protagonist corner `0.06`、entropy `0.75`，large herbivore / omnivore entropy `0.99/0.96`，small forager `0.95`；捕食者仍有边缘偏好。但 gen183 ep1 从 t5 到 t800，small forager `16→4`、scavenger `8→0`、omnivore `16→5`；large herbivore 保持 `20`，pack hunter `8→6`，主角 `12` 全部存活。也就是主角 colony 组织已经明显增强，但“万物竞生”还受小型背景物种持续补给/繁殖/避敌限制。下一步 seed125 已启动：从 gen183 checkpoint 继续，worksite 槽位从 4 扩到 6、半径从 16 扩到 18，测试能否形成更大的多建筑营地；物种持续性问题则优先吸收其他 session 的 resource-accessibility / niche 结果，不重复造一套。
