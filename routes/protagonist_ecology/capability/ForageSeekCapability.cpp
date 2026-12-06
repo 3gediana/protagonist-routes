@@ -33,9 +33,16 @@ void ForageSeekCapability::apply(IAgent& agent, IWorld& world, std::span<const f
     const Vec2 self_pos = agent.position();
     if (const auto* agent_layer = world.getLayer<AgentLayer>(); agent_layer != nullptr) {
         const float threat_r2 = threat_abort_radius_ * threat_abort_radius_;
+        const auto* terrain = world.getLayer<TerrainLayer>();
+        const bool self_in_cave = concrete->isInCave();
         for (const auto* other : agent_layer->agents()) {
             const auto* other_concrete = dynamic_cast<const Agent*>(other);
             if (other_concrete == nullptr || !other_concrete->alive() || !other_concrete->isPredator()) continue;
+            if (self_in_cave) {
+                const bool other_in_cave = other_concrete->isInCave();
+                if (!other_in_cave) continue;
+                if (terrain != nullptr && !terrain->sameCaveRegion(self_pos, other->position())) continue;
+            }
             if (Vec2::distanceSquared(self_pos, other->position()) <= threat_r2) return;
         }
     }
