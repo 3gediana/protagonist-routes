@@ -448,3 +448,11 @@ seed115 在同一 split/fade 课程上启用仓库已有的 ME-NEAT quality-dive
 这仍然不是“已经涌现成功”：不少 post-fade episode 仍是 `0` 送料，行为波动大；建设仍依赖 easy 材料需求、preactivated worksite 和规则 GoalManager。可信结论应限定为：**split 无辅助选择 + quality-diversity archive + 奖励重排，第一次让 strict 建设链在完全撤掉 action assist 后仍能保留到训练末尾，并偶尔完成全部工地**。
 
 seed115 也暴露了下一个瓶颈：很多 post-fade episode 的材料组成是 `1–2 stick + 0 stone` 或 `1 stick + 1 stone`，离 `2+1` 只差一步；训练世界初始没有石头，石头必须由第一次入库触发一次性解锁，而且数量少、距离偏远。因此 seed116 把 episode 延长到 600 tick，并增加/靠近解锁石头。它不是宣布成功的证明，而是测试资源可达性瓶颈修复后，建设链能否从“偶尔完成”变成“多代稳定完成”。
+
+### seed116-117：自然 progression 下的部分自治建设
+
+seed116 在 seed115 的 QD/reward 基础上，把 episode 延长到 600 tick，并把每次石头解锁数量提高到 16。它给出目前最强的 scaffolded colony 结果：完全无辅助 gen19–31 总计 `82` 次真实送料、`12` 次 strict completion，`24/26` 个 episode 至少有 1 次送料；last5 仍有 `33` 次送料、`7` 次 completion、`109` 次入库、`76` 个 survivor-episodes。gen28 的一个完全无辅助 episode 交付 `4 stick + 2 stone`，并完成两个 strict worksites。总 run 为 `222` 次真实送料、`46` 次 completion、`979` 次入库、`643` 个 survivor-episodes。post-fade profile 平均 generation `21.1s`，brain `21.8%`、world `64.5%`；瓶颈仍是 world/CPU，不是 CTM brain。
+
+更关键的是 seed117：从 seed116 的高表现 checkpoint + ME archive 恢复，**全程无 action assist，并且关闭 worksite preactivation**。这意味着群体必须先入库触发 progression，解锁石头和工地，再配送材料并 assembly。结果不是零：24 个 resumed generations / 48 episodes 总计 `47` 次真实送料、`7` 次 strict completion、`169` 次入库、`374` 个 survivor-episodes。最重要的是 completion 不是开头残留：gen47 ep1、gen48 ep0+ep1、gen49 ep0 连续出现，且材料组成都是合理的 `2 stick + 1 stone` 或更多。这说明在自然 progression 中，行为链后期仍然能重新增强，而不是只靠 preactivated scaffold 的惯性。
+
+边界仍必须保守：seed117 的 gen50–51 又回落到零星/零送料；许多 episode 没有 completion；环境仍是 easy `2 stick + 1 stone`、规则 GoalManager、增强石头可得性和 600 tick 课程。因此不能说已经实现稳定自治涌现。但可以更自信地说：**这条路线第一次让 strict 建设链在无辅助、非预激活环境里真实保留并间歇完成**。下一步最值得做的是继续同一 lineage 训练，判断 gen47–49 的反弹能否被选择稳定下来，然后再提高材料需求或扩大世界。
