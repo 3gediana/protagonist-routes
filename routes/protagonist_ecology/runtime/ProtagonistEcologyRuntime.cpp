@@ -3651,7 +3651,8 @@ void evaluatePopulation(World2D& world,
                         if (inserted || best_it->second.first != best_site_id) {
                             best_it->second = {best_site_id, best_site_distance};
                         } else if (best_site_distance < best_it->second.second) {
-                            const float improvement = best_it->second.second - best_site_distance;
+                            const float previous_best_distance = best_it->second.second;
+                            const float improvement = previous_best_distance - best_site_distance;
                             best_it->second.second = best_site_distance;
                             behavior.cooperative_transport_progress_distance += improvement;
                             ++behavior.cooperative_transport_progress_events;
@@ -3661,7 +3662,7 @@ void evaluatePopulation(World2D& world,
                                 const auto bucket = [&](float distance) {
                                     return static_cast<long long>(std::floor(distance / bin));
                                 };
-                                const long long crossed = bucket(best_it->second.second - improvement) - bucket(best_it->second.second);
+                                const long long crossed = bucket(previous_best_distance) - bucket(best_it->second.second);
                                 rewarded_distance = crossed > 0 ? static_cast<double>(crossed) * bin : 0.0;
                             }
                             award_team(params.cooperation_weight
