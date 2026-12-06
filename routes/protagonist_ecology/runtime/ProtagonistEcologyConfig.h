@@ -85,6 +85,16 @@ struct ObjectWorldConfig {
     bool enabled{true};
     std::size_t count{48};
     float damping{0.9f};
+    // Physical action costs for protagonist object logistics. Keep the
+    // historical defaults tiny for backward compatibility, but expose them
+    // so training can make pick/drop oscillation expensive instead of
+    // reward-shaping it into a degenerate loop.
+    float pickup_energy_cost{0.012f};
+    float drop_energy_cost{0.004f};
+    // Minimum time before the same pickup/drop actuator can fire again.
+    // Zero preserves the legacy every-decision behavior; positive values
+    // make object manipulation a physical action rather than a 10 Hz toggle.
+    float action_cooldown_seconds{0.0f};
 };
 
 struct BaseZoneConfig {
