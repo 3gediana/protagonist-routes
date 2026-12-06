@@ -110,7 +110,7 @@ Vec2 nurseryPosition(const Vec2& size,
     return position;
 }
 
-void initializePopulationLayerIds(World2D& world) {
+void initializePopulationLayerIds(World2D& world, std::uint64_t min_next_genome_id = 1) {
     auto* population_layer = world.getLayer<PopulationLayer>();
     auto* agent_layer = world.getLayer<AgentLayer>();
     if (population_layer == nullptr || agent_layer == nullptr) return;
@@ -124,7 +124,9 @@ void initializePopulationLayerIds(World2D& world) {
         max_genome_id = std::max(max_genome_id, agent->genomeId().value);
         max_lineage_id = std::max(max_lineage_id, agent->lineageId());
     }
-    population_layer->setNextIds(max_agent_id + 1, max_genome_id + 1, max_lineage_id + 1);
+    population_layer->setNextIds(max_agent_id + 1,
+                                    std::max(max_genome_id + 1, min_next_genome_id),
+                                    max_lineage_id + 1);
 }
 
 bool hasBackgroundAgents(const ProtagonistEcologyConfig& config) {
@@ -1488,7 +1490,7 @@ void seedBootstrapPopulation(World2D& world,
         stampLifecycleAndLineage(*agent, SpeciesArchetype::PackHunter, config, next_lineage++, rng);
         agent_layer->addAgent(std::move(agent), world);
     }
-    initializePopulationLayerIds(world);
+    initializePopulationLayerIds(world, next_genome_id);
 }
 
 void seedTrainingPopulation(World2D& world,
@@ -1503,7 +1505,22 @@ void seedTrainingPopulation(World2D& world,
 
     std::mt19937 rng(config.random_seed == 0 ? std::random_device{}() : config.random_seed + 7000);
     std::uint64_t next_lineage = 1;
+    std::uint64_t min_next_genome_id = 1;
     const auto* base_layer = world.getLayer<BaseLayer>();
+
+    for (const auto& genome : protagonist_population) {
+        if (genome != nullptr) {
+            min_next_genome_id = std::max(min_next_genome_id, genome->id().value + 1);
+        }
+    }
+    for (const auto& species : background_species) {
+        if (species.population == nullptr) continue;
+        for (const auto& genome : *species.population) {
+            if (genome != nullptr) {
+                min_next_genome_id = std::max(min_next_genome_id, genome->id().value + 1);
+            }
+        }
+    }
 
     for (const auto& genome : protagonist_population) {
         if (genome == nullptr) {
@@ -1535,7 +1552,7 @@ void seedTrainingPopulation(World2D& world,
             agent_layer->addAgent(std::move(agent), world);
         }
     }
-    initializePopulationLayerIds(world);
+    initializePopulationLayerIds(world, min_next_genome_id);
 }
 
 std::unique_ptr<Agent> makeChildFromParents(const Agent& parent_a,
