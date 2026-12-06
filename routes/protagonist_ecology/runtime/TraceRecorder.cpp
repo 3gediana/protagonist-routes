@@ -303,6 +303,16 @@ void TraceRecorder::writeCombatEvent(const events::Event& event) {
         return;
     }
 
+    if (event.type() == events::EventType::AgentEmittedSignal) {
+        const auto& payload = event.payloadAs<events::AgentEmittedSignal>();
+        const std::uint64_t key = payload.id.value * 256ULL + payload.channel;
+        const auto it = last_signal_write_time_.find(key);
+        if (it != last_signal_write_time_.end() && event.timeSeconds() - it->second < 1.0) {
+            return;
+        }
+        last_signal_write_time_[key] = event.timeSeconds();
+    }
+
     const auto* agent_layer = world_.getLayer<AgentLayer>();
     const auto find_agent = [&](AgentId id) -> const Agent* {
         if (agent_layer == nullptr) return nullptr;

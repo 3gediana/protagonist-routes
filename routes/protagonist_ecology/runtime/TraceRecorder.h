@@ -7,6 +7,7 @@
 #include <cstddef>
 #include <filesystem>
 #include <fstream>
+#include <unordered_map>
 
 namespace neuro {
 class World2D;
@@ -101,6 +102,7 @@ private:
     // has already been emitted for each stream so we don't spam the log.
     bool event_cap_warned_{false};
     bool combat_cap_warned_{false};
+    std::unordered_map<std::uint64_t, SimTimeSeconds> last_signal_write_time_;
     bool agent_cap_warned_{false};
     bool world_cap_warned_{false};
     bool viewer_cap_warned_{false};
