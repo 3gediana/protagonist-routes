@@ -7,6 +7,7 @@
 #include "core/world/layers/AgentLayer.h"
 #include "core/world/layers/object/ObjectLayer.h"
 #include "world/BaseLayer.h"
+#include "world/CollectiveCarriageLayer.h"
 #include "world/WorksiteLayer.h"
 
 #include <algorithm>
@@ -41,8 +42,24 @@ std::vector<Agent*> heavyPickupHelpers(Agent* concrete,
             < Vec2::distanceSquared(rhs->position(), object.pos);
     });
     const std::size_t needed = object.carriers_required - 1;
-    if (helpers.size() > needed) {
-        helpers.resize(needed);
+    if (helpers.size() < needed) {
+        return {};
+    }
+    helpers.resize(needed);
+
+    Vec2 centroid = concrete->position();
+    for (const auto* helper : helpers) {
+        centroid += helper->position();
+    }
+    centroid /= static_cast<float>(helpers.size() + 1);
+    const float formation_radius = CollectiveCarriageLayer::kBreakRadius * 0.75f;
+    if (Vec2::distanceSquared(concrete->position(), centroid) > formation_radius * formation_radius) {
+        return {};
+    }
+    for (const auto* helper : helpers) {
+        if (Vec2::distanceSquared(helper->position(), centroid) > formation_radius * formation_radius) {
+            return {};
+        }
     }
     return helpers;
 }
