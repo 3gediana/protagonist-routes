@@ -230,7 +230,7 @@ world_enabled = true
 agent_interval = 10
 world_interval = 10
 max_generations = 2
-max_episodes_per_generation = 1
+max_episodes_per_generation = 2
 tail_generations = 2
 
 [reward]
