@@ -24,9 +24,10 @@ void EdgeExposureLayer::tick(IWorld& world, float dt) {
     for (auto* agent : agent_layer->agents()) {
         if (agent == nullptr || !agent->alive()) continue;
         const Vec2 pos = agent->position();
+        const bool use_exp = coeffs_.push_decay_scale > 0.0f;
         const float edge_dist = std::min(std::min(pos.x, size.x - pos.x),
                                          std::min(pos.y, size.y - pos.y));
-        if (edge_dist >= coeffs_.margin) continue;
+        if (!use_exp && edge_dist >= coeffs_.margin) continue;
         const float linear = 1.0f - std::max(0.0f, edge_dist) / coeffs_.margin;
         const float exposure = linear * linear;
         if (coeffs_.energy_drain_per_second > 0.0f) {
@@ -45,13 +46,14 @@ void EdgeExposureLayer::tick(IWorld& world, float dt) {
             && std::isfinite(coeffs_.inward_push_per_second) && coeffs_.inward_push_per_second > 0.0f) {
             Vec2 push{0.0f, 0.0f};
             const auto side_exposure = [&](float dist) {
+                if (use_exp) return std::exp(-std::max(0.0f, dist) / coeffs_.push_decay_scale);
                 const float side_linear = 1.0f - std::max(0.0f, dist) / coeffs_.margin;
                 return side_linear;
             };
-            if (pos.x < coeffs_.margin) push.x += side_exposure(pos.x);
-            if (size.x - pos.x < coeffs_.margin) push.x -= side_exposure(size.x - pos.x);
-            if (pos.y < coeffs_.margin) push.y += side_exposure(pos.y);
-            if (size.y - pos.y < coeffs_.margin) push.y -= side_exposure(size.y - pos.y);
+            if (use_exp || pos.x < coeffs_.margin) push.x += side_exposure(pos.x);
+            if (use_exp || size.x - pos.x < coeffs_.margin) push.x -= side_exposure(size.x - pos.x);
+            if (use_exp || pos.y < coeffs_.margin) push.y += side_exposure(pos.y);
+            if (use_exp || size.y - pos.y < coeffs_.margin) push.y -= side_exposure(size.y - pos.y);
             Vec2 shifted = pos + push * (coeffs_.inward_push_per_second * dt);
             shifted.x = std::clamp(shifted.x, 0.0f, size.x);
             shifted.y = std::clamp(shifted.y, 0.0f, size.y);

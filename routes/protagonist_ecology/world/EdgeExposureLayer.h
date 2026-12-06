@@ -16,6 +16,9 @@ public:
         float margin = 20.0f;
         float energy_drain_per_second = 0.08f;
         float inward_push_per_second = 0.0f;
+        // When > 0, use exponential decay exp(-dist/scale) instead of the hard
+        // linear cutoff at margin, so no accumulation ring forms at the boundary.
+        float push_decay_scale = 0.0f;
         bool push_predators = true;
     };
 
