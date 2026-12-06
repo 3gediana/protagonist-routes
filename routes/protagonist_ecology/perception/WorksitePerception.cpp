@@ -1,5 +1,6 @@
 #include "perception/WorksitePerception.h"
 
+#include "core/agent/Agent.h"
 #include "core/interfaces/IAgent.h"
 #include "core/interfaces/IWorld.h"
 #include "world/WorksiteLayer.h"
@@ -45,7 +46,10 @@ void WorksitePerception::sense(const IAgent& self, const IWorld& world, std::spa
         out[7] = nearest->required_stones > 0 ? expired_remaining_stones / static_cast<float>(nearest->required_stones) : 0.0f;
         return;
     }
-    if (require_visibility_ && !cue_active && dist > sense_radius_) {
+    const auto* concrete = dynamic_cast<const Agent*>(&self);
+    const float scale = concrete != nullptr ? concrete->senseRadiusScale() : 1.0f;
+    const float effective_radius = sense_radius_ * scale;
+    if (require_visibility_ && !cue_active && dist > effective_radius) {
         out[4] = 1.0f;
         return;
     }
@@ -53,7 +57,7 @@ void WorksitePerception::sense(const IAgent& self, const IWorld& world, std::spa
         out[0] = delta.x / dist;
         out[1] = delta.y / dist;
     }
-    out[2] = std::clamp(dist / (sense_radius_ > 0.0f ? sense_radius_ : 1.0f), 0.0f, 1.0f);
+    out[2] = std::clamp(dist / (effective_radius > 0.0f ? effective_radius : 1.0f), 0.0f, 1.0f);
     out[3] = in_target_site ? 1.0f : 0.0f;
     out[4] = nearest->completed ? 1.0f : 0.0f;
     out[5] = nearest->build_progress;
