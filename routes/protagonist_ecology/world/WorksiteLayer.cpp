@@ -268,29 +268,47 @@ void WorksiteLayer::updateStorageRetrievalProtection(IWorld& world) {
         const auto* object = objects_->findById(agent->carriedObject());
         if (object == nullptr) continue;
         carried_positions[object->id] = agent->position();
-        if (storage_inventory_object_ids_.contains(object->id)) {
-            storage_retrieval_protected_object_ids_.insert(object->id);
+        if (!storage_inventory_object_ids_.contains(object->id)
+            || storage_retrieval_protected_site_by_object_id_.contains(object->id)) {
+            continue;
+        }
+
+        std::size_t source_site_id = 0;
+        if (const auto home_it = storage_home_site_by_object_id_.find(object->id);
+            home_it != storage_home_site_by_object_id_.end()) {
+            source_site_id = home_it->second;
+        } else {
+            float best_dist_sq = 0.0f;
+            for (const auto& site : sites_) {
+                if (!site.completed || site.building_type != BuildingType::Storage) continue;
+                const float dist_sq = Vec2::distanceSquared(agent->position(), site.position);
+                if (dist_sq > site.radius * site.radius) continue;
+                if (source_site_id == 0 || dist_sq < best_dist_sq) {
+                    source_site_id = site.id;
+                    best_dist_sq = dist_sq;
+                }
+            }
+        }
+        if (source_site_id != 0) {
+            storage_retrieval_protected_site_by_object_id_[object->id] = source_site_id;
         }
     }
 
-    for (auto it = storage_retrieval_protected_object_ids_.begin(); it != storage_retrieval_protected_object_ids_.end();) {
-        const auto carried_it = carried_positions.find(*it);
+    for (auto it = storage_retrieval_protected_site_by_object_id_.begin(); it != storage_retrieval_protected_site_by_object_id_.end();) {
+        const auto carried_it = carried_positions.find(it->first);
         bool keep = carried_it != carried_positions.end();
         if (keep) {
-            bool inside_storage = false;
+            keep = false;
             for (const auto& site : sites_) {
-                if (!site.completed || site.building_type != BuildingType::Storage) continue;
-                if (Vec2::distanceSquared(carried_it->second, site.position) <= site.radius * site.radius) {
-                    inside_storage = true;
-                    break;
-                }
+                if (site.id != it->second || !site.completed || site.building_type != BuildingType::Storage) continue;
+                keep = Vec2::distanceSquared(carried_it->second, site.position) <= site.radius * site.radius;
+                break;
             }
-            keep = inside_storage;
         }
         if (keep) {
             ++it;
         } else {
-            it = storage_retrieval_protected_object_ids_.erase(it);
+            it = storage_retrieval_protected_site_by_object_id_.erase(it);
         }
     }
 }
@@ -348,7 +366,7 @@ void WorksiteLayer::absorbToCompletedStorages(IWorld& world) {
                 continue;
             }
 
-            if (storage_retrieval_protected_object_ids_.contains(object->id)) {
+            if (storage_retrieval_protected_site_by_object_id_.contains(object->id)) {
                 continue;
             }
 
@@ -359,6 +377,7 @@ void WorksiteLayer::absorbToCompletedStorages(IWorld& world) {
             object->velocity = kZeroVec2;
             object->pos = clampToWorld(site.position + Vec2{std::cos(angle) * radius, std::sin(angle) * radius}, world.size());
             object->carried = false;
+            storage_home_site_by_object_id_[object->id] = site.id;
             const bool net_new_storage_deposit = storage_rewarded_object_ids_.insert(object->id).second;
             const AgentId depositor = agent->id();
             agent->setCarriedObject(0);
@@ -529,6 +548,7 @@ void WorksiteLayer::absorbCarriedMaterials(IWorld& world) {
             object->velocity = kZeroVec2;
             object->pos = site.position;
             object->carried = true;
+            storage_home_site_by_object_id_.erase(object->id);
             const AgentId depositor = agent->id();
             agent->setCarriedObject(0);
 

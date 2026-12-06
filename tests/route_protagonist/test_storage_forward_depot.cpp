@@ -118,6 +118,59 @@ TEST(WorksiteStorageDepot, DepositsRemainPhysicallyRetrievableAndCreditedOnce) {
     EXPECT_EQ(worksites->totalStorageSticks(), 1u);
 }
 
+TEST(WorksiteStorageDepot, RetrievalProtectionIsSourceStorageSpecific) {
+    using namespace neuro;
+
+    World2D world(WorldId{3}, Vec2{50.0f, 50.0f});
+    world.addLayer(std::make_unique<ObjectLayer>(Vec2{50.0f, 50.0f}, 0));
+    world.addLayer(std::make_unique<AgentLayer>(-1.0e9f, 0.0f));
+
+    auto worksite_owned = std::make_unique<WorksiteLayer>(0, 6.0f, 5.0f, 0, 0, 0.10f, 0.0f, 1u);
+    auto* worksites = worksite_owned.get();
+    world.addLayer(std::move(worksite_owned));
+    worksites->spawnCompletedAt(Vec2{25.0f, 25.0f}, BuildingType::Storage);
+    worksites->spawnCompletedAt(Vec2{27.0f, 25.0f}, BuildingType::Storage);
+
+    auto* objects = world.getLayer<ObjectLayer>();
+    auto* agents = world.getLayer<AgentLayer>();
+    const ObjectId object_id = objects->nextId();
+    objects->objects().push_back(MovableObject{
+        object_id, Vec2{5.0f, 5.0f}, Vec2{0.0f, 0.0f}, 1.0f, ObjectType::Stick, false, false, 1});
+
+    auto agent_owned = makeStubAgent(AgentId{2}, Vec2{25.0f, 25.0f});
+    auto* agent = agent_owned.get();
+    agents->addAgent(std::move(agent_owned), world);
+
+    std::vector<WorksiteMaterialDeposited> deposits;
+    world.eventBus().subscribe(EventType::WorksiteMaterialDeposited, [&](const Event& evt) {
+        deposits.push_back(evt.payloadAs<WorksiteMaterialDeposited>());
+    });
+
+    auto* object = objects->findById(object_id);
+    object->carried = true;
+    agent->setCarriedObject(object_id);
+    worksites->tick(world, 0.1f);
+    world.eventBus().flush();
+    ASSERT_EQ(deposits.size(), 1u);
+    ASSERT_EQ(deposits[0].worksite_id, 1u);
+
+    object->carried = true;
+    agent->setCarriedObject(object_id);
+    agent->setPosition(Vec2{25.0f, 25.0f});
+    worksites->tick(world, 0.1f);
+    world.eventBus().flush();
+    ASSERT_TRUE(agent->isCarrying());
+
+    agent->setPosition(Vec2{31.0f, 25.0f});
+    worksites->tick(world, 0.1f);
+    world.eventBus().flush();
+
+    ASSERT_EQ(deposits.size(), 2u);
+    EXPECT_EQ(deposits[1].worksite_id, 2u);
+    EXPECT_FALSE(agent->isCarrying());
+    EXPECT_FALSE(object->carried);
+}
+
 TEST(NurseryPickupGatherCredit, SameObjectIsCreditedOnlyOncePerAgent) {
     using namespace neuro;
 
