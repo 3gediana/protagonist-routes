@@ -70,6 +70,7 @@ void SandboxStatusLayer::logStatus(const IWorld& world) const {
     std::size_t loose_stones_total = 0;
     std::size_t loose_heavy_stones_total = 0;
     std::size_t heavy_ready_max = 0;
+    std::size_t heavy_formable_objects = 0;
     std::size_t active_worksite_sticks = 0;
     std::size_t active_worksite_stones = 0;
     std::size_t stockpiled_spears = logistics_ != nullptr ? logistics_->stockpiledCount(ObjectType::Spear) : 0u;
@@ -96,15 +97,32 @@ void SandboxStatusLayer::logStatus(const IWorld& world) const {
                     ++loose_heavy_stones_total;
                     if (agents_ != nullptr) {
                         std::size_t nearby_helpers = 0;
+                        std::vector<const Agent*> nearby_protagonists;
                         for (const auto* agent : agents_->agents()) {
                             if (agent == nullptr || !agent->alive() || agent->isCarrying()) {
                                 continue;
                             }
                             if (Vec2::distanceSquared(agent->position(), object.pos) <= 7.5f * 7.5f) {
                                 ++nearby_helpers;
+                                if (agent->archetypeTag() == 0) {
+                                    nearby_protagonists.push_back(agent);
+                                }
                             }
                         }
                         heavy_ready_max = std::max(heavy_ready_max, nearby_helpers);
+                        bool formable = false;
+                        for (const auto* lifter : nearby_protagonists) {
+                            if (Vec2::distanceSquared(lifter->position(), object.pos) > 5.0f * 5.0f) continue;
+                            for (const auto* helper : nearby_protagonists) {
+                                if (helper != lifter
+                                    && Vec2::distanceSquared(helper->position(), lifter->position()) <= 6.0f * 6.0f) {
+                                    formable = true;
+                                    break;
+                                }
+                            }
+                            if (formable) break;
+                        }
+                        if (formable) ++heavy_formable_objects;
                     }
                 }
                 if (Vec2::distanceSquared(object.pos, base_->nestCenter()) <= near_nest_sq) {
@@ -164,7 +182,7 @@ void SandboxStatusLayer::logStatus(const IWorld& world) const {
         director_ != nullptr ? director_->stress() : 0.0f,
         director_ != nullptr ? director_->pendingCount() : 0u);
     LOG_INFO(
-        "SandboxDiag: tick={} deposits={} carry={} carry_stone={} carry_spear={} carry_heavy={} near={} stones_near={} path={} stones={} heavy_loose={} heavy_ready_max={} trees={} harvested={} spears={} dehydrated={} injured={} hydration={:.2f} health={:.2f} hunt_attempts={} hunt_successes={} chop_attempts={} chop_successes={} craft_attempts={} craft_successes={} throw_attempts={} throw_hits={} site_sticks={} site_stones={} site_progress={:.2f} fires={}",
+        "SandboxDiag: tick={} deposits={} carry={} carry_stone={} carry_spear={} carry_heavy={} near={} stones_near={} path={} stones={} heavy_loose={} heavy_ready_max={} heavy_formable={} trees={} harvested={} spears={} dehydrated={} injured={} hydration={:.2f} health={:.2f} hunt_attempts={} hunt_successes={} chop_attempts={} chop_successes={} craft_attempts={} craft_successes={} throw_attempts={} throw_hits={} site_sticks={} site_stones={} site_progress={:.2f} fires={}",
         world.currentTick(),
         logistics_ != nullptr ? logistics_->totalDeposits() : 0u,
         carrying_agents,
@@ -177,6 +195,7 @@ void SandboxStatusLayer::logStatus(const IWorld& world) const {
         loose_stones_total,
         loose_heavy_stones_total,
         heavy_ready_max,
+        heavy_formable_objects,
         available_trees,
         harvested_trees,
         stockpiled_spears,

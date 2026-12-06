@@ -87,14 +87,12 @@ void ThrowCarriedObjectCapability::apply(IAgent& agent, IWorld& world, std::span
     if (carried->type != ObjectType::Stone && carried->type != ObjectType::Spear && carried->type != ObjectType::Stick) {
         return;
     }
-    throw_attempts.fetch_add(1, std::memory_order_relaxed);
     // L6 R3 training audit (2026-05-25): per-agent ThrowAttempt counter
     // at slot 13 of the HRL goal table. Coupled with negative weight in
     // `reward.goal_completion.throw_attempt` to penalise wasted throws
     // (long_run #10 showed 8-22k throws/gen at 14% accuracy = mostly
     // misses). Unset (default 0) keeps existing training distributions
     // unchanged.
-    concrete->noteGoalCompletion(13);
 
     const float mag = std::sqrt(mag_sq);
     const Vec2 dir{outputs[0] / mag, outputs[1] / mag};
@@ -124,10 +122,21 @@ void ThrowCarriedObjectCapability::apply(IAgent& agent, IWorld& world, std::span
         }
     }
 
+    if ((carried->heavy || carried->carriers_required > 1) && carried->carried_since_seconds >= 0.0
+        && world.currentTimeSeconds() - carried->carried_since_seconds < 3.0) {
+        return;
+    }
+
+    throw_attempts.fetch_add(1, std::memory_order_relaxed);
+    concrete->noteGoalCompletion(13);
     carried->carried = false;
     carried->velocity = agent.velocity() + dir * throw_speed_;
     carried->pos = best_target != nullptr ? best_target->position() : agent.position() + dir * 2.0f;
-    concrete->setCarriedObject(0);
+    for (auto* carrier : agents->agents()) {
+        if (carrier != nullptr && carrier->carriedObject() == carried->id) {
+            carrier->setCarriedObject(0);
+        }
+    }
     concrete->setEnergy(concrete->energy() - energy_cost_ * dt);
 
     if (best_target != nullptr) {

@@ -148,7 +148,11 @@ void NurseryLogisticsLayer::depositObject(Agent& agent, MovableObject& object) {
     object.carried = false;
     object.velocity = kZeroVec2;
     object.pos = base_->stockpileCenter() + radialOffset(rng_, stockpile_snap_radius_);
-    agent.setCarriedObject(0);
+    for (auto* carrier : agents_->agents()) {
+        if (carrier != nullptr && carrier->carriedObject() == object.id) {
+            carrier->setCarriedObject(0);
+        }
+    }
     agent.setEnergy(agent.energy() + deposit_energy_bonus_);
     agent.addFitness(deposit_fitness_bonus_);
     ++total_deposits_;

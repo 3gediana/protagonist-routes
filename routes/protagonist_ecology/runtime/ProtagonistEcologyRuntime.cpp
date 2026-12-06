@@ -29,6 +29,7 @@
 #include "core/evolution/NeatEvolution.h"
 #include "core/world/World2D.h"
 #include "core/world/layers/AgentLayer.h"
+#include "core/world/layers/object/ObjectLayer.h"
 #include "core/world/layers/ResourceLayer.h"
 #include "core/world/layers/signal/SignalLayer.h"
 #include "runtime/headless/EvaluationPool.h"
@@ -166,6 +167,9 @@ struct TrainingParams {
     // worksite. WorksiteLayer emits the event only while that material is
     // still needed, so the reward is bounded and cannot be farmed after completion.
     float worksite_material_deposit_reward{0.0f};
+    float cooperative_team_reward{0.0f};
+    float cooperative_transport_progress_reward{0.0f};
+    float cooperative_ready_reward{0.0f};
     // L5 #11: hard "must build to survive" gate. When true, every
     // protagonist that finishes the episode without contributing to at
     // least one completed worksite receives a -must_build_penalty
@@ -366,6 +370,10 @@ struct BehaviorAccumulator {
     std::size_t storage_forwarded_deposits_total{0};
     std::size_t storage_forwarded_deposits_stick{0};
     std::size_t storage_forwarded_deposits_stone{0};
+    std::size_t cooperative_teams_formed_total{0};
+    std::size_t cooperative_worksite_deliveries_total{0};
+    std::size_t cooperative_delivery_participations_total{0};
+    double cooperative_team_seconds{0.0};
     std::size_t completed_worksites{0};
     std::size_t active_fires{0};
     std::size_t harvested_trees{0};
@@ -635,6 +643,9 @@ TrainingParams loadTrainingParams(const config::Config& config) {
     params.worksite_proximity_cap_seconds = config.getOr<float>("reward.worksite_proximity_cap_seconds", params.worksite_proximity_cap_seconds);
     params.worksite_completion_reward = config.getOr<float>("reward.worksite_completion_reward", params.worksite_completion_reward);
     params.worksite_material_deposit_reward = config.getOr<float>("reward.worksite_material_deposit_reward", params.worksite_material_deposit_reward);
+    params.cooperative_team_reward = config.getOr<float>("reward.cooperative_team_reward", params.cooperative_team_reward);
+    params.cooperative_transport_progress_reward = config.getOr<float>("reward.cooperative_transport_progress_reward", params.cooperative_transport_progress_reward);
+    params.cooperative_ready_reward = config.getOr<float>("reward.cooperative_ready_reward", params.cooperative_ready_reward);
     params.storage_deposit_reward = config.getOr<float>("reward.storage_deposit_reward", params.storage_deposit_reward);
     params.storage_forward_reward = config.getOr<float>("reward.storage_forward_reward", params.storage_forward_reward);
     params.object_drop_penalty = config.getOr<float>("reward.object_drop_penalty", params.object_drop_penalty);
@@ -1077,6 +1088,10 @@ void mergeBehaviorAccumulator(BehaviorAccumulator& dst, const BehaviorAccumulato
     dst.storage_retrievals_stick += src.storage_retrievals_stick;
     dst.storage_retrievals_stone += src.storage_retrievals_stone;
     dst.storage_forwarded_deposits_total += src.storage_forwarded_deposits_total;
+    dst.cooperative_teams_formed_total += src.cooperative_teams_formed_total;
+    dst.cooperative_worksite_deliveries_total += src.cooperative_worksite_deliveries_total;
+    dst.cooperative_delivery_participations_total += src.cooperative_delivery_participations_total;
+    dst.cooperative_team_seconds += src.cooperative_team_seconds;
     dst.storage_forwarded_deposits_stick += src.storage_forwarded_deposits_stick;
     dst.storage_forwarded_deposits_stone += src.storage_forwarded_deposits_stone;
     dst.completed_worksites += src.completed_worksites;
@@ -1803,6 +1818,7 @@ void evaluatePopulation(World2D& world,
         throw std::runtime_error("AgentLayer missing from protagonist training world");
     }
     auto* worksite_layer = world.getLayer<WorksiteLayer>();
+    auto* object_layer = world.getLayer<ObjectLayer>();
     auto* logistics_layer = world.getLayer<NurseryLogisticsLayer>();
     auto* campfire_layer = world.getLayer<CampfireLayer>();
     auto* signal_layer = world.getLayer<SignalLayer>();
@@ -2113,6 +2129,12 @@ void evaluatePopulation(World2D& world,
         [&](const events::Event& event) {
             tick_object_pickups.push_back(event.payloadAs<events::ObjectPickedUp>());
         });
+
+    std::unordered_map<std::uint64_t, std::vector<AgentId>> collective_carriers_by_object;
+    std::unordered_set<std::uint64_t> active_collective_objects;
+    std::unordered_set<std::uint64_t> cooperative_team_rewarded_objects;
+    std::unordered_set<std::uint64_t> cooperative_ready_rewarded_objects;
+    std::unordered_map<std::uint64_t, std::pair<std::size_t, float>> cooperative_best_worksite_distance;
 
     const SimTimeSeconds effective_substep_dt = std::max<SimTimeSeconds>(1.0e-3, params.substep_dt);
     SimTimeSeconds elapsed_seconds = 0.0;
@@ -2496,7 +2518,6 @@ void evaluatePopulation(World2D& world,
                             }
                         }
                     }
-                    auto* object_layer = world.getLayer<ObjectLayer>();
                     if (object_layer != nullptr) {
                         for (const auto& obj : object_layer->objects()) {
                             if (!obj.carried && Vec2::distanceSquared(agent_pos, obj.pos) <= 18.0f * 18.0f) {
@@ -2706,7 +2727,19 @@ void evaluatePopulation(World2D& world,
                         }
                     }
                     for (const auto& deposit : tick_deposits) {
-                        if (deposit.depositor != agent->id()) continue;
+                        const auto team_it = collective_carriers_by_object.find(deposit.object_id);
+                        const std::vector<AgentId>* team_members = &deposit.carrier_ids;
+                        if (team_members->empty() && team_it != collective_carriers_by_object.end()) {
+                            team_members = &team_it->second;
+                        }
+                        const bool team_member = std::find(team_members->begin(), team_members->end(), agent->id()) != team_members->end();
+                        const bool is_depositor = deposit.depositor == agent->id();
+                        if (!is_depositor && !team_member) continue;
+                        const bool cooperative_deposit = team_members->size() > 1;
+                        if (is_depositor && cooperative_deposit && deposit.required_for_active_site) {
+                            ++behavior.cooperative_worksite_deliveries_total;
+                            behavior.cooperative_delivery_participations_total += team_members->size();
+                        }
                         const char* kind = deposit.material_type == static_cast<std::uint8_t>(ObjectType::Stone)
                             ? "deposited_stone"
                             : "deposited_stick";
@@ -2715,13 +2748,16 @@ void evaluatePopulation(World2D& world,
                             if (out_worksite_materials != nullptr) {
                                 ++(*out_worksite_materials)[agent->genomeId()];
                             }
-                            ++behavior.worksite_material_deposits_total;
-                            if (deposit.material_type == static_cast<std::uint8_t>(ObjectType::Stone)) {
-                                ++behavior.worksite_material_deposits_stone;
-                            } else {
-                                ++behavior.worksite_material_deposits_stick;
+                            if (is_depositor) {
+                                ++behavior.worksite_material_deposits_total;
+                                if (deposit.material_type == static_cast<std::uint8_t>(ObjectType::Stone)) {
+                                    ++behavior.worksite_material_deposits_stone;
+                                } else {
+                                    ++behavior.worksite_material_deposits_stick;
+                                }
                             }
-                            if (deposit.object_id != 0
+                            if (is_depositor
+                                && deposit.object_id != 0
                                 && storage_sourced_object_ids.erase(deposit.object_id) > 0) {
                                 ++behavior.storage_forwarded_deposits_total;
                                 if (deposit.material_type == static_cast<std::uint8_t>(ObjectType::Stone)) {
@@ -2752,11 +2788,13 @@ void evaluatePopulation(World2D& world,
                                 if (!deposit.required_for_active_site
                                     && site.completed
                                     && site.building_type == BuildingType::Storage) {
-                                    ++behavior.storage_material_deposits_total;
-                                    if (deposit.material_type == static_cast<std::uint8_t>(ObjectType::Stone)) {
-                                        ++behavior.storage_material_deposits_stone;
-                                    } else {
-                                        ++behavior.storage_material_deposits_stick;
+                                    if (is_depositor) {
+                                        ++behavior.storage_material_deposits_total;
+                                        if (deposit.material_type == static_cast<std::uint8_t>(ObjectType::Stone)) {
+                                            ++behavior.storage_material_deposits_stone;
+                                        } else {
+                                            ++behavior.storage_material_deposits_stick;
+                                        }
                                     }
                                 }
                                 if (params.storage_deposit_reward > 0.0f
@@ -3472,6 +3510,125 @@ void evaluatePopulation(World2D& world,
                 entry.settled = true;
                 it = signal_response_ledger.erase(it);
             }
+        }
+
+        if (params.cooperative_ready_reward > 0.0f && object_layer != nullptr && agent_layer != nullptr) {
+            constexpr float kPickupRadius = 5.0f;
+            constexpr float kHelperRadius = 7.5f;
+            constexpr float kMaxPairDistance = 6.0f;
+            for (const auto& object : object_layer->objects()) {
+                if (!object.heavy || object.carried || object.carriers_required != 2
+                    || cooperative_ready_rewarded_objects.contains(object.id)) {
+                    continue;
+                }
+                std::vector<Agent*> nearby;
+                for (auto* candidate : agent_layer->agents()) {
+                    if (candidate == nullptr || !candidate->alive() || candidate->isCarrying()
+                        || candidate->archetypeTag() != 0 || !protagonist_ids.contains(candidate->genomeId())) {
+                        continue;
+                    }
+                    if (Vec2::distanceSquared(candidate->position(), object.pos) <= kHelperRadius * kHelperRadius) {
+                        nearby.push_back(candidate);
+                    }
+                }
+                bool formed_opportunity = false;
+                for (auto* lifter : nearby) {
+                    if (Vec2::distanceSquared(lifter->position(), object.pos) > kPickupRadius * kPickupRadius) {
+                        continue;
+                    }
+                    for (auto* helper : nearby) {
+                        if (helper == lifter) continue;
+                        if (Vec2::distanceSquared(helper->position(), lifter->position()) <= kMaxPairDistance * kMaxPairDistance) {
+                            const double amount = params.cooperation_weight * static_cast<double>(params.cooperative_ready_reward);
+                            lifter->addFitness(amount);
+                            helper->addFitness(amount);
+                            behavior.reward_construction_sum += amount * 2.0;
+                            cooperative_ready_rewarded_objects.insert(object.id);
+                            formed_opportunity = true;
+                            break;
+                        }
+                    }
+                    if (formed_opportunity) break;
+                }
+            }
+        }
+
+        {
+            std::unordered_map<std::uint64_t, std::vector<AgentId>> next_carriers;
+            std::unordered_map<std::uint64_t, std::vector<AgentId>> candidates;
+            for (auto* carrier : agent_layer->agents()) {
+                if (carrier != nullptr && carrier->alive() && carrier->isCarrying()) {
+                    candidates[carrier->carriedObject()].push_back(carrier->id());
+                }
+            }
+            for (auto& [object_id, carriers] : candidates) {
+                const auto* object = object_layer != nullptr ? object_layer->findById(object_id) : nullptr;
+                if (object == nullptr) continue;
+                const std::size_t required = object->carriers_required == 0 ? 1 : object->carriers_required;
+                if ((!object->heavy && required <= 1) || carriers.size() < required) continue;
+                next_carriers[object_id] = carriers;
+                behavior.cooperative_team_seconds += dt_seconds;
+                const bool newly_active = active_collective_objects.insert(object_id).second;
+                if (newly_active) {
+                    ++behavior.cooperative_teams_formed_total;
+                }
+
+                const auto award_team = [&](double amount) {
+                    if (amount == 0.0) return;
+                    for (const AgentId carrier_id : carriers) {
+                        for (auto* carrier : agent_layer->agents()) {
+                            if (carrier == nullptr || carrier->id() != carrier_id || !carrier->alive()
+                                || !protagonist_ids.contains(carrier->genomeId())) {
+                                continue;
+                            }
+                            carrier->addFitness(amount);
+                            behavior.reward_construction_sum += amount;
+                            break;
+                        }
+                    }
+                };
+                if (newly_active
+                    && params.cooperative_team_reward > 0.0f
+                    && cooperative_team_rewarded_objects.insert(object_id).second) {
+                    award_team(params.cooperation_weight * static_cast<double>(params.cooperative_team_reward));
+                }
+
+                if (params.cooperative_transport_progress_reward > 0.0f && worksite_layer != nullptr) {
+                    float best_site_distance = std::numeric_limits<float>::infinity();
+                    std::size_t best_site_id = 0;
+                    for (const auto& site : worksite_layer->sites()) {
+                        if (!site.active || site.completed || site.stored_stones >= site.required_stones) {
+                            continue;
+                        }
+                        const float distance = std::sqrt(Vec2::distanceSquared(object->pos, site.position));
+                        if (distance < best_site_distance) {
+                            best_site_distance = distance;
+                            best_site_id = site.id;
+                        }
+                    }
+                    if (std::isfinite(best_site_distance)) {
+                        auto [best_it, inserted] = cooperative_best_worksite_distance.emplace(
+                            object_id, std::pair{best_site_id, best_site_distance});
+                        if (inserted || best_it->second.first != best_site_id) {
+                            best_it->second = {best_site_id, best_site_distance};
+                        } else if (best_site_distance < best_it->second.second) {
+                            const float improvement = best_it->second.second - best_site_distance;
+                            best_it->second.second = best_site_distance;
+                            award_team(params.cooperation_weight
+                                * static_cast<double>(params.cooperative_transport_progress_reward)
+                                * static_cast<double>(improvement));
+                        }
+                    }
+                }
+            }
+            for (auto it = active_collective_objects.begin(); it != active_collective_objects.end(); ) {
+                if (!next_carriers.contains(*it)) {
+                    it = active_collective_objects.erase(it);
+                } else {
+                    ++it;
+                }
+            }
+            collective_carriers_by_object = std::move(next_carriers);
         }
 
         if (trace_recorder != nullptr) {
@@ -4505,6 +4662,7 @@ int ProtagonistEcologyRuntime::runTraining() {
                  << "storage_material_deposits_total,storage_material_deposits_stick,storage_material_deposits_stone,"
                  << "storage_retrievals_total,storage_retrievals_stick,storage_retrievals_stone,"
                  << "storage_forwarded_deposits_total,storage_forwarded_deposits_stick,storage_forwarded_deposits_stone,"
+                 << "cooperative_teams_formed_total,cooperative_worksite_deliveries_total,cooperative_delivery_participations_total,cooperative_team_seconds,"
                  << "completed_worksites,worksite_completion_events,active_fires,chop_attempts,chop_successes,"
                  << "craft_attempts,craft_successes,throw_attempts,throw_hits,hunt_attempts,hunt_successes,"
                  << "drank_water_events,signal_emits,signal_response_events,signal_co_attendance,cooperative_co_presence_seconds,"
@@ -5189,6 +5347,10 @@ int ProtagonistEcologyRuntime::runTraining() {
             behavior.storage_retrievals_stick += r.behavior.storage_retrievals_stick;
             behavior.storage_retrievals_stone += r.behavior.storage_retrievals_stone;
             behavior.storage_forwarded_deposits_total += r.behavior.storage_forwarded_deposits_total;
+            behavior.cooperative_teams_formed_total += r.behavior.cooperative_teams_formed_total;
+            behavior.cooperative_worksite_deliveries_total += r.behavior.cooperative_worksite_deliveries_total;
+            behavior.cooperative_delivery_participations_total += r.behavior.cooperative_delivery_participations_total;
+            behavior.cooperative_team_seconds += r.behavior.cooperative_team_seconds;
             behavior.storage_forwarded_deposits_stick += r.behavior.storage_forwarded_deposits_stick;
             behavior.storage_forwarded_deposits_stone += r.behavior.storage_forwarded_deposits_stone;
             behavior.completed_worksites += r.behavior.completed_worksites;
@@ -5744,6 +5906,10 @@ int ProtagonistEcologyRuntime::runTraining() {
                      << behavior.storage_forwarded_deposits_total << ','
                      << behavior.storage_forwarded_deposits_stick << ','
                      << behavior.storage_forwarded_deposits_stone << ','
+                     << behavior.cooperative_teams_formed_total << ','
+                     << behavior.cooperative_worksite_deliveries_total << ','
+                     << behavior.cooperative_delivery_participations_total << ','
+                     << behavior.cooperative_team_seconds << ','
                      << behavior.completed_worksites << ','
                      << behavior.worksite_completion_events << ','
                      << behavior.active_fires << ','

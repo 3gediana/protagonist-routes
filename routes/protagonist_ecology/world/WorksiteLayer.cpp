@@ -441,11 +441,17 @@ void WorksiteLayer::absorbToCompletedStorages(IWorld& world) {
             object->carried = false;
             const bool net_new_storage_deposit = storage_rewarded_object_ids_.insert(object->id).second;
             const AgentId depositor = agent->id();
-            agent->setCarriedObject(0);
+            std::vector<AgentId> carrier_ids;
+            for (auto* carrier : agents_->agents()) {
+                if (carrier != nullptr && carrier->carriedObject() == object->id) {
+                    carrier_ids.push_back(carrier->id());
+                    carrier->setCarriedObject(0);
+                }
+            }
 
             world.eventBus().publish(events::Event{
                 events::EventType::WorksiteMaterialDeposited,
-                events::WorksiteMaterialDeposited{depositor, site.id, material_type, now, false, net_new_storage_deposit, object->id},
+                events::WorksiteMaterialDeposited{depositor, site.id, material_type, now, false, net_new_storage_deposit, object->id, carrier_ids},
                 now_tick,
                 now});
         }
@@ -701,11 +707,17 @@ void WorksiteLayer::absorbCarriedMaterials(IWorld& world) {
             object->pos = site.position;
             object->carried = true;
             const AgentId depositor = agent->id();
-            agent->setCarriedObject(0);
+            std::vector<AgentId> carrier_ids;
+            for (auto* carrier : agents_->agents()) {
+                if (carrier != nullptr && carrier->carriedObject() == object->id) {
+                    carrier_ids.push_back(carrier->id());
+                    carrier->setCarriedObject(0);
+                }
+            }
 
             world.eventBus().publish(events::Event{
                 events::EventType::WorksiteMaterialDeposited,
-                events::WorksiteMaterialDeposited{depositor, site.id, material_type, now, true, true, object->id},
+                events::WorksiteMaterialDeposited{depositor, site.id, material_type, now, true, true, object->id, carrier_ids},
                 now_tick,
                 now});
         }
