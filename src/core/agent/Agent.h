@@ -233,6 +233,11 @@ public:
     bool isInCave() const { return is_in_cave_; }
     void setInCave(bool v) { is_in_cave_ = v; }
 
+    // Aerial locomotion is a persistent body-plan property: flying agents may
+    // pass over cave terrain but are never inside the cave volume.
+    bool isAerial() const { return aerial_locomotion_; }
+    void setAerial(bool v) { aerial_locomotion_ = v; }
+
     // ---- L2.2 homeostatic drive state v2 (SPECIES_DIFFERENTIATION_SPEC.md § 2) ----
     // Five drives per Hull / Barto IMRL / City Univ eLife 2014 / HAL HRL 2021.
     // Reward formula (per spec § 2.2):
@@ -476,6 +481,7 @@ private:
     SimTimeSeconds digest_satiety_until_seconds_ = -1.0;
     float scavenge_efficiency_ = 1.0f;
     bool is_in_cave_ = false;
+    bool aerial_locomotion_ = false;
     // L2.2 homeostatic drive state
     DriveState drives_{};
     DriveSetpoints drive_setpoints_{};
