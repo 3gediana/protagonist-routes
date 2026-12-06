@@ -888,7 +888,6 @@ std::unique_ptr<Agent> makeNeatSpeciesAgent(AgentId id,
             agent->addCapability(std::make_unique<MoveCapability>(2.3f, 0.005f, 0.0011f, 20, false, config.movement_velocity_inertia));
             agent->addCapability(std::make_unique<EatCapability>(3.5f, 44.0f));
             agent->addCapability(std::make_unique<FleeCapability>(6.0f, 1.0f, 0.012f, prey_flee_params));
-            agent->addCapability(std::make_unique<CaveHideCapability>());
             // outputs: Move 2 + Eat 0 + Flee 1 + CaveHide 0 = 3
             break;
 
@@ -977,13 +976,17 @@ std::unique_ptr<Agent> makeNeatSpeciesAgent(AgentId id,
             agent->addCapability(std::make_unique<MoveCapability>(2.8f, 0.003f, 0.0008f, 20, false, config.movement_velocity_inertia));  // very fast
             agent->addCapability(std::make_unique<EatCapability>(3.0f, 38.0f));
             agent->addCapability(std::make_unique<FleeCapability>(8.0f, 1.2f, 0.010f, prey_flee_params));
-            agent->addCapability(std::make_unique<CaveHideCapability>());
             // outputs: Move 2 + Eat 0 + Flee 1 + CaveHide 0 = 3
             break;
 
         default:
             throw std::runtime_error("makeNeatSpeciesAgent: unsupported archetype");
     }
+
+    // Passive cave occupancy tracking is species-neutral: predators that enter
+    // a cave must count as inside observers, and cave occupants are hidden
+    // from outside observers regardless of role.
+    agent->addCapability(std::make_unique<CaveHideCapability>());
 
     // L5 #9: DNC memory write (last to match the dim summation order in
     // backgroundOutputDim()). consumedOutputs() = interfaceDim.
@@ -1102,6 +1105,7 @@ std::unique_ptr<Agent> makeBackgroundForager(AgentId id,
     agent->addCapability(std::make_unique<DriveTickCapability>(/*sense_radius=*/18.0f));
     // L1 (Final Blueprint): thermal regulation R-001 for forager.
     agent->addCapability(std::make_unique<ThermalTickCapability>());
+    agent->addCapability(std::make_unique<CaveHideCapability>());
     return agent;
 }
 
@@ -1154,6 +1158,7 @@ std::unique_ptr<Agent> makeBackgroundPredator(AgentId id,
     agent->addCapability(std::make_unique<DriveTickCapability>(/*sense_radius=*/18.0f));
     // L1 (Final Blueprint): thermal regulation R-001 for predator.
     agent->addCapability(std::make_unique<ThermalTickCapability>());
+    agent->addCapability(std::make_unique<CaveHideCapability>());
     return agent;
 }
 
