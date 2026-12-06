@@ -465,6 +465,13 @@ ProtagonistEcologyConfig ProtagonistEcologyConfig::fromConfig(const config::Conf
     out.protagonist.hunger_forage_seek_speed = config.getOr<float>("population.protagonist.hunger_forage_seek_speed", out.protagonist.hunger_forage_seek_speed);
     out.protagonist.hunger_forage_cost = config.getOr<float>("population.protagonist.hunger_forage_cost", out.protagonist.hunger_forage_cost);
     out.protagonist.hunger_forage_energy_threshold = config.getOr<float>("population.protagonist.hunger_forage_energy_threshold", out.protagonist.hunger_forage_energy_threshold);
+    out.protagonist.mate_seek_enabled = config.getOr<bool>("population.protagonist.mate_seek_enabled", out.protagonist.mate_seek_enabled);
+    out.protagonist.mate_seek_sense_radius = config.getOr<float>("population.protagonist.mate_seek_sense_radius", out.protagonist.mate_seek_sense_radius);
+    out.protagonist.mate_seek_local_radius = config.getOr<float>("population.protagonist.mate_seek_local_radius", out.protagonist.mate_seek_local_radius);
+    out.protagonist.mate_seek_speed = config.getOr<float>("population.protagonist.mate_seek_speed", out.protagonist.mate_seek_speed);
+    out.protagonist.mate_seek_cost = config.getOr<float>("population.protagonist.mate_seek_cost", out.protagonist.mate_seek_cost);
+    out.protagonist.mate_seek_threat_abort_radius = config.getOr<float>("population.protagonist.mate_seek_threat_abort_radius", out.protagonist.mate_seek_threat_abort_radius);
+    out.protagonist.mate_seek_min_energy = config.getOr<float>("population.protagonist.mate_seek_min_energy", out.protagonist.mate_seek_min_energy);
     out.protagonist.chop_radius = config.getOr<float>("population.protagonist.chop_radius", out.protagonist.chop_radius);
     out.protagonist.chop_damage = config.getOr<float>("population.protagonist.chop_damage", out.protagonist.chop_damage);
     out.protagonist.chop_energy_cost = config.getOr<float>("population.protagonist.chop_energy_cost", out.protagonist.chop_energy_cost);

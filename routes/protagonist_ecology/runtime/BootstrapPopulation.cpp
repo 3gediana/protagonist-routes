@@ -598,6 +598,15 @@ std::unique_ptr<Agent> makeProtagonistAgent(AgentId id,
             config.protagonist.hunger_forage_cost,
             config.protagonist.hunger_forage_energy_threshold));
     }
+    if (config.protagonist.mate_seek_enabled) {
+        agent->addCapability(std::make_unique<MateSeekCapability>(
+            config.protagonist.mate_seek_sense_radius,
+            config.protagonist.mate_seek_local_radius,
+            config.protagonist.mate_seek_speed,
+            config.protagonist.mate_seek_cost,
+            config.protagonist.mate_seek_threat_abort_radius,
+            config.protagonist.mate_seek_min_energy));
+    }
     agent->addCapability(std::make_unique<EatCapability>(kEatRadius, kEatRate));
     if (config.signal.enabled) {
         agent->addCapability(std::make_unique<EmitSignalCapability>(
