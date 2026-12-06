@@ -68,6 +68,7 @@ set(PROTAGONIST_ECOLOGY_ROUTE_SOURCES
     runtime/TraceRecorder.cpp
     runtime/TripleWorldRuntime.cpp
     world/BackgroundMemoryLayer.cpp
+    world/CollectiveCarriageLayer.cpp
     world/BaseLayer.cpp
     world/CampfireLayer.cpp
     world/TerritoryMarkLayer.cpp

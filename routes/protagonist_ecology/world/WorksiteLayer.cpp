@@ -441,7 +441,11 @@ void WorksiteLayer::absorbToCompletedStorages(IWorld& world) {
             object->carried = false;
             const bool net_new_storage_deposit = storage_rewarded_object_ids_.insert(object->id).second;
             const AgentId depositor = agent->id();
-            agent->setCarriedObject(0);
+            for (auto* carrier : agents_->agents()) {
+                if (carrier != nullptr && carrier->carriedObject() == object->id) {
+                    carrier->setCarriedObject(0);
+                }
+            }
 
             world.eventBus().publish(events::Event{
                 events::EventType::WorksiteMaterialDeposited,
@@ -701,7 +705,11 @@ void WorksiteLayer::absorbCarriedMaterials(IWorld& world) {
             object->pos = site.position;
             object->carried = true;
             const AgentId depositor = agent->id();
-            agent->setCarriedObject(0);
+            for (auto* carrier : agents_->agents()) {
+                if (carrier != nullptr && carrier->carriedObject() == object->id) {
+                    carrier->setCarriedObject(0);
+                }
+            }
 
             world.eventBus().publish(events::Event{
                 events::EventType::WorksiteMaterialDeposited,

@@ -11,29 +11,47 @@
 
 #include <algorithm>
 #include <cmath>
+#include <vector>
 
 namespace neuro::routes::protagonist {
 
 namespace {
 
-bool canCoordinateHeavyPickup(const Agent* concrete, const MovableObject& object, const AgentLayer* agent_layer, float pick_radius) {
+std::vector<Agent*> heavyPickupHelpers(Agent* concrete,
+                                       const MovableObject& object,
+                                       AgentLayer* agent_layer,
+                                       float pick_radius) {
+    std::vector<Agent*> helpers;
     if (!object.heavy || object.carriers_required <= 1 || agent_layer == nullptr) {
-        return true;
+        return helpers;
     }
 
-    std::size_t nearby_carriers = 0;
-    for (const Agent* a : agent_layer->agents()) {
-        if (a == concrete || !a->alive() || a->isCarrying()) {
+    const float radius = pick_radius * 1.5f;
+    const float radius_sq = radius * radius;
+    for (Agent* a : agent_layer->agents()) {
+        if (a == concrete || a == nullptr || !a->alive() || a->isCarrying() || a->archetypeTag() != 0) {
             continue;
         }
-        const float dx = a->position().x - object.pos.x;
-        const float dy = a->position().y - object.pos.y;
-        if (std::sqrt(dx * dx + dy * dy) < pick_radius * 1.5f) {
-            ++nearby_carriers;
+        if (Vec2::distanceSquared(a->position(), object.pos) <= radius_sq) {
+            helpers.push_back(a);
         }
     }
+    std::sort(helpers.begin(), helpers.end(), [&](const Agent* lhs, const Agent* rhs) {
+        return Vec2::distanceSquared(lhs->position(), object.pos)
+            < Vec2::distanceSquared(rhs->position(), object.pos);
+    });
+    const std::size_t needed = object.carriers_required - 1;
+    if (helpers.size() > needed) {
+        helpers.resize(needed);
+    }
+    return helpers;
+}
 
-    return nearby_carriers >= object.carriers_required - 1;
+bool canCoordinateHeavyPickup(Agent* concrete, const MovableObject& object, AgentLayer* agent_layer, float pick_radius) {
+    if (!object.heavy || object.carriers_required <= 1) {
+        return true;
+    }
+    return heavyPickupHelpers(concrete, object, agent_layer, pick_radius).size() >= object.carriers_required - 1;
 }
 
 }  // namespace
@@ -114,6 +132,12 @@ void NurseryPickUpCapability::apply(IAgent& agent, IWorld& world, std::span<cons
     obj->carried = true;
     concrete->setCarriedObject(obj->id);
     concrete->setEnergy(concrete->energy() - energy_cost_);
+    if (obj->heavy && obj->carriers_required > 1) {
+        for (Agent* helper : heavyPickupHelpers(concrete, *obj, agent_layer, pick_radius_)) {
+            helper->setCarriedObject(obj->id);
+            helper->setEnergy(helper->energy() - energy_cost_ * 0.5f);
+        }
+    }
     next_allowed_time_seconds_ = world.currentTimeSeconds() + action_cooldown_seconds_;
     // L2.7 v13 HRL sub-reward: GatherStick (GoalType=3) / GatherStone (4).
     // Retrieval from the base stockpile or a completed Storage depot is logistics,
