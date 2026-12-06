@@ -400,7 +400,7 @@ dropout50 checkpoint 关闭 assist 后，行为保留但变弱：CTM 5 代 `14` 
 
 但 last5 只有 `2` 次送料、`0` completion、`0` craft：行为在继续进化中衰退。这是当前最重要的负结果之一——不是“完全学不会”，而是**学会过，却没有被 fitness 稳定保留**。这比单纯速度或容量问题更指向奖励/选择压力错位。
 
-另一个严格性问题也已经修正：dense64 只有约 `46k` 参数，而 CTM h256 约 `367k`，所以 dense64 不是公平容量对照。最初我以为 dense512 和 CTM h256 参数量恰好相同，但这是启动日志 bug：日志总是构造 dense probe。直接解析 checkpoint 后，CTM h256 实际只有 `110094` 个可进化参数，而 dense512 是 `367477`。因此 dense512 是 **3.3 倍大容量对照**，不是等参数对照。
+另一个严格性问题也已经修正：dense64 只有约 `46k` 参数，而 CTM h256 约 `110k`，所以 dense64 不是公平容量对照。最初我以为 dense512 和 CTM h256 参数量恰好相同，但这是启动日志 bug：日志总是构造 dense probe。直接解析 checkpoint 后，CTM h256 实际只有 `110094` 个可进化参数，而 dense512 是 `367477`。因此 dense512 是 **3.3 倍大容量对照**，不是等参数对照。
 
 ### dense512 大容量 fresh no-assist 对照（seed111）
 
@@ -423,6 +423,14 @@ dropout50 checkpoint 关闭 assist 后，行为保留但变弱：CTM 5 代 `14` 
 
 同时也要保留两个边界：第一，这仍是单 seed；第二，CTM 的 last5 行为也衰退，所以“能学会”不等于“会被当前奖励稳定保留”。下一步有两条：一是 reward-aligned scratch，测试能否把已出现的行为稳定下来；二是 dense153 等参数对照，因为 dense 公式约为 `717H+373`，H=153 时参数量几乎正好等于 CTM h256 的 `110094`。
 
+## reward-aligned fresh no-assist scratch（seed112）与方向修正
+
+在 fresh no-assist 基础上，我把 reward 更明确地压向目标行为：food 从 `2` 降到 `1`，communication 从 `4` 降到 `1`，hunt goal 从 `2` 降到 `0.5`，throw penalty 加强，同时给 gather/craft/build/completion 更高权重。20 代结果：总计 `58` 次真实送料、`8` 次 strict completion、`156` 次入库、`15` 次 craft、`223` 存活。总量与未对齐版本接近，但 last5 明显改善：对齐版 last5 是 `17` 送料 / `1` completion / `58` 入库 / `6` craft / `60` 存活；未对齐版 last5 是 `2 / 0 / 18 / 0 / 46`。这说明 reward alignment 确实提高了建设链在后期的保留率，但还不是稳定解决：gen14 曾单代 `12` 送料 / `4` completion，gen16–19 又明显回落。
+
+用户随后明确指出：研究方向不应该继续围绕“证明原生记忆比 dense 强”打转，最终目标是训练出有组织、有纪律、看起来生机勃勃的世界。检查共享 board 后，另外两个 session 已分别认领 broad living-world/social-ecology 和 environmental-accessibility vibrancy，因此本 session 把方向收窄为 **strict 建设链课程 → 去脚手架自治**：采集、入库、分工送料、共同 assembly、craft、存活，以及这些行为在 scaffold 撤掉后的保留。
+
+为此新增了 generation-dependent goal-action assist fadeout：配置可设置初始 assist 概率、最终概率和衰减代数，训练过程中每一代自动降低执行辅助。新训练 `protagonist_ecology_ctm_h256_fadecolony_seed113.toml` 采用 24 代、500 tick、12 protagonists、初始 assist `0.6`、16 代线性衰减到 `0`，并把 reward 更强地压向 gather/deposit/completion/craft。它的目标不是再做架构对照，而是测试能否训练出在辅助消失后仍保留建设组织的群体。
+
 ## 诚实结论
 
-本轮 CTM-lite 是成功的工程原型和失败的强性能声明：它证明了低成本 recurrent memory 可以接入 PE 并训练，但没有证明它在当前生态任务中比 dense 更能产生像样群体行为。当前最像瓶颈的不是脑容量，而是任务/奖励/世界执行层没有给记忆型行为足够的可学习回报。此前的“建设发生”很大一部分是被动吸收造成的归因假象；strict 模式下真实材料交付几乎为零。因此下一步必须先修复建设链的可学习性和归因，再谈记忆架构优势。
+CTM-lite 目前不是“已经成功的原生记忆胜利”，也不应再把主要精力花在 dense 对照上。已经确定的事实是：strict 建设链能够真实发生；CTM 在规则高层 GoalManager + easy/preactivated 课程下能形成采集、送料、多人 assembly、craft 和较高存活；reward alignment 能改善后期保留，但仍不稳定。最重要的未解决问题已经从“CTM 是否比 dense 强”转为：**怎样让目标生态行为在 scaffold 撤掉后仍被选择和保留，并进一步融入一个更大、更生动、多物种持续运转的世界**。下一步优先看 fadeout colony 的后 8 代无辅助表现，再把成功 checkpoint 迁移到更少 preactivation、更接近正常材料需求的硬环境。
