@@ -180,6 +180,10 @@ struct TrainingParams {
     // Scaled by cooperation_weight so it lives in the same Layer 5
     // reward family as worksite_proximity_reward and joint_hunt_reward.
     float storage_deposit_reward{0.0f};
+    // One-shot reward for delivering a manually storage-sourced object into
+    // an active worksite. This closes the depot logistics loop instead of
+    // rewarding warehousing as a terminal action.
+    float storage_forward_reward{0.0f};
     // Penalty charged for every raw ObjectDropped event. Useful deposits
     // still net positive because their destination rewards are much larger,
     // while pick/drop oscillation becomes directly maladaptive instead of
@@ -632,6 +636,7 @@ TrainingParams loadTrainingParams(const config::Config& config) {
     params.worksite_completion_reward = config.getOr<float>("reward.worksite_completion_reward", params.worksite_completion_reward);
     params.worksite_material_deposit_reward = config.getOr<float>("reward.worksite_material_deposit_reward", params.worksite_material_deposit_reward);
     params.storage_deposit_reward = config.getOr<float>("reward.storage_deposit_reward", params.storage_deposit_reward);
+    params.storage_forward_reward = config.getOr<float>("reward.storage_forward_reward", params.storage_forward_reward);
     params.object_drop_penalty = config.getOr<float>("reward.object_drop_penalty", params.object_drop_penalty);
     params.shelter_camp_reward = config.getOr<float>("reward.shelter_camp_reward", params.shelter_camp_reward);
     params.shelter_camp_predator_radius = config.getOr<float>("reward.shelter_camp_predator_radius", params.shelter_camp_predator_radius);
@@ -2727,6 +2732,10 @@ void evaluatePopulation(World2D& world,
                                     ++behavior.storage_forwarded_deposits_stone;
                                 } else {
                                     ++behavior.storage_forwarded_deposits_stick;
+                                }
+                                if (params.storage_forward_reward > 0.0f) {
+                                    add_reward_component(params.cooperation_weight
+                                            * static_cast<double>(params.storage_forward_reward), behavior.reward_construction_sum);
                                 }
                             }
                         }
