@@ -639,3 +639,11 @@ seed126 从 colonyexpand `checkpoint_gen203` 的无 archive 副本恢复，因 b
 库存证据不再只是计数：gen223 ep0 `stockpiled_total` 平均 `4.49`、峰值 `14`（stick 峰值 `14`、stone 峰值 `10`），而 seed125 后期多个 episode 的均值常低于 `1`。gen222 ep0 trace 里 protagonist `11/2/1` 分别补 stick/stone， protagonists `10/1/2` 共同 assembly 建成 Wall，随后 protagonist `10` 立刻给下一个 Shelter 工地送 stone。gen222 ep1 则是 protagonists `5/9` 共同建成后，`9` 马上转向下一工地。
 
 需要保留一个方法学 caveat：这轮同时提高入库 reward 并重置 archive，因此不能把全部提升单独归因于库存塑形；也可能包含 archive reset 后重新适应的成分。不过从目标导向看，结果第一次同时满足“更高 completion、更高 delivery、更高 survival、可见库存缓冲”，说明 inventory logistics 是 colony organization 的关键机制之一。下一步 seed127 已把材料需求升到 `4 stick + 2 stone`，测试这条 lineage 是否能承受接近原始规模的建设成本。
+
+### seed127：4 stick + 2 stone 重材料需求下的多人集中施工
+
+seed127 从 inventoryshape `checkpoint_gen223` 恢复，保持库存塑形与 6 槽位 mixed-type colony，把每个 worksite 需求提高到 `4 stick + 2 stone`。gen224–243 结果：`186` 次真实送料、`17` 次 strict completion、`29/40` 个 nonzero-delivery episodes、`286` 次入库、`419/480` survivor-episodes。completion 分布于 gen224/225/228/229/230/231/234/236/237/241/242；gen230 ep0 甚至交付 `12 stick + 8 stone` 并完成 3 个工地。
+
+最强 trace 是 gen242 ep1： protagonists `3/5/6/7/8` 先后送齐 `4 stick + 2 stone`，随后 `2/4/5/6/7/8/11/12` 八个主角同时在工地内 assembly，约 `0.6s` 建成 Storage。之后 protagonists `3/5/8/12` 等又为第二个工地补齐 `4 stick + 2 stone`，`5/6/7/12` 四人 assembly，约 `1.2s` 建成 Wall。随后 agents 还继续向第三个工地送 stone，且 completed Storage 继续吸收多余 stone。这是目前最强的“多人采集—补料—集结施工—连续转向下一工地”证据。
+
+稳定性仍不能夸大：gen238–240 出现明显低谷，多个 episode 为 0 送料/0 completion；gen241–242 又恢复并出现双 completion。最后 5 代合计 `38` 送料、`4` completion、`7/10` nonzero episodes。结论是能力已经真实存在且能达到重材料需求，但还没有固定为每个 episode 都可靠的稳定政策。seed128 已从 gen243 checkpoint 继续同条件训练，专门测试稳定性而不是继续加新机制。
