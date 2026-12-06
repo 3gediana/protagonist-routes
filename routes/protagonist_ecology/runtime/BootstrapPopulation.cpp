@@ -1394,9 +1394,11 @@ void seedTrainingPopulation(World2D& world,
     for (const auto& species : background_species) {
         if (species.population == nullptr) continue;
         std::size_t max_living = 0;
+        std::size_t configured_count = 0;
         for (const auto& slot : config.background.slots) {
             if (parseSpeciesArchetype(slot.archetype) == species.archetype) {
                 max_living = slot.max_living;
+                configured_count = slot.count;
                 break;
             }
         }
@@ -1410,6 +1412,26 @@ void seedTrainingPopulation(World2D& world,
             // L4: archive genome clone for in-world reproduction.
             agent->setGenomeArchive(genome->clone());
             agent_layer->addAgent(std::move(agent), world);
+        }
+        // Sexual species trapped in a death spiral cannot recover on their
+        // own: when the resumed pool is smaller than the configured founding
+        // count, fewer individuals spawn than mating requires (one lone apex
+        // predator can never find a mate). Top up with clones of pool genomes
+        // up to min(count, max_living); offspring mutation re-diversifies them.
+        const std::size_t floor_count = std::min<std::size_t>(
+            configured_count, max_living > 0 ? max_living : configured_count);
+        if (spawned < floor_count && !species.population->empty()) {
+            std::size_t cycle = 0;
+            while (spawned < floor_count) {
+                const auto& genome = (*species.population)[cycle % species.population->size()];
+                if (genome == nullptr) break;
+                ++cycle;
+                ++spawned;
+                auto agent = makeBackgroundAgent(AgentId{next_agent_id++}, species.archetype, *genome, config, rng);
+                stampLifecycleAndLineage(*agent, species.archetype, config, next_lineage++, rng);
+                agent->setGenomeArchive(genome->clone());
+                agent_layer->addAgent(std::move(agent), world);
+            }
         }
     }
 }
