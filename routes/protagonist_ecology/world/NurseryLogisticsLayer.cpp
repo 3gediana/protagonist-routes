@@ -131,7 +131,19 @@ void NurseryLogisticsLayer::processCarriedDeposits() {
             continue;
         }
         if (object->heavy || object->carriers_required > 1) {
-            continue;
+            bool all_carriers_inside = base_->inStockpile(object->pos);
+            if (all_carriers_inside) {
+                for (const auto* carrier : agents_->agents()) {
+                    if (carrier != nullptr && carrier->alive() && carrier->carriedObject() == object->id
+                        && !base_->inStockpile(carrier->position())) {
+                        all_carriers_inside = false;
+                        break;
+                    }
+                }
+            }
+            if (!all_carriers_inside) {
+                continue;
+            }
         }
 
         auto it = deposit_eligible_.find(object->id);
