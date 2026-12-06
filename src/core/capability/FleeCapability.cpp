@@ -116,7 +116,8 @@ void FleeCapability::apply(IAgent& agent, IWorld& world, std::span<const float> 
     const float len = std::sqrt(nearest_dx * nearest_dx + nearest_dy * nearest_dy);
     if (len < 0.001f) return;
 
-    const float flee_intensity = force_anchor_activation_ ? std::max(outputs[0], 0.7f) : outputs[0];
+    const float raw_intensity = force_anchor_activation_ ? std::max(outputs[0], 0.7f) : outputs[0];
+    const float flee_intensity = std::max(0.0f, raw_intensity);
     const float boost = flee_speed_boost_ * flee_intensity * time_mult;
     Vec2 flee_dir{nearest_dx / len, nearest_dy / len};
     bool anchor_available = false;
