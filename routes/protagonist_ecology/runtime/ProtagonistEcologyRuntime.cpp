@@ -1439,6 +1439,20 @@ std::optional<LoadedTrainingCheckpoint> tryLoadTrainingCheckpoint(const Protagon
         LoadedTrainingCheckpoint::BackgroundSpeciesState species_state;
         species_state.archetype = slot.archetype;
         if (entry_it == checkpoint_state.background_species.end()) {
+            // Distinguish a genuinely new species slot from a truncated or
+            // corrupted manifest: if the on-disk genome directory for this
+            // slot still exists, the manifest lost the entry and resuming
+            // with a random population would silently discard a trained species.
+            const auto orphan_dir = checkpoint_dir / ("background_species_" + std::to_string(expected_slot_index));
+            if (std::filesystem::exists(orphan_dir)) {
+                for (const auto& orphan_entry : std::filesystem::directory_iterator(orphan_dir)) {
+                    if (orphan_entry.path().filename().string().starts_with("genome_")) {
+                        throw std::runtime_error(
+                            "checkpoint manifest is missing a background species slot whose genomes still exist on disk: "
+                            + orphan_dir.string());
+                    }
+                }
+            }
             loaded.background_species.push_back(std::move(species_state));
             ++expected_slot_index;
             continue;
