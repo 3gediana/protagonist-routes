@@ -598,11 +598,18 @@ void WorksiteLayer::stratifyBuildingTypesByDistance(Vec2 world_size) {
         ++assigned;
     }
 
-    std::array<std::size_t, 4> order{0, 1, 2, 3};
+    std::vector<std::size_t> order{0, 1, 2, 3};
     std::sort(order.begin(), order.end(), [&](std::size_t lhs, std::size_t rhs) {
         if (building_type_weights_[lhs] == building_type_weights_[rhs]) return lhs < rhs;
         return building_type_weights_[lhs] > building_type_weights_[rhs];
     });
+    const auto storage_order_it = std::find(order.begin(), order.end(),
+                                            static_cast<std::size_t>(BuildingType::Storage));
+    if (storage_order_it != order.end() && quotas[*storage_order_it] > 0) {
+        order.erase(storage_order_it);
+        order.insert(order.begin() + std::min<std::size_t>(1, order.size()),
+                     static_cast<std::size_t>(BuildingType::Storage));
+    }
 
     std::size_t rank = 0;
     while (rank < indices.size()) {

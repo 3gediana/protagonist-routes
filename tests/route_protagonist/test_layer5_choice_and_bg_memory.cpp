@@ -202,6 +202,13 @@ TEST(Layer5WorksiteTypes, DistanceStratifiedSmallWorldKeepsStorageRepresented) {
         if (site.building_type == BuildingType::Storage) ++storage_count;
     }
     EXPECT_EQ(storage_count, 1u);
+
+    std::vector<neuro::routes::protagonist::Worksite> ordered = site_layer->sites();
+    const Vec2 center{30.0f, 30.0f};
+    std::sort(ordered.begin(), ordered.end(), [&](const auto& lhs, const auto& rhs) {
+        return Vec2::distanceSquared(lhs.position, center) < Vec2::distanceSquared(rhs.position, center);
+    });
+    EXPECT_EQ(ordered[1].building_type, BuildingType::Storage);
 }
 
 // ---------- #9: BackgroundMemoryLayer ----------
