@@ -150,6 +150,7 @@ TraceRecorderConfig loadTraceRecorderConfig(const config::Config& config) {
     TraceRecorderConfig out;
     out.enabled = config.getOr<bool>("trace.enabled", out.enabled);
     out.events_enabled = config.getOr<bool>("trace.events_enabled", out.events_enabled);
+    out.combat_events_enabled = config.getOr<bool>("trace.combat_events_enabled", out.combat_events_enabled);
     out.agents_enabled = config.getOr<bool>("trace.agents_enabled", out.agents_enabled);
     out.world_enabled = config.getOr<bool>("trace.world_enabled", out.world_enabled);
     out.agent_interval = std::max<std::size_t>(1, config.getOr<std::size_t>("trace.agent_interval", out.agent_interval));
@@ -212,6 +213,9 @@ TraceRecorder::TraceRecorder(World2D& world,
     if (config_.events_enabled) {
         event_trace_.open(trace_dir_ / "event_trace.jsonl", std::ios::out | std::ios::trunc);
     }
+    if (config_.combat_events_enabled) {
+        combat_trace_.open(trace_dir_ / "combat_events.jsonl", std::ios::out | std::ios::trunc);
+    }
     if (config_.agents_enabled) {
         agent_trace_.open(trace_dir_ / "agent_trace.csv", std::ios::out | std::ios::trunc);
         if (agent_trace_.is_open()) {
@@ -231,12 +235,17 @@ TraceRecorder::TraceRecorder(World2D& world,
 
     writeManifest(route, generation, episode);
 
-    if (event_trace_.is_open()) {
+    if (event_trace_.is_open() || combat_trace_.is_open()) {
         event_subscription_ = world_.eventBus().subscribeAny([this](const events::Event& event) {
-            // checkAndCapStream() inside writeEvent() short-circuits once the
-            // event_trace_ stream is closed (i.e. cap reached), so callbacks
-            // remain cheap after the cap kicks in.
-            writeEvent(event);
+            // checkAndCapStream() inside the writers short-circuits once a
+            // stream is closed (i.e. cap reached), so callbacks remain cheap
+            // after the cap kicks in.
+            if (event_trace_.is_open()) {
+                writeEvent(event);
+            }
+            if (combat_trace_.is_open()) {
+                writeCombatEvent(event);
+            }
         });
     }
 }
@@ -280,6 +289,54 @@ void TraceRecorder::writeManifest(const ProtagonistEcologyConfig& route, std::si
              << "  \"agent_interval\": " << config_.agent_interval << ",\n"
              << "  \"world_interval\": " << config_.world_interval << "\n"
              << "}\n";
+}
+
+void TraceRecorder::writeCombatEvent(const events::Event& event) {
+    if (checkAndCapStream(combat_trace_, combat_cap_warned_,
+                          trace_dir_ / "combat_events.jsonl",
+                          config_.max_bytes_per_file)) {
+        return;
+    }
+    if (event.type() != events::EventType::AgentAttacked
+        && event.type() != events::EventType::AgentDied) {
+        return;
+    }
+
+    const auto* agent_layer = world_.getLayer<AgentLayer>();
+    const auto find_agent = [&](AgentId id) -> const Agent* {
+        if (agent_layer == nullptr) return nullptr;
+        for (const auto* candidate : agent_layer->agents()) {
+            if (candidate != nullptr && candidate->id() == id) {
+                return dynamic_cast<const Agent*>(candidate);
+            }
+        }
+        return nullptr;
+    };
+    const auto write_agent_fields = [&](const char* prefix, AgentId id) {
+        if (const auto* agent = find_agent(id); agent != nullptr) {
+            combat_trace_ << ",\"" << prefix << "_x\":" << agent->position().x
+                          << ",\"" << prefix << "_y\":" << agent->position().y
+                          << ",\"" << prefix << "_archetype\":" << static_cast<unsigned>(agent->archetypeTag());
+        }
+    };
+
+    combat_trace_ << "{\"tick\":" << event.tick()
+                  << ",\"time_seconds\":" << event.timeSeconds()
+                  << ",\"type\":\"" << events::toString(event.type()) << "\"";
+    if (event.type() == events::EventType::AgentAttacked) {
+        const auto& payload = event.payloadAs<events::AgentAttacked>();
+        combat_trace_ << ",\"attacker\":" << payload.attacker.value
+                      << ",\"victim\":" << payload.victim.value
+                      << ",\"damage\":" << payload.damage;
+        write_agent_fields("attacker", payload.attacker);
+        write_agent_fields("victim", payload.victim);
+    } else {
+        const auto& payload = event.payloadAs<events::AgentDied>();
+        combat_trace_ << ",\"agent_id\":" << payload.id.value
+                      << ",\"cause\":\"" << jsonEscape(payload.cause) << "\"";
+        write_agent_fields("agent", payload.id);
+    }
+    combat_trace_ << "}\n";
 }
 
 void TraceRecorder::writeEvent(const events::Event& event) {
