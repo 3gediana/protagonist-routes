@@ -697,3 +697,7 @@ seed134 partial 只用于过渡到 activation logging；seed135 从 `checkpoint_
 ### seed137：投票驱动的 Shelter 完工证据
 
 seed137 从 seed136 `checkpoint_gen407` 继续 gen408–439，并新增 completion-type logging。32 代结果：`149` 次真实送料、`19` 次 strict completion、`46/64` 个 nonzero-delivery episodes、`435` 次入库、`559/768` survivor-episodes；last5 为 `31` 送料、`4` completion、`10/10` nonzero。最关键的是 `19` 次 completion 的类型日志全部可归属：Wall `10`、Shelter `9`、Storage `0`、Lookout `0`。这首次证明 protagonist 投票不只是改变 activation 类型，也已经能形成真实完工的非 Wall 建筑；营地开始出现墙与庇护所混合结构。Storage/Lookout 已被激活过但尚未完工，仍是下一步目标。
+
+### seed138：四类建筑全部出现真实完工证据
+
+seed138 从 seed137 `checkpoint_gen439` 继续 gen440–471。32 代结果：`125` 次真实送料、`15` 次 strict completion、`42/64` 个 nonzero-delivery episodes、`448` 次入库、`580/768` survivor-episodes；last5 为 `17` 送料、`3` completion、`5/10` nonzero。建设强度比最强 inventory lineage 弱，说明投票/ mutation 恢复后仍有稳定性成本；但类型多样性取得决定性进展：`15` 次 completion 类型为 Wall `8`、Shelter `5`、Storage `1`、Lookout `1`。至此四类建筑都有真实完工证据，且这些类型是在 protagonist vote 可覆盖 activation 的体系中出现的。谨慎边界：这不是说每个营地都稳定建成四类建筑，也不是说建设效率优于预设类型 lineage；它证明的是“自选择混合营地结构”已经可达。
