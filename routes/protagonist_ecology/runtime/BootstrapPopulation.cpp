@@ -986,7 +986,9 @@ std::unique_ptr<Agent> makeNeatSpeciesAgent(AgentId id,
     // Passive cave occupancy tracking is species-neutral: predators that enter
     // a cave must count as inside observers, and cave occupants are hidden
     // from outside observers regardless of role.
-    agent->addCapability(std::make_unique<CaveHideCapability>());
+    if (archetype != SpeciesArchetype::Scavenger) {
+        agent->addCapability(std::make_unique<CaveHideCapability>());
+    }
 
     // L5 #9: DNC memory write (last to match the dim summation order in
     // backgroundOutputDim()). consumedOutputs() = interfaceDim.
