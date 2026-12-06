@@ -560,3 +560,15 @@ gen107 tail trace 给出了直接证据：
 物种层面，gen107 的空间分布也不是全部挤角落：protagonist entropy `0.76` / corner `0.09`，large herbivore `0.97 / 0.21`，small forager `0.90 / 0.14`，omnivore `0.86 / 0.35`；pack/ambush predator 仍明显边缘化（corner `0.68/0.84`），更像捕食/伏击生态位与边界伪影混合，需要结合其他 session 的 boundary 实验继续判断。计算瓶颈仍是 CPU world：gen107 generation `27.97s`，brain `17%`、world `63%`、reward/other `19%`。
 
 下一步已启动 seed121 material-scale：从 seed120 `checkpoint_gen107` 恢复，其他条件不变，把每个 worksite 需求从 `2 stick + 1 stone` 提高到 `3 stick + 1 stone`，并保留当前 ME archive。目标不是重新证明记忆架构，而是测试建设链能否在更真实材料需求下继续保留；如果能，再继续向原始更重材料需求和更大多物种世界推进。
+
+### seed121-122：材料需求升到 3 stick + 1 stone 后的适应证据
+
+seed121 把每个 worksite 的需求从 `2 stick + 1 stone` 提高到 `3 stick + 1 stone`，其他条件不变。第一轮 gen108–125 结果为 `62` 次真实送料、`3` 次 strict completion、`29/36` 个 nonzero-delivery episodes、`289` 次入库、`337` 个 survivor-episodes。completion 分别是 gen108 ep1 的 `6 stick + 2 stone / 2 sites` 和 gen119 ep1 的 `5 stick + 1 stone / 1 site`；但最后几代没有 completion，很多 episode 停在 `2 stick + 1 stone`，正好差一根 stick。
+
+seed122 从 gen123 checkpoint 继续同难度训练到 gen143，用来判断这是适应失败还是只是新课程尚未稳定。20 代结果为 `41` 次真实送料、`3` 次 strict completion、`22/40` 个 nonzero-delivery episodes、`172` 次入库、`437/480` 个 survivor-episodes。最关键的是三次 completion 的材料组成全部精确为 `3 stick + 1 stone`：gen125 ep0、gen134 ep1、gen138 ep0。也就是说群体不是继续在旧 `2+1` 规则下碰巧成功，而是确实能偶尔适应新的材料需求。
+
+但稳定性仍不足：gen140–143 没有 completion，虽然 `6/8` 个 episode 仍有少量真实送料。典型失败模式仍是 `1–2 stick + 1 stone` 或只有 stone。解释上更像“新课程下偶发适应、尚未固定”，而不是行为彻底崩溃。好的一面是生存非常强：seed122 survivor-episodes 约 `91%`；gen143 generation-level 行为仍有 `20` 次成功砍树、`3` 次 craft、`5` 次 hunt，fires 在多代出现过。
+
+物种空间分化在 seed122 末尾反而更清楚：protagonist centroid `(57,102)`，entropy `0.78` / corner `0.11`，集中在营地-工地圈；large herbivore / small forager / scavenger entropy 分别约 `0.93 / 0.97 / 0.92`，omnivore `0.82`。捕食者仍偏边缘（apex/pack/ambush corner 约 `0.65/0.61/0.62`），但所有 7 个背景物种在 gen143 都有大量 spatial samples，不再是单角落单调集群。
+
+当前结论：**这条 lineage 可以在完全自治条件下升级到 `3 stick + 1 stone`，但 completion 仍间歇性出现，没有稳定固定**。下一步 seed123 不再继续证明记忆或对照，而是向目标世界推进：保持 `3+1` 难度，从 gen143 checkpoint 扩展到 4 个连续混合类型 worksites（wall/shelter/storage/lookout），测试完成后能否持续扩张成一个更可见的营地，而不是只反复建同一种小工地。
