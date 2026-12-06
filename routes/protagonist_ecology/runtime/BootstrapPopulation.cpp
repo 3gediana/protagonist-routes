@@ -552,7 +552,7 @@ std::unique_ptr<Agent> makeProtagonistAgent(AgentId id,
     agent->addCapability(std::make_unique<CaveHideCapability>());
     if (config.protagonist.goal_action_assist_enabled) {
         agent->addCapability(std::make_unique<GoalActionAssistCapability>(
-            5.0f, kPickRadius, config.protagonist.goal_action_assist_probability));
+            5.0f, kPickRadius, config.protagonist.goal_action_assist_probability, static_cast<std::uint32_t>(rng())));
     }
     agent->addCapability(std::make_unique<EatCapability>(kEatRadius, kEatRate));
     if (config.signal.enabled) {

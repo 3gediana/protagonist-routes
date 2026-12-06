@@ -12,7 +12,7 @@
 #include "world/WorksiteLayer.h"
 
 #include <algorithm>
-#include <random>
+#include <cstdint>
 
 namespace neuro::routes::protagonist {
 
@@ -112,11 +112,11 @@ ObjectType desiredMaterialForGoal(GoalType goal) {
 
 }  // namespace
 
-GoalActionAssistCapability::GoalActionAssistCapability(float assist_speed, float pick_radius, float assist_probability)
+GoalActionAssistCapability::GoalActionAssistCapability(float assist_speed, float pick_radius, float assist_probability, std::uint32_t seed)
     : assist_speed_(assist_speed)
     , pick_radius_(pick_radius)
     , assist_probability_(std::clamp(assist_probability, 0.0f, 1.0f))
-    , rng_(std::random_device{}()) {}
+    , rng_(seed) {}
 
 void GoalActionAssistCapability::apply(IAgent& agent, IWorld& world, std::span<const float> outputs, float dt) {
     (void)outputs;
