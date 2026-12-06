@@ -715,3 +715,13 @@ seed138 从 seed137 `checkpoint_gen439` 继续 gen440–471。32 代结果：`12
 seed142 zero-reward transfer 证明火维护不是纯即时奖励驱动：奖励归零后每代仍有 10–14 次成功点火/添柴；但建设链在前两代后明显衰退，暴露火维护和建设之间的材料/注意力竞争。
 
 seed143 将 `maintain_fire` 降为 2 后，中段曾出现共存（gen506–507 分别 18/28 次交付、3/6 次建成，同时 13/11 次火维护），但末尾仍衰退。seed144 从 checkpoint_gen511 继续 20 代：总计 421 存入、154 交付、27 次 strict completion、208 次火维护、379/480 survivor-episodes；最后 10 代为 230 存入、80 交付、14 建成、113 次火维护、200/240 survivor。结论：低奖励能让火/建设共存恢复到中等强度，但尚不稳定，不能把火维护线单独视为完成；下一步应引入其它种群 reproductive connectivity，并在更繁荣生态中测试营地是否仍能保持。
+
+## 2026-12-06：繁殖连通性 + 火/建设营地的首次整合（seed145）
+
+seed145 从 firebalance2 `checkpoint_gen531` 恢复，整合 d2a4 已验证的 mate-seek、公平繁殖位和 pack-hunter 主动寻猎机制；`max_spawns_per_tick` 从 1 提高到 4，archive reset，run_dir `data/runs/protagonist_ctm_h256_ecoint1/20261206-095153`。整合过程中修掉三个会污染结论的问题：低能量同类挡住可繁殖配偶、pack hunter 出洞后洞穴状态不刷新、求偶移动绕过坡度减速/耗能。
+
+20 代（532–551）总计：58 次真实工地材料交付、9 次 strict completion、260 次真实物理点火/添柴、398/480 survivor-episodes。建设强度低于此前纯营地线，但不是单向崩溃：last5 恢复到 23 次交付、4 次建成、67 次火维护、101/120 survivor；gen545/548/550/551 均有 completion。解释上，新生态压力显著改变选择环境，主角需要重新适应；火维护保留得很好，建设链出现波动但未消失。
+
+更重要的生态证据来自 gen551 直接 trace：post-tick0 出生确实跨物种发生。ep0 为 large herbivore 11、small forager 13、pack hunter 2、omnivore 9；ep1 为 large herbivore 13、small forager 5、pack hunter 2、ambush predator 1、omnivore 8。也就是说 reproductive connectivity 不是只在单一草食物种上有效，至少草食、小型采集者、杂食者和捕食者都出现了真实繁殖事件。空间上 large herbivore/small forager 仍较分散，protagonist corner fraction 约 0.09；pack/ambush predator 仍有明显边缘/角落偏向，但这更像捕食者生态位与边界问题并存，不能简单归为全物种挤角落。
+
+负面边界同样明确：small forager 虽有出生，final alive 在 ep0/ep1 只有 6/1；scavenger final alive 为 0/0。也就是说“能繁殖”已经成立，但“小型物种长期持续繁荣”仍未成立。下一步 seed146 从 gen551 full checkpoint 继续 20 代，测试在机制不变时多物种繁殖和营地建设能否共同稳定，而不是只出现一代。
