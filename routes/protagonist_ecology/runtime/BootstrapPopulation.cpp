@@ -12,6 +12,7 @@
 #include "capability/ChooseBuildingTypeCapability.h"
 #include "capability/IgniteFireCapability.h"
 #include "capability/MateSeekCapability.h"
+#include "capability/DistressScreamCapability.h"
 #include "capability/ForageSeekCapability.h"
 #include "capability/GoalActionAssistCapability.h"
 #include "capability/GoalAwareDropCapability.h"
@@ -819,6 +820,25 @@ std::unique_ptr<Agent> makeNeatSpeciesAgent(AgentId id,
     // as cave-hidden merely by flying over cave terrain.
     if (archetype != SpeciesArchetype::Scavenger) {
         agent->addCapability(std::make_unique<CaveHideCapability>());
+    }
+
+    // Victim-mediated coordination channel: hunted prey scream when damaged.
+    // Passive (consumes no brain outputs), so it does not perturb any species'
+    // input/output dims or lineage. Predators can evolve to converge on the
+    // public distress channel through the pre-existing SignalPerception input.
+    if (config.population.distress_scream_channel >= 0.0f) {
+        switch (archetype) {
+            case SpeciesArchetype::LargeHerbivore:
+            case SpeciesArchetype::SmallForager:
+            case SpeciesArchetype::Omnivore:
+            case SpeciesArchetype::Rabbit:
+                agent->addCapability(std::make_unique<DistressScreamCapability>(
+                    static_cast<std::size_t>(config.population.distress_scream_channel),
+                    config.population.distress_scream_intensity));
+                break;
+            default:
+                break;
+        }
     }
 
     // G1 two-stage flee params for background prey archetypes. When

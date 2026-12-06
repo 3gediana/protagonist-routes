@@ -385,6 +385,8 @@ ProtagonistEcologyConfig ProtagonistEcologyConfig::fromConfig(const config::Conf
     out.population.group_defense_per_ally = config.getOr<float>("world.population.group_defense_per_ally", out.population.group_defense_per_ally);
     out.population.group_defense_max_reduction = config.getOr<float>("world.population.group_defense_max_reduction", out.population.group_defense_max_reduction);
     out.population.pack_hunt_radius = config.getOr<float>("world.population.pack_hunt_radius", out.population.pack_hunt_radius);
+    out.population.distress_scream_channel = config.getOr<float>("world.population.distress_scream_channel", out.population.distress_scream_channel);
+    out.population.distress_scream_intensity = config.getOr<float>("world.population.distress_scream_intensity", out.population.distress_scream_intensity);
     out.population.pack_hunt_base_mult = config.getOr<float>("world.population.pack_hunt_base_mult", out.population.pack_hunt_base_mult);
     out.population.pack_hunt_per_predator = config.getOr<float>("world.population.pack_hunt_per_predator", out.population.pack_hunt_per_predator);
     out.population.pack_hunt_max_mult = config.getOr<float>("world.population.pack_hunt_max_mult", out.population.pack_hunt_max_mult);

@@ -1,6 +1,7 @@
 set(PROTAGONIST_ECOLOGY_ROUTE_SOURCES
     capability/BackgroundMemoryWriteCapability.cpp
     capability/CaveHideCapability.cpp
+    capability/DistressScreamCapability.cpp
     capability/ChooseBuildingTypeCapability.cpp
     capability/ChopTreeCapability.cpp
     capability/CraftSpearCapability.cpp
@@ -90,6 +91,7 @@ set(PROTAGONIST_ECOLOGY_ROUTE_SOURCES
 
 set(PROTAGONIST_ECOLOGY_ROUTE_HEADERS
     capability/CaveHideCapability.h
+    capability/DistressScreamCapability.h
     capability/ChopTreeCapability.h
     capability/CraftSpearCapability.h
     capability/DrinkWaterCapability.h

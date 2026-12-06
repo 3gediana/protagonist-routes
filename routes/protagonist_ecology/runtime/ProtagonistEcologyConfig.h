@@ -328,6 +328,12 @@ struct PopulationConfig {
     // prey drops to pack_hunt_base_mult; each extra predator near the victim
     // adds pack_hunt_per_predator up to pack_hunt_max_mult. Creates the
     // selection pressure for cooperative hunting. Radius 0 disables.
+    // Victim-mediated coordination: prey scream when damaged (passive,
+    // zero-output capability, no lineage impact). Predators already
+    // perceive signals via SignalPerception, so they can evolve to
+    // converge on scream sources. distress_channel < 0 disables.
+    float distress_scream_channel{-1.0f};
+    float distress_scream_intensity{1.5f};
     float pack_hunt_radius{0.0f};
     float pack_hunt_base_mult{1.0f};
     float pack_hunt_per_predator{0.0f};
