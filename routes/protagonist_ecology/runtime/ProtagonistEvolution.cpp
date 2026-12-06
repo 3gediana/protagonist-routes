@@ -20,7 +20,7 @@ double sanitiseArchiveCloneFraction(double fraction) {
 
 std::size_t archiveCloneBudget(std::size_t population_size, double fraction) {
     return static_cast<std::size_t>(std::floor(
-        population_size * sanitiseArchiveCloneFraction(fraction)));
+        population_size * sanitiseArchiveCloneFraction(fraction) + 1e-9));
 }
 }  // namespace
 
