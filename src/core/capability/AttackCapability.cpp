@@ -7,6 +7,7 @@
 #include "core/interfaces/IWorld.h"
 #include "core/world/layers/AgentLayer.h"
 #include "core/world/layers/object/ObjectLayer.h"
+#include "core/world/layers/terrain/TerrainLayer.h"
 
 #include <cmath>
 
@@ -69,11 +70,28 @@ void AttackCapability::apply(IAgent& agent, IWorld& world, std::span<const float
     const float damage = intensity * damage_factor_ * weapon_mult * dt;
     float total_damage_dealt = 0.0f;
 
+    const auto* terrain = world.getLayer<TerrainLayer>();
+    bool attacker_in_cave = false;
+    if (terrain != nullptr) {
+        if (const auto* attacker = dynamic_cast<const Agent*>(&agent)) {
+            attacker_in_cave = !attacker->isAerial() && terrain->inCave(pos.x, pos.y);
+        }
+    }
+
     for (auto* other : agent_layer->agents()) {
         if (other->id() == agent.id()) continue;
         if (!other->alive()) continue;
 
         const auto& other_pos = other->position();
+        if (terrain != nullptr) {
+            const auto* other_concrete = dynamic_cast<const Agent*>(other);
+            const bool target_in_cave = other_concrete != nullptr && !other_concrete->isAerial()
+                && terrain->inCave(other_pos.x, other_pos.y);
+            if (target_in_cave) {
+                if (!attacker_in_cave) continue;
+                if (!terrain->sameCaveRegion(pos, other_pos)) continue;
+            }
+        }
         const Vec2 diff{other_pos.x - pos.x, other_pos.y - pos.y};
         const float dist = std::sqrt(diff.x * diff.x + diff.y * diff.y);
         if (dist > attack_range_) continue;
