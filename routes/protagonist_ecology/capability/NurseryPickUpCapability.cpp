@@ -176,6 +176,7 @@ void NurseryPickUpCapability::apply(IAgent& agent, IWorld& world, std::span<cons
     }
 
     obj->carried = true;
+    obj->carried_since_seconds = world.currentTimeSeconds();
     concrete->setCarriedObject(obj->id);
     concrete->setEnergy(concrete->energy() - energy_cost_);
     if (obj->heavy && obj->carriers_required > 1) {

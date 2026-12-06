@@ -70,6 +70,10 @@ void GoalAwareDropCapability::apply(IAgent& agent, IWorld& world, std::span<cons
     }
 
     const bool collective = obj->heavy || obj->carriers_required > 1;
+    if (collective && obj->carried_since_seconds >= 0.0
+        && world.currentTimeSeconds() - obj->carried_since_seconds < 3.0) {
+        return;
+    }
     if (collective) {
         auto* agent_layer = world.getLayer<AgentLayer>();
         std::size_t carrier_count = 0;
