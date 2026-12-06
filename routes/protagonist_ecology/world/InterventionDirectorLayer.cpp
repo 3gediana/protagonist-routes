@@ -250,7 +250,7 @@ bool InterventionDirectorLayer::execute(const Request& request, IWorld& world) {
                  corridor_dir /= corridor_len;
                  const Vec2 corridor_normal{-corridor_dir.y, corridor_dir.x};
                  std::uniform_real_distribution<float> forward_dist(anchor_radius + 0.75f, anchor_radius + 3.5f);
-                 std::uniform_real_distribution<float> lateral_dist(-2.0f, 2.0f);
+                 std::uniform_real_distribution<float> lateral_dist(-4.0f, 4.0f);
                  const auto overlaps_active_worksite = [&](Vec2 candidate) {
                      if (worksite_ == nullptr) {
                          return false;
@@ -266,14 +266,48 @@ bool InterventionDirectorLayer::execute(const Request& request, IWorld& world) {
                      }
                      return false;
                  };
+                 const auto valid_transport_position = [&](Vec2 candidate) {
+                     return !base_->inStockpile(candidate) && !overlaps_active_worksite(candidate);
+                 };
                  bool found_transport_position = false;
                  for (int attempt = 0; attempt < 12 && !found_transport_position; ++attempt) {
                      const Vec2 candidate = clampToWorld(
                          anchor - corridor_dir * forward_dist(rng_) + corridor_normal * lateral_dist(rng_),
                          world.size());
-                     if (!base_->inStockpile(candidate) && !overlaps_active_worksite(candidate)) {
+                     if (valid_transport_position(candidate)) {
                          spawn_position = candidate;
                          found_transport_position = true;
+                     }
+                 }
+                 if (!found_transport_position) {
+                     // Overlapping stockpile/worksite radii can make the direct
+                     // corridor mathematically unusable. Fall back to a ring
+                     // just outside the worksite, then to any valid world
+                     // position, rather than leaving the heavy-stone request
+                     // stuck at the front of the intervention queue.
+                     std::uniform_real_distribution<float> angle_dist(0.0f, 6.28318530718f);
+                     std::uniform_real_distribution<float> ring_dist(anchor_radius + 0.75f, anchor_radius + 3.5f);
+                     for (int attempt = 0; attempt < 24 && !found_transport_position; ++attempt) {
+                         const float angle = angle_dist(rng_);
+                         const float ring = ring_dist(rng_);
+                         const Vec2 candidate = clampToWorld(
+                             anchor + Vec2{std::cos(angle) * ring, std::sin(angle) * ring},
+                             world.size());
+                         if (valid_transport_position(candidate)) {
+                             spawn_position = candidate;
+                             found_transport_position = true;
+                         }
+                     }
+                 }
+                 if (!found_transport_position) {
+                     std::uniform_real_distribution<float> x_dist(1.0f, std::max(1.0f, world.size().x - 1.0f));
+                     std::uniform_real_distribution<float> y_dist(1.0f, std::max(1.0f, world.size().y - 1.0f));
+                     for (int attempt = 0; attempt < 64 && !found_transport_position; ++attempt) {
+                         const Vec2 candidate{x_dist(rng_), y_dist(rng_)};
+                         if (valid_transport_position(candidate)) {
+                             spawn_position = candidate;
+                             found_transport_position = true;
+                         }
                      }
                  }
                  if (!found_transport_position) {
