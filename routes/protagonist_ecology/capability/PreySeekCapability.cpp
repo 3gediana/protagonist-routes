@@ -27,8 +27,11 @@ void PreySeekCapability::apply(IAgent& agent, IWorld& world, std::span<const flo
     if (agent_layer == nullptr) return;
 
     const auto* terrain = world.getLayer<TerrainLayer>();
-    const bool self_in_cave = concrete->isInCave();
     const Vec2 self_pos = agent.position();
+    if (terrain != nullptr) {
+        concrete->setInCave(terrain->inCave(self_pos.x, self_pos.y));
+    }
+    const bool self_in_cave = concrete->isInCave();
     const Agent* best_target = nullptr;
     float best_d2 = sense_radius_ * sense_radius_;
 
