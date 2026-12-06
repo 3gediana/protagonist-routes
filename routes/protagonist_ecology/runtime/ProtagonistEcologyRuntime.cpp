@@ -338,6 +338,8 @@ struct SpeciesSpatialSnapshot {
     double mean_radius_from_centroid{0.0};
     double occupancy_entropy_norm{0.0};
     std::size_t occupied_cells{0};
+    double edge_fraction{0.0};
+    double corner_fraction{0.0};
 };
 
 struct BehaviorAccumulator {
@@ -3648,12 +3650,18 @@ std::vector<SpeciesSpatialSnapshot> collectSpeciesSpatial(World2D& world) {
 
         double sum_x = 0.0;
         double sum_y = 0.0;
+        std::size_t edge_count = 0;
+        std::size_t corner_count = 0;
         std::array<std::size_t, kGridCells> cells{};
         const double width = std::max(1.0, static_cast<double>(world.size().x));
         const double height = std::max(1.0, static_cast<double>(world.size().y));
         for (const auto& pos : positions) {
             sum_x += pos.x;
             sum_y += pos.y;
+            const bool near_x_edge = pos.x < width * 0.1 || pos.x > width * 0.9;
+            const bool near_y_edge = pos.y < height * 0.1 || pos.y > height * 0.9;
+            if (near_x_edge || near_y_edge) ++edge_count;
+            if (near_x_edge && near_y_edge) ++corner_count;
             const std::size_t cx = std::min<std::size_t>(kGridSide - 1,
                 static_cast<std::size_t>(std::clamp(pos.x / width, 0.0, 0.999999) * kGridSide));
             const std::size_t cy = std::min<std::size_t>(kGridSide - 1,
@@ -3688,6 +3696,8 @@ std::vector<SpeciesSpatialSnapshot> collectSpeciesSpatial(World2D& world) {
             entropy -= p * std::log(p);
         }
         snap.occupancy_entropy_norm = entropy / std::log(static_cast<double>(kGridCells));
+        snap.edge_fraction = static_cast<double>(edge_count) / positions.size();
+        snap.corner_fraction = static_cast<double>(corner_count) / positions.size();
         out.push_back(snap);
     }
     std::sort(out.begin(), out.end(), [](const auto& lhs, const auto& rhs) {
@@ -4481,7 +4491,8 @@ int ProtagonistEcologyRuntime::runTraining() {
         return 1;
     }
     species_spatial_csv << "generation,episode,species,living_count,centroid_x,centroid_y,"
-                        << "mean_pairwise_distance,mean_radius_from_centroid,occupancy_entropy_norm,occupied_cells\n";
+                        << "mean_pairwise_distance,mean_radius_from_centroid,occupancy_entropy_norm,occupied_cells,"
+                        << "edge_fraction,corner_fraction\n";
 
     // L6 R3 stage 3 commit H: per-generation borderland pool metrics.
     // One row per (generation, archetype) once the triple-world pipeline
@@ -5730,7 +5741,9 @@ int ProtagonistEcologyRuntime::runTraining() {
                                     << snap.mean_pairwise_distance << ','
                                     << snap.mean_radius_from_centroid << ','
                                     << snap.occupancy_entropy_norm << ','
-                                    << snap.occupied_cells << '\n';
+                                    << snap.occupied_cells << ','
+                                    << snap.edge_fraction << ','
+                                    << snap.corner_fraction << '\n';
             }
         }
         species_spatial_csv.flush();
