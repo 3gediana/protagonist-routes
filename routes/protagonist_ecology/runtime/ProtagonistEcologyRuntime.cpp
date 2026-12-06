@@ -1253,7 +1253,21 @@ std::vector<std::unique_ptr<IGenome>> loadBackgroundCheckpointPopulation(const P
         if (genome == nullptr) {
             throw std::runtime_error("failed to load background checkpoint genome: " + path.string());
         }
-        if (genome->inputDim() != backgroundSensoryDim(route)
+        const std::size_t expected_inputs = backgroundSensoryDim(route);
+        if (genome->inputDim() < expected_inputs
+            && genome->outputDim() == backgroundOutputDim(archetype, &route)) {
+            // Append-only perception extensions widen the input layer without
+            // invalidating evolved genomes: pad with unconnected input nodes so
+            // ordinary mutation can wire them in. This requires every extension
+            // to be strictly append-only at the end of the input layout.
+            const std::size_t deficit = expected_inputs - genome->inputDim();
+            auto* neat = dynamic_cast<NeatGenome*>(genome.get());
+            if (neat == nullptr) {
+                throw std::runtime_error("checkpoint background genome shape does not match current scenario: " + path.string());
+            }
+            neat->padInputs(deficit);
+        }
+        if (genome->inputDim() != expected_inputs
             || genome->outputDim() != backgroundOutputDim(archetype, &route)) {
             throw std::runtime_error("checkpoint background genome shape does not match current scenario: " + path.string());
         }
@@ -1469,6 +1483,18 @@ std::optional<LoadedTrainingCheckpoint> tryLoadTrainingCheckpoint(const Protagon
         species_state.population = loadBackgroundCheckpointPopulation(
             route, slot.archetype, entry_it->population_count, species_dir);
         species_state.evolution_state = loadBackgroundEvolutionState(species_dir);
+        for (const auto& genome : species_state.population) {
+            const auto* neat = dynamic_cast<const NeatGenome*>(genome.get());
+            if (neat == nullptr) {
+                continue;
+            }
+            for (const auto& node : neat->nodes()) {
+                if (node.id >= species_state.evolution_state.innovation_tracker_state.next_node_id) {
+                    species_state.evolution_state.innovation_tracker_state.next_node_id =
+                        static_cast<NodeId>(node.id + 1);
+                }
+            }
+        }
         loaded.background_species.push_back(std::move(species_state));
         ++expected_slot_index;
     }

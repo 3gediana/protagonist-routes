@@ -7,6 +7,7 @@
 #include <filesystem>
 #include <fstream>
 #include <stdexcept>
+#include <unordered_set>
 
 namespace neuro {
 
@@ -131,6 +132,46 @@ const ConnectionGene* NeatGenome::findConnection(InnovationId innovation_id) con
         return connection.innovation_id == innovation_id;
     });
     return it == connections_.end() ? nullptr : &(*it);
+}
+
+void NeatGenome::padInputs(std::size_t extra_inputs) {
+    if (extra_inputs == 0) {
+        return;
+    }
+    std::unordered_set<NodeId> input_ids;
+    std::size_t last_input_index = 0;
+    bool seen_input = false;
+    for (std::size_t i = 0; i < nodes_.size(); ++i) {
+        if (nodes_[i].type == NodeGeneType::Input) {
+            input_ids.insert(nodes_[i].id);
+            last_input_index = i;
+            seen_input = true;
+        }
+    }
+    if (!seen_input) {
+        throw std::runtime_error("NeatGenome::padInputs requires at least one existing input node");
+    }
+    for (auto& node : nodes_) {
+        if (node.type != NodeGeneType::Input) {
+            node.id = static_cast<NodeId>(node.id + extra_inputs);
+        }
+    }
+    for (auto& connection : connections_) {
+        if (input_ids.count(connection.from) == 0) {
+            connection.from = static_cast<NodeId>(connection.from + extra_inputs);
+        }
+        if (input_ids.count(connection.to) == 0) {
+            connection.to = static_cast<NodeId>(connection.to + extra_inputs);
+        }
+    }
+    std::vector<NodeGene> padding;
+    padding.reserve(extra_inputs);
+    for (std::size_t i = 0; i < extra_inputs; ++i) {
+        const NodeId node_id = static_cast<NodeId>(input_dim_ + i + 1);
+        padding.push_back(NodeGene{node_id, NodeGeneType::Input, 0.0f, 1.0f, 1.0f});
+    }
+    nodes_.insert(nodes_.begin() + static_cast<std::ptrdiff_t>(last_input_index) + 1, padding.begin(), padding.end());
+    input_dim_ += extra_inputs;
 }
 
 std::vector<NodeId> NeatGenome::inputNodeIds() const {
