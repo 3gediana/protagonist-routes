@@ -180,6 +180,11 @@ struct TrainingParams {
     // Scaled by cooperation_weight so it lives in the same Layer 5
     // reward family as worksite_proximity_reward and joint_hunt_reward.
     float storage_deposit_reward{0.0f};
+    // Penalty charged for every raw ObjectDropped event. Useful deposits
+    // still net positive because their destination rewards are much larger,
+    // while pick/drop oscillation becomes directly maladaptive instead of
+    // merely unrewarded. Default zero preserves legacy reward semantics.
+    float object_drop_penalty{0.0f};
     // Emergent shelter L1 (2026-05-22): rewards a protagonist for
     // standing inside a *completed* worksite (i.e. behind a built wall)
     // while there is at least one predator within
@@ -618,6 +623,7 @@ TrainingParams loadTrainingParams(const config::Config& config) {
     params.worksite_completion_reward = config.getOr<float>("reward.worksite_completion_reward", params.worksite_completion_reward);
     params.worksite_material_deposit_reward = config.getOr<float>("reward.worksite_material_deposit_reward", params.worksite_material_deposit_reward);
     params.storage_deposit_reward = config.getOr<float>("reward.storage_deposit_reward", params.storage_deposit_reward);
+    params.object_drop_penalty = config.getOr<float>("reward.object_drop_penalty", params.object_drop_penalty);
     params.shelter_camp_reward = config.getOr<float>("reward.shelter_camp_reward", params.shelter_camp_reward);
     params.shelter_camp_predator_radius = config.getOr<float>("reward.shelter_camp_predator_radius", params.shelter_camp_predator_radius);
     // L2.2 v2: drive-delta reward toggles.
@@ -1841,6 +1847,8 @@ void evaluatePopulation(World2D& world,
     tick_build_completed.reserve(8);
     std::vector<events::WorksiteMaterialDeposited> tick_deposits;
     tick_deposits.reserve(32);
+    std::vector<events::ObjectDropped> tick_object_drops;
+    tick_object_drops.reserve(32);
     // Stage 2 hunt credit: track cumulative damage each attacker dealt to
     // each victim across the episode. When a victim dies (collected via the
     // AgentDied subscriber's tick_deaths list), we look up this ledger and
@@ -2069,6 +2077,11 @@ void evaluatePopulation(World2D& world,
         [&](const events::Event& event) {
             tick_deposits.push_back(event.payloadAs<events::WorksiteMaterialDeposited>());
         });
+    auto subscribe_object_dropped = world.eventBus().subscribe(
+        events::EventType::ObjectDropped,
+        [&](const events::Event& event) {
+            tick_object_drops.push_back(event.payloadAs<events::ObjectDropped>());
+        });
 
     const SimTimeSeconds effective_substep_dt = std::max<SimTimeSeconds>(1.0e-3, params.substep_dt);
     SimTimeSeconds elapsed_seconds = 0.0;
@@ -2085,6 +2098,7 @@ void evaluatePopulation(World2D& world,
         tick_chop_completed.clear();
         tick_build_completed.clear();
         tick_deposits.clear();
+        tick_object_drops.clear();
         tick_deaths.clear();
         while (controlled_signal_emitter && elapsed_seconds + 1.0e-9 >= next_controlled_signal_emit_seconds) {
             emitControlledSignal(world, *signal_layer, route, controlled_emitter_pos, resource_layer, controlled_emitter_rng);
@@ -2634,6 +2648,13 @@ void evaluatePopulation(World2D& world,
                         // Top contributor: 1.0; falls off ~10% per rank.
                         const float salience = std::clamp(1.0f - 0.10f * static_cast<float>(rank), 0.30f, 1.0f);
                         record_episode(build.site_pos, "built_worksite", salience);
+                    }
+                    if (params.object_drop_penalty > 0.0f) {
+                        for (const auto& drop : tick_object_drops) {
+                            if (drop.id != agent->id()) continue;
+                            add_reward_component(-static_cast<double>(params.object_drop_penalty),
+                                                 behavior.reward_construction_sum);
+                        }
                     }
                     for (const auto& deposit : tick_deposits) {
                         if (deposit.depositor != agent->id()) continue;
