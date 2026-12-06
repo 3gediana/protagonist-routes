@@ -61,6 +61,9 @@ struct SignalConfig {
     bool enabled{true};
     bool protagonist_emit_enabled{true};
     std::size_t channels{2};
+    // Energy cost per unit signal intensity per second. Continuous loud
+    // broadcasting should be costly enough that agents use signals sparingly.
+    float emit_energy_cost{0.01f};
     std::size_t grid_resolution{64};
     float decay_rate{0.05f};
     float diffusion_rate{0.08f};
