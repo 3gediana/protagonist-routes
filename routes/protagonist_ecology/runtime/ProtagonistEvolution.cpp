@@ -228,12 +228,12 @@ void ProtagonistEvolution::mutateBoosted(ProtagonistGenome& genome, double sigma
     mutate_weights(genome.cfcGateBias(), cfc_reset_dist);
     mutate_weights(genome.cfcActionWeights(), cfc_reset_dist);
     mutate_weights(genome.cfcActionBias(), cfc_reset_dist);
-    mutate_weights(genome.ctmInputWeights(), cfc_reset_dist);
-    mutate_weights(genome.ctmInputBias(), cfc_reset_dist);
-    mutate_weights(genome.ctmRecurrentWeights(), cfc_reset_dist);
-    mutate_weights(genome.ctmRecurrentBias(), cfc_reset_dist);
-    mutate_weights(genome.ctmActionWeights(), cfc_reset_dist);
-    mutate_weights(genome.ctmActionBias(), cfc_reset_dist);
+    mutate_weights(genome.ctmInputWeights(), reset_dist);
+    mutate_weights(genome.ctmInputBias(), reset_dist);
+    mutate_weights(genome.ctmRecurrentWeights(), reset_dist);
+    mutate_weights(genome.ctmRecurrentBias(), reset_dist);
+    mutate_weights(genome.ctmActionWeights(), reset_dist);
+    mutate_weights(genome.ctmActionBias(), reset_dist);
 }
 
 // L2.9 v15: iso+line crossover (Vassiliades 2018 "Discovering the Elite
