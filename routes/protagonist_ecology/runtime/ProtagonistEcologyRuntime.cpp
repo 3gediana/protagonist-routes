@@ -4777,7 +4777,8 @@ int ProtagonistEcologyRuntime::runTraining() {
                 }
                 const bool split_unassisted_episode =
                     generation_route.protagonist.goal_action_assist_episode_split_enabled
-                    && (episode % 2 == 1);
+                    && (episode % 2 == 1)
+                    && generation_route.protagonist.goal_action_assist_probability > 0.0f;
                 if (split_unassisted_episode) {
                     generation_route.protagonist.goal_action_assist_probability = 0.0f;
                 }
