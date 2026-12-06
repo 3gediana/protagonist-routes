@@ -132,11 +132,15 @@ void FleeCapability::apply(IAgent& agent, IWorld& world, std::span<const float> 
         if (!refuge_cache_built_) {
             const auto& mask = terrain->caveMask();
             const float cell_size = mask.cellSize();
+            const Vec2 world_size = world.size();
             for (std::size_t gy = 0; gy < mask.height(); ++gy) {
                 for (std::size_t gx = 0; gx < mask.width(); ++gx) {
                     if (mask.at(gx, gy)) {
-                        refuge_cells_.push_back(Vec2{(static_cast<float>(gx) + 0.5f) * cell_size,
-                                                     (static_cast<float>(gy) + 0.5f) * cell_size});
+                        const Vec2 center{(static_cast<float>(gx) + 0.5f) * cell_size,
+                                          (static_cast<float>(gy) + 0.5f) * cell_size};
+                        if (center.x < world_size.x && center.y < world_size.y) {
+                            refuge_cells_.push_back(center);
+                        }
                     }
                 }
             }
