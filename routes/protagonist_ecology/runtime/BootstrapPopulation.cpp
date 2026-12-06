@@ -32,6 +32,7 @@
 #include "core/brain/neat/NeatGenome.h"
 #include "core/perception/InfectionPerception.h"
 #include "core/perception/NearestFoodPerception.h"
+#include "core/perception/FoodKindPerception.h"
 #include "core/perception/SeasonPerception.h"
 #include "core/perception/SelfPerception.h"
 #include "core/perception/SignalPerception.h"
@@ -665,6 +666,9 @@ std::size_t computeBackgroundSensoryDim(const ProtagonistEcologyConfig& config) 
     std::size_t dim = 0;
     dim += SelfPerception(100.0f, 3000.0).dim();
     dim += NearestFoodPerception().dim();
+    if (config.background.kind_aware_food_perception_enabled) {
+        dim += FoodKindPerception::kDim;
+    }
     dim += AgentSocialPerception::kDim;
     if (config.day_night.enabled) {
         dim += TimeOfDayPerception::kDim;
@@ -703,6 +707,9 @@ void attachBackgroundCommonSensors(Agent& agent,
                                    float initial_energy) {
     agent.addPerception(std::make_unique<SelfPerception>(initial_energy, 3000.0));
     agent.addPerception(std::make_unique<NearestFoodPerception>());
+    if (config.background.kind_aware_food_perception_enabled) {
+        agent.addPerception(std::make_unique<FoodKindPerception>());
+    }
     agent.addPerception(std::make_unique<AgentSocialPerception>(18.0f));
     if (config.day_night.enabled) {
         agent.addPerception(std::make_unique<TimeOfDayPerception>());
@@ -1009,6 +1016,9 @@ std::unique_ptr<Agent> makeBackgroundForager(AgentId id,
                                              std::mt19937& rng) {
     constexpr float kInitialEnergy = 95.0f;
     std::size_t sensory_dim = 5;
+    if (config.background.kind_aware_food_perception_enabled) {
+        sensory_dim += FoodKindPerception::kDim;
+    }
     auto genome = FixedTopologyGenome::random(
         genome_id,
         sensory_dim,
@@ -1028,6 +1038,9 @@ std::unique_ptr<Agent> makeBackgroundForager(AgentId id,
 
     agent->addPerception(std::make_unique<SelfPerception>(kInitialEnergy, 3000.0));
     agent->addPerception(std::make_unique<NearestFoodPerception>());
+    if (config.background.kind_aware_food_perception_enabled) {
+        agent->addPerception(std::make_unique<FoodKindPerception>());
+    }
     agent->addCapability(std::make_unique<MoveCapability>(1.7f, 0.004f, 0.001f, 20));
     agent->addCapability(std::make_unique<EatCapability>(4.0f, 42.0f));
     agent->addCapability(std::make_unique<DriveTickCapability>(/*sense_radius=*/18.0f));
@@ -1042,6 +1055,9 @@ std::unique_ptr<Agent> makeBackgroundPredator(AgentId id,
                                               std::mt19937& rng) {
     constexpr float kInitialEnergy = 110.0f;
     std::size_t sensory_dim = 5;
+    if (config.background.kind_aware_food_perception_enabled) {
+        sensory_dim += FoodKindPerception::kDim;
+    }
     auto genome = FixedTopologyGenome::random(
         genome_id,
         sensory_dim,
@@ -1062,6 +1078,9 @@ std::unique_ptr<Agent> makeBackgroundPredator(AgentId id,
     agent->setPredator(true);
     agent->addPerception(std::make_unique<SelfPerception>(kInitialEnergy, 3000.0));
     agent->addPerception(std::make_unique<NearestFoodPerception>());
+    if (config.background.kind_aware_food_perception_enabled) {
+        agent->addPerception(std::make_unique<FoodKindPerception>());
+    }
     agent->addCapability(std::make_unique<MoveCapability>(2.0f, 0.006f, 0.0012f, 20));
     agent->addCapability(std::make_unique<PredatorHuntCapability>(5.0f, 12.0f, 8.0f, 0.02f));
     agent->addCapability(std::make_unique<DriveTickCapability>(/*sense_radius=*/18.0f));
