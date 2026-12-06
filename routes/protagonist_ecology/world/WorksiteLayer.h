@@ -128,6 +128,9 @@ public:
     // Useful for protagonist stockpile-aware perception / reward logic.
     std::size_t totalStorageSticks() const;
     std::size_t totalStorageStones() const;
+    bool wasObjectDepositedToStorage(std::uint64_t object_id) const {
+        return storage_rewarded_object_ids_.contains(object_id);
+    }
 
 private:
     void seedSites(Vec2 world_size);

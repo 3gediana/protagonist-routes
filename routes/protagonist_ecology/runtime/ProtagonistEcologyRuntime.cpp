@@ -359,6 +359,9 @@ struct BehaviorAccumulator {
     std::size_t storage_retrievals_total{0};
     std::size_t storage_retrievals_stick{0};
     std::size_t storage_retrievals_stone{0};
+    std::size_t storage_forwarded_deposits_total{0};
+    std::size_t storage_forwarded_deposits_stick{0};
+    std::size_t storage_forwarded_deposits_stone{0};
     std::size_t completed_worksites{0};
     std::size_t active_fires{0};
     std::size_t harvested_trees{0};
@@ -1068,6 +1071,9 @@ void mergeBehaviorAccumulator(BehaviorAccumulator& dst, const BehaviorAccumulato
     dst.storage_retrievals_total += src.storage_retrievals_total;
     dst.storage_retrievals_stick += src.storage_retrievals_stick;
     dst.storage_retrievals_stone += src.storage_retrievals_stone;
+    dst.storage_forwarded_deposits_total += src.storage_forwarded_deposits_total;
+    dst.storage_forwarded_deposits_stick += src.storage_forwarded_deposits_stick;
+    dst.storage_forwarded_deposits_stone += src.storage_forwarded_deposits_stone;
     dst.completed_worksites += src.completed_worksites;
     dst.active_fires += src.active_fires;
     dst.harvested_trees += src.harvested_trees;
@@ -1863,6 +1869,7 @@ void evaluatePopulation(World2D& world,
     tick_object_drops.reserve(32);
     std::vector<events::ObjectPickedUp> tick_object_pickups;
     tick_object_pickups.reserve(32);
+    std::unordered_set<std::uint64_t> storage_sourced_object_ids;
     // Stage 2 hunt credit: track cumulative damage each attacker dealt to
     // each victim across the episode. When a victim dies (collected via the
     // AgentDied subscriber's tick_deaths list), we look up this ledger and
@@ -2148,6 +2155,9 @@ void evaluatePopulation(World2D& world,
                         ++behavior.storage_retrievals_stone;
                     } else if (object->type == ObjectType::Stick) {
                         ++behavior.storage_retrievals_stick;
+                    }
+                    if (worksite_layer->wasObjectDepositedToStorage(pickup.object_id)) {
+                        storage_sourced_object_ids.insert(pickup.object_id);
                     }
                 }
             }
@@ -2709,6 +2719,15 @@ void evaluatePopulation(World2D& world,
                                 ++behavior.worksite_material_deposits_stone;
                             } else {
                                 ++behavior.worksite_material_deposits_stick;
+                            }
+                            if (deposit.object_id != 0
+                                && storage_sourced_object_ids.erase(deposit.object_id) > 0) {
+                                ++behavior.storage_forwarded_deposits_total;
+                                if (deposit.material_type == static_cast<std::uint8_t>(ObjectType::Stone)) {
+                                    ++behavior.storage_forwarded_deposits_stone;
+                                } else {
+                                    ++behavior.storage_forwarded_deposits_stick;
+                                }
                             }
                         }
                         // L5 #8: pay storage_deposit_reward if this
@@ -4480,6 +4499,7 @@ int ProtagonistEcologyRuntime::runTraining() {
                  << "worksite_material_deposits_total,worksite_material_deposits_stick,worksite_material_deposits_stone,"
                  << "storage_material_deposits_total,storage_material_deposits_stick,storage_material_deposits_stone,"
                  << "storage_retrievals_total,storage_retrievals_stick,storage_retrievals_stone,"
+                 << "storage_forwarded_deposits_total,storage_forwarded_deposits_stick,storage_forwarded_deposits_stone,"
                  << "completed_worksites,worksite_completion_events,active_fires,chop_attempts,chop_successes,"
                  << "craft_attempts,craft_successes,throw_attempts,throw_hits,hunt_attempts,hunt_successes,"
                  << "drank_water_events,signal_emits,signal_response_events,signal_co_attendance,cooperative_co_presence_seconds,"
@@ -5163,6 +5183,9 @@ int ProtagonistEcologyRuntime::runTraining() {
             behavior.storage_retrievals_total += r.behavior.storage_retrievals_total;
             behavior.storage_retrievals_stick += r.behavior.storage_retrievals_stick;
             behavior.storage_retrievals_stone += r.behavior.storage_retrievals_stone;
+            behavior.storage_forwarded_deposits_total += r.behavior.storage_forwarded_deposits_total;
+            behavior.storage_forwarded_deposits_stick += r.behavior.storage_forwarded_deposits_stick;
+            behavior.storage_forwarded_deposits_stone += r.behavior.storage_forwarded_deposits_stone;
             behavior.completed_worksites += r.behavior.completed_worksites;
             behavior.worksite_completion_events += r.behavior.worksite_completion_events;
             behavior.active_fires += r.behavior.active_fires;
@@ -5713,6 +5736,9 @@ int ProtagonistEcologyRuntime::runTraining() {
                      << behavior.storage_retrievals_total << ','
                      << behavior.storage_retrievals_stick << ','
                      << behavior.storage_retrievals_stone << ','
+                     << behavior.storage_forwarded_deposits_total << ','
+                     << behavior.storage_forwarded_deposits_stick << ','
+                     << behavior.storage_forwarded_deposits_stone << ','
                      << behavior.completed_worksites << ','
                      << behavior.worksite_completion_events << ','
                      << behavior.active_fires << ','
