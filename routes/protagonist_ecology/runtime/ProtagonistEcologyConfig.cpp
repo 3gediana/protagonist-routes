@@ -386,6 +386,9 @@ ProtagonistEcologyConfig ProtagonistEcologyConfig::fromConfig(const config::Conf
     out.population.elder_extra_mortality_per_sec = config.getOr<float>("world.population.elder_extra_mortality_per_sec", out.population.elder_extra_mortality_per_sec);
     out.population.max_living_agents = static_cast<std::size_t>(config.getOr<int>("world.population.max_living_agents", static_cast<int>(out.population.max_living_agents)));
     out.population.species_pool_cap_multiplier = config.getOr<float>("world.population.species_pool_cap_multiplier", out.population.species_pool_cap_multiplier);
+    out.population.group_defense_radius = config.getOr<float>("world.population.group_defense_radius", out.population.group_defense_radius);
+    out.population.group_defense_per_ally = config.getOr<float>("world.population.group_defense_per_ally", out.population.group_defense_per_ally);
+    out.population.group_defense_max_reduction = config.getOr<float>("world.population.group_defense_max_reduction", out.population.group_defense_max_reduction);
     out.population.protagonist_flee_activation_threshold = config.getOr<float>("world.population.protagonist_flee_activation_threshold", out.population.protagonist_flee_activation_threshold);
     out.population.protagonist_initial_flee_bias = config.getOr<float>("world.population.protagonist_initial_flee_bias", out.population.protagonist_initial_flee_bias);
     if (!std::isfinite(out.population.protagonist_initial_flee_bias)) {

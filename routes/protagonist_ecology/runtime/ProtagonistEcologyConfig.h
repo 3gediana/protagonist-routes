@@ -329,6 +329,11 @@ struct PopulationConfig {
     // in-world reproductive success from expanding next-generation spawns
     // without bound.
     float species_pool_cap_multiplier{0.0f};
+    // Nearby same-archetype prey make predator attacks less effective.
+    // radius <= 0 disables the mechanism.
+    float group_defense_radius{0.0f};
+    float group_defense_per_ally{0.0f};
+    float group_defense_max_reduction{0.0f};
     // Protagonist flee output gate. Lower values are an exploration ablation:
     // weak positive fear outputs can produce partial movement instead of falling
     // below the default sparse 0.3 activation threshold.

@@ -9,13 +9,20 @@
 #include "core/world/layers/TimeOfDayLayer.h"
 #include "core/world/layers/terrain/TerrainLayer.h"
 
+#include <algorithm>
 #include <cmath>
 #include <random>
 
 namespace neuro {
 
-PredatorHuntCapability::PredatorHuntCapability(float hunt_radius, float damage, float energy_gain, float cost)
-    : hunt_radius_(hunt_radius), damage_(damage), energy_gain_(energy_gain), cost_(cost) {}
+PredatorHuntCapability::PredatorHuntCapability(float hunt_radius, float damage, float energy_gain, float cost,
+                                                 float group_defense_radius,
+                                                 float group_defense_per_ally,
+                                                 float group_defense_max_reduction)
+    : hunt_radius_(hunt_radius), damage_(damage), energy_gain_(energy_gain), cost_(cost),
+      group_defense_radius_(group_defense_radius),
+      group_defense_per_ally_(group_defense_per_ally),
+      group_defense_max_reduction_(group_defense_max_reduction) {}
 
 std::size_t PredatorHuntCapability::consumedOutputs() const {
     return 1;
@@ -84,9 +91,28 @@ void PredatorHuntCapability::apply(IAgent& agent, IWorld& world, std::span<const
             // the burst that breaks LargeHerbivore threshold solo.
             const float stealth_mult = stealth_strike ? 2.0f : 1.0f;
 
+            float group_defense_mult = 1.0f;
+            if (group_defense_radius_ > 0.0f && group_defense_per_ally_ > 0.0f
+                && group_defense_max_reduction_ > 0.0f) {
+                int defenders = 0;
+                const float radius_sq = group_defense_radius_ * group_defense_radius_;
+                for (const auto* ally : agent_layer->agents()) {
+                    if (ally == other || !ally->alive()) continue;
+                    const auto* ally_concrete = dynamic_cast<const Agent*>(ally);
+                    if (ally_concrete == nullptr
+                        || ally_concrete->archetypeTag() != other_concrete->archetypeTag()) continue;
+                    const float adx = ally->position().x - other->position().x;
+                    const float ady = ally->position().y - other->position().y;
+                    if (adx * adx + ady * ady <= radius_sq) ++defenders;
+                }
+                const float reduction = std::min(group_defense_max_reduction_,
+                                                 group_defense_per_ally_ * static_cast<float>(defenders));
+                group_defense_mult = std::max(0.0f, 1.0f - reduction);
+            }
+
             const float actual_damage = base_damage * time_damage_mult * shelter_mult
-                                        * stealth_mult * satiety_mult * dt;
-            float actual_gain = base_gain * time_damage_mult * satiety_mult * dt;
+                                        * stealth_mult * satiety_mult * group_defense_mult * dt;
+            float actual_gain = base_gain * time_damage_mult * satiety_mult * group_defense_mult * dt;
             actual_gain *= 0.85f + 0.3f * concrete->dietPreference();
             // Two-stage prey flee: note last combat damage on the victim.
             other_concrete->noteDamageReceived(now);

@@ -9,7 +9,10 @@ namespace neuro {
 
 class PredatorHuntCapability final : public IAgentCapability {
 public:
-    PredatorHuntCapability(float hunt_radius, float damage, float energy_gain, float cost);
+    PredatorHuntCapability(float hunt_radius, float damage, float energy_gain, float cost,
+                           float group_defense_radius = 0.0f,
+                           float group_defense_per_ally = 0.0f,
+                           float group_defense_max_reduction = 0.0f);
 
     std::size_t consumedOutputs() const override;
     void apply(IAgent& agent, IWorld& world, std::span<const float> outputs, float dt) override;
@@ -20,6 +23,9 @@ private:
     float damage_;
     float energy_gain_;
     float cost_;
+    float group_defense_radius_;
+    float group_defense_per_ally_;
+    float group_defense_max_reduction_;
 
 public:
     static inline std::atomic<std::size_t> hunt_attempts{0};
