@@ -175,30 +175,37 @@ hidden_dim = 32
 [[population.background.species]]
 archetype = "large_herbivore"
 count = 10
+max_living = 20
 
 [[population.background.species]]
 archetype = "small_forager"
 count = 8
+max_living = 16
 
 [[population.background.species]]
 archetype = "apex_predator"
 count = 1
+max_living = 2
 
 [[population.background.species]]
 archetype = "pack_hunter"
 count = 4
+max_living = 8
 
 [[population.background.species]]
 archetype = "ambush_predator"
 count = 2
+max_living = 4
 
 [[population.background.species]]
 archetype = "scavenger"
 count = 4
+max_living = 8
 
 [[population.background.species]]
 archetype = "omnivore"
 count = 8
+max_living = 16
 
 [evolution]
 generations = 28
