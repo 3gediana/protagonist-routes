@@ -380,6 +380,7 @@ std::unique_ptr<Agent> makeProtagonistAgent(AgentId id,
     }
 
     std::unique_ptr<IBrain> brain;
+    std::unique_ptr<ProtagonistGenome> generated_genome;
     if (genome != nullptr) {
         brain = makeProtagonistBrain(*genome, config, id);
     } else if (config.compute.protagonist_recurrent_cfc_enabled
@@ -387,8 +388,8 @@ std::unique_ptr<Agent> makeProtagonistAgent(AgentId id,
         throw std::runtime_error("compute protagonist recurrent architecture flags are mutually exclusive");
     } else if (config.compute.protagonist_neuromodulated_recurrent_enabled) {
         std::mt19937 brain_rng(config.random_seed + static_cast<std::uint32_t>(id.value * 31));
-        auto generated = ProtagonistGenome::random(
-            GenomeId{id.value},
+        generated_genome = ProtagonistGenome::random(
+            genome_id,
             sensory_dim,
             config.compute.protagonist_neuromodulated_recurrent_hidden_dim,
             config.protagonist.memory_cells,
@@ -399,11 +400,11 @@ std::unique_ptr<Agent> makeProtagonistAgent(AgentId id,
             ProtagonistBrainArchitecture::NeuromodulatedRecurrent,
             0,
             config.compute.protagonist_neuromodulated_recurrent_modulator_dim);
-        brain = std::make_unique<ProtagonistBrain>(*generated, false);
+        brain = std::make_unique<ProtagonistBrain>(*generated_genome, false);
     } else if (config.compute.protagonist_recurrent_cfc_enabled) {
         std::mt19937 brain_rng(config.random_seed + static_cast<std::uint32_t>(id.value * 31));
-        auto generated = ProtagonistGenome::random(
-            GenomeId{id.value},
+        generated_genome = ProtagonistGenome::random(
+            genome_id,
             sensory_dim,
             config.compute.protagonist_recurrent_cfc_hidden_dim,
             config.protagonist.memory_cells,
@@ -413,7 +414,21 @@ std::unique_ptr<Agent> makeProtagonistAgent(AgentId id,
             brain_rng,
             ProtagonistBrainArchitecture::BottleneckCfc,
             config.compute.protagonist_recurrent_cfc_backbone_dim);
-        brain = std::make_unique<ProtagonistBrain>(*generated, false);
+        brain = std::make_unique<ProtagonistBrain>(*generated_genome, false);
+    } else if (config.population.protagonist_inworld_reproduction_enabled) {
+        std::mt19937 brain_rng(config.random_seed + static_cast<std::uint32_t>(id.value * 31));
+        generated_genome = ProtagonistGenome::random(
+            genome_id,
+            sensory_dim,
+            config.protagonist.hidden_dim,
+            config.protagonist.memory_cells,
+            config.protagonist.memory_slots,
+            config.protagonist.read_heads,
+            config.protagonist.action_dim,
+            brain_rng,
+            ProtagonistBrainArchitecture::DenseDnc);
+        brain = std::make_unique<ProtagonistBrain>(*generated_genome,
+                                                   config.compute.protagonist_dense_gpu_enabled);
     } else {
         brain = std::make_unique<ProtagonistBrain>(
             sensory_dim,
@@ -634,6 +649,14 @@ std::unique_ptr<Agent> makeProtagonistAgent(AgentId id,
     // is for background species; protagonist starts uniform-0.
     Agent::DriveSetpoints sp{};
     agent->setDriveSetpoints(sp);
+
+    if (config.population.protagonist_inworld_reproduction_enabled) {
+        if (genome != nullptr) {
+            agent->setGenomeArchive(genome->clone());
+        } else if (generated_genome != nullptr) {
+            agent->setGenomeArchive(generated_genome->clone());
+        }
+    }
 
     return agent;
 }
@@ -1253,9 +1276,6 @@ void seedTrainingPopulation(World2D& world,
         }
         auto agent = makeProtagonistAgent(AgentId{next_agent_id++}, *genome, config, rng, base_layer);
         stampLifecycleAndLineage(*agent, SpeciesArchetype::Protagonist, config, next_lineage++, rng);
-        if (config.population.protagonist_inworld_reproduction_enabled) {
-            agent->setGenomeArchive(genome->clone());
-        }
         agent_layer->addAgent(std::move(agent), world);
     }
 
