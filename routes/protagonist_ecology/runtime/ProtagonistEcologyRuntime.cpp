@@ -381,6 +381,10 @@ struct BehaviorAccumulator {
     double cooperative_no_valid_target_seconds{0.0};
     double cooperative_transport_progress_distance{0.0};
     std::size_t cooperative_transport_progress_events{0};
+    double cooperative_initial_worksite_distance_sum{0.0};
+    std::size_t cooperative_initial_worksite_distance_count{0};
+    double cooperative_net_progress_distance{0.0};
+    std::size_t cooperative_net_progress_teams{0};
     std::size_t completed_worksites{0};
     std::size_t active_fires{0};
     std::size_t harvested_trees{0};
@@ -1106,6 +1110,10 @@ void mergeBehaviorAccumulator(BehaviorAccumulator& dst, const BehaviorAccumulato
     dst.cooperative_no_valid_target_seconds += src.cooperative_no_valid_target_seconds;
     dst.cooperative_transport_progress_distance += src.cooperative_transport_progress_distance;
     dst.cooperative_transport_progress_events += src.cooperative_transport_progress_events;
+    dst.cooperative_initial_worksite_distance_sum += src.cooperative_initial_worksite_distance_sum;
+    dst.cooperative_initial_worksite_distance_count += src.cooperative_initial_worksite_distance_count;
+    dst.cooperative_net_progress_distance += src.cooperative_net_progress_distance;
+    dst.cooperative_net_progress_teams += src.cooperative_net_progress_teams;
     dst.storage_forwarded_deposits_stick += src.storage_forwarded_deposits_stick;
     dst.storage_forwarded_deposits_stone += src.storage_forwarded_deposits_stone;
     dst.completed_worksites += src.completed_worksites;
@@ -2149,6 +2157,19 @@ void evaluatePopulation(World2D& world,
     std::unordered_set<std::uint64_t> cooperative_team_rewarded_objects;
     std::unordered_set<std::uint64_t> cooperative_ready_rewarded_objects;
     std::unordered_map<std::uint64_t, std::pair<std::size_t, float>> cooperative_best_worksite_distance;
+    struct CooperativeJourney {
+        std::size_t site_id{0};
+        float initial_distance{0.0f};
+        float last_distance{0.0f};
+    };
+    std::unordered_map<std::uint64_t, CooperativeJourney> cooperative_journeys;
+    const auto finish_cooperative_journey = [&](std::uint64_t object_id) {
+        const auto it = cooperative_journeys.find(object_id);
+        if (it == cooperative_journeys.end()) return;
+        behavior.cooperative_net_progress_distance += it->second.initial_distance - it->second.last_distance;
+        ++behavior.cooperative_net_progress_teams;
+        cooperative_journeys.erase(it);
+    };
 
     const SimTimeSeconds effective_substep_dt = std::max<SimTimeSeconds>(1.0e-3, params.substep_dt);
     SimTimeSeconds elapsed_seconds = 0.0;
@@ -3633,6 +3654,17 @@ void evaluatePopulation(World2D& world,
                         }
                     }
                     if (std::isfinite(best_site_distance)) {
+                        auto [journey_it, journey_inserted] = cooperative_journeys.emplace(
+                            object_id, CooperativeJourney{best_site_id, best_site_distance, best_site_distance});
+                        if (!journey_inserted && journey_it->second.site_id != best_site_id) {
+                            journey_it->second = CooperativeJourney{best_site_id, best_site_distance, best_site_distance};
+                        } else {
+                            journey_it->second.last_distance = best_site_distance;
+                        }
+                        if (journey_inserted) {
+                            behavior.cooperative_initial_worksite_distance_sum += best_site_distance;
+                            ++behavior.cooperative_initial_worksite_distance_count;
+                        }
                         behavior.cooperative_closest_worksite_distance = std::min(
                             behavior.cooperative_closest_worksite_distance,
                             static_cast<double>(best_site_distance));
@@ -3674,6 +3706,7 @@ void evaluatePopulation(World2D& world,
             }
             for (auto it = active_collective_objects.begin(); it != active_collective_objects.end(); ) {
                 if (!next_carriers.contains(*it)) {
+                    finish_cooperative_journey(*it);
                     it = active_collective_objects.erase(it);
                 } else {
                     ++it;
@@ -3690,6 +3723,11 @@ void evaluatePopulation(World2D& world,
             break;
         }
     }
+
+    for (const auto object_id : active_collective_objects) {
+        finish_cooperative_journey(object_id);
+    }
+    active_collective_objects.clear();
 
     // A2.signal credit ledger: episode-end settle for any entries whose
     // window hadn't closed by the time the main loop exited (e.g. agents
@@ -4716,6 +4754,7 @@ int ProtagonistEcologyRuntime::runTraining() {
                  << "cooperative_teams_formed_total,cooperative_worksite_deliveries_total,cooperative_delivery_participations_total,cooperative_team_seconds,"
                  << "cooperative_closest_worksite_distance,cooperative_target_inside_seconds,cooperative_blocked_inside_seconds,cooperative_no_valid_target_seconds,"
                  << "cooperative_transport_progress_distance,cooperative_transport_progress_events,"
+                 << "cooperative_initial_worksite_distance_mean,cooperative_net_progress_distance,cooperative_net_progress_teams,"
                  << "completed_worksites,worksite_completion_events,active_fires,chop_attempts,chop_successes,"
                  << "craft_attempts,craft_successes,throw_attempts,throw_hits,hunt_attempts,hunt_successes,"
                  << "drank_water_events,signal_emits,signal_response_events,signal_co_attendance,cooperative_co_presence_seconds,"
@@ -5412,6 +5451,10 @@ int ProtagonistEcologyRuntime::runTraining() {
             behavior.cooperative_no_valid_target_seconds += r.behavior.cooperative_no_valid_target_seconds;
             behavior.cooperative_transport_progress_distance += r.behavior.cooperative_transport_progress_distance;
             behavior.cooperative_transport_progress_events += r.behavior.cooperative_transport_progress_events;
+            behavior.cooperative_initial_worksite_distance_sum += r.behavior.cooperative_initial_worksite_distance_sum;
+            behavior.cooperative_initial_worksite_distance_count += r.behavior.cooperative_initial_worksite_distance_count;
+            behavior.cooperative_net_progress_distance += r.behavior.cooperative_net_progress_distance;
+            behavior.cooperative_net_progress_teams += r.behavior.cooperative_net_progress_teams;
             behavior.storage_forwarded_deposits_stick += r.behavior.storage_forwarded_deposits_stick;
             behavior.storage_forwarded_deposits_stone += r.behavior.storage_forwarded_deposits_stone;
             behavior.completed_worksites += r.behavior.completed_worksites;
@@ -5977,6 +6020,11 @@ int ProtagonistEcologyRuntime::runTraining() {
                      << behavior.cooperative_no_valid_target_seconds << ','
                      << behavior.cooperative_transport_progress_distance << ','
                      << behavior.cooperative_transport_progress_events << ','
+                     << (behavior.cooperative_initial_worksite_distance_count > 0
+                         ? behavior.cooperative_initial_worksite_distance_sum / behavior.cooperative_initial_worksite_distance_count
+                         : -1.0) << ','
+                     << behavior.cooperative_net_progress_distance << ','
+                     << behavior.cooperative_net_progress_teams << ','
                      << behavior.completed_worksites << ','
                      << behavior.worksite_completion_events << ','
                      << behavior.active_fires << ','
