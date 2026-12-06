@@ -8,6 +8,7 @@
 #include "core/world/layers/AgentLayer.h"
 #include "core/world/layers/object/ObjectLayer.h"
 
+#include <algorithm>
 #include <cmath>
 
 namespace neuro::routes::protagonist {
@@ -47,13 +48,15 @@ ThrowCarriedObjectCapability::ThrowCarriedObjectCapability(float throw_speed,
                                                            float stone_damage,
                                                            float spear_damage,
                                                            float energy_cost,
-                                                           float stick_damage)
+                                                           float stick_damage,
+                                                           float heavy_commitment_seconds)
     : throw_speed_(throw_speed),
       throw_radius_(throw_radius),
       stone_damage_(stone_damage),
       spear_damage_(spear_damage),
       energy_cost_(energy_cost),
-      stick_damage_(stick_damage) {}
+      stick_damage_(stick_damage),
+      heavy_commitment_seconds_(std::max(0.0f, heavy_commitment_seconds)) {}
 
 void ThrowCarriedObjectCapability::apply(IAgent& agent, IWorld& world, std::span<const float> outputs, float dt) {
     if (outputs.size() < 2) {
@@ -77,7 +80,12 @@ void ThrowCarriedObjectCapability::apply(IAgent& agent, IWorld& world, std::span
         concrete->setCarriedObject(0);
         return;
     }
-    if (shouldHoldMaterialForLogistics(*concrete, *carried)) {
+    const bool collective = carried->heavy || carried->carriers_required > 1;
+    if (collective && carried->carried_since_seconds >= 0.0
+        && world.currentTimeSeconds() - carried->carried_since_seconds < heavy_commitment_seconds_) {
+        return;
+    }
+    if (!collective && shouldHoldMaterialForLogistics(*concrete, *carried)) {
         return;
     }
     // L2.7 v13 Detail #4 (stick throw): allow Stick as a weak thrown
@@ -120,11 +128,6 @@ void ThrowCarriedObjectCapability::apply(IAgent& agent, IWorld& world, std::span
             best_target = other;
             best_dist = dist;
         }
-    }
-
-    if ((carried->heavy || carried->carriers_required > 1) && carried->carried_since_seconds >= 0.0
-        && world.currentTimeSeconds() - carried->carried_since_seconds < 3.0) {
-        return;
     }
 
     throw_attempts.fetch_add(1, std::memory_order_relaxed);
