@@ -445,7 +445,8 @@ std::unique_ptr<Agent> makeProtagonistAgent(AgentId id,
     if (config.worksite.enabled) {
         agent->addPerception(std::make_unique<WorksitePerception>(
             kWorksiteSenseRadius,
-            config.worksite.direction_requires_visibility));
+            config.worksite.direction_requires_visibility,
+            config.worksite.direction_cue_duration_seconds));
     }
     if (config.terrain_enabled) {
         agent->addPerception(std::make_unique<TerrainPerception>(config.terrain.height_scale));

@@ -206,6 +206,9 @@ struct WorksiteConfig {
     float assembly_rate{0.08f};
     float shelter_energy_bonus{0.03f};
     bool direction_requires_visibility{false};
+    // Optional memory probe: worksite direction is only exposed for this
+    // many seconds at episode start; 0 disables the time limit.
+    float direction_cue_duration_seconds{0.0f};
     // Strict construction experiments can disable anonymous loose-object
     // absorption so required materials must arrive through attributed carried deposits.
     bool passive_absorption_enabled{true};

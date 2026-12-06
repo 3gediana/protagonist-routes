@@ -27,7 +27,14 @@ void WorksitePerception::sense(const IAgent& self, const IWorld& world, std::spa
 
     const Vec2 delta = nearest->position - self.position();
     const float dist = delta.length();
-    if (require_visibility_ && dist > sense_radius_) {
+    const bool cue_limited = direction_cue_duration_seconds_ > 0.0f;
+    const bool cue_active = cue_limited
+        && world.currentTimeSeconds() < static_cast<double>(direction_cue_duration_seconds_);
+    if (cue_limited && !cue_active) {
+        out[4] = 1.0f;
+        return;
+    }
+    if (require_visibility_ && !cue_active && dist > sense_radius_) {
         out[4] = 1.0f;
         return;
     }
