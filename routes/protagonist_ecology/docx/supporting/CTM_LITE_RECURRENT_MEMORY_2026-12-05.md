@@ -392,7 +392,15 @@ dense64 的同等 transfer 对照已经完成，结果支持 CTM 的相对优势
 
 dense64 dropout50 对照已经完成：dense 并不是不会建设，它也有 `122` 次真实送料和 `26` 次 completion。因此“在强 scaffold 下完成建设”本身不是 CTM 独有证据。差异仍在稳定性和目标行为生态位：CTM 总计 `144` 送料 / `36` completion / `548` 入库 / `41` craft / `231` 存活；dense 是 `122 / 26 / 413 / 28 / 168`。last5 差距更清楚：CTM `30` 送料 / `7` completion / `9` craft / `56` 存活；dense `21 / 2 / 0 / 30`。dense 的 fitness 仍更高（`1536` vs `1179`）且 hunt 更多（`239` vs `114`），再次说明 fitness 仍偏向短周期收益。
 
-还必须明确一个解释边界：当前建设链仍有规则版 `GoalManager` 作为高层执行器。它会在工地缺 stick/stone 时直接设置 `GatherStick/GatherStone`，在携带材料且记得工地时设置 `BuildWorksite`。所以这些实验主要验证神经网络在**规则高层目标下的感知、记忆和运动执行**，还不能声称神经网络自主学会高层规划。下一步关键测试是从 dropout50 checkpoint 恢复后完全关闭 assist，观察行为保留多少；该实验正在跑。
+还必须明确一个解释边界：当前建设链仍有规则版 `GoalManager` 作为高层执行器。它会在工地缺 stick/stone 时直接设置 `GatherStick/GatherStone`，在携带材料且记得工地时设置 `BuildWorksite`。所以这些实验主要验证神经网络在**规则高层目标下的感知、记忆和运动执行**，还不能声称神经网络自主学会高层规划。
+
+dropout50 checkpoint 关闭 assist 后，行为保留但变弱：CTM 5 代 `14` 次真实送料（逐代 `2/1/2/4/5`）、`1` 次 completion、`31` 入库、`2` craft、`53` 存活；dense64 只有 `4` 次送料（全部集中在最后一代）、`1` completion、`7` 入库、`1` craft、`20` 存活。这说明 dropout 共学确实转移了一部分运动执行，CTM 也更稳定；但继续进化时行为会被仍错位的 fitness 拉走。
+
+更关键的是 fresh no-assist scratch seed111：CTM 从随机初始 population、全程无 action assist 训练 25 代，仍总计 `68` 次真实送料（`49 stick / 19 stone`）、`9` 次 strict completion、`175` 入库、`269` chop、`231` 存活。completion 不是单次偶发，出现在 gen3/4/10/11/14/18/19。它证明在 easy + preactivated + 规则 GoalManager 的 hybrid 系统里，CTM 的运动执行层可以从头学会一部分“采集→配送→assembly”链条。
+
+但 last5 只有 `2` 次送料、`0` completion、`0` craft：行为在继续进化中衰退。这是当前最重要的负结果之一——不是“完全学不会”，而是**学会过，却没有被 fitness 稳定保留**。这比单纯速度或容量问题更指向奖励/选择压力错位。
+
+另一个严格性问题也已经修正：dense64 只有约 `46k` 参数，而 CTM h256 约 `367k`，所以 dense64 不是公平容量对照。dense512 的日志参数量恰好也是 `367477`，和 CTM h256 完全一致；目前已停止低价值 dense64 scratch，改跑 dense512 的同 seed、同环境 fresh no-assist scratch。这个对照才能回答：行为差异到底来自 recurrent memory，还是 merely 更大容量。
 
 ## 诚实结论
 
