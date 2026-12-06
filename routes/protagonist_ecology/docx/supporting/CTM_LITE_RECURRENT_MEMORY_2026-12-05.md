@@ -354,6 +354,8 @@ dense64 gen8 的 `2 stick + 1 stone` 正好满足材料需求，并伴随 constr
 
 这是第一次有理由说 CTM 在目标生态行为上出现相对优势：它不是只提高 fitness，而是同时提高配送、建设、库存、制作和存活，并减少 hunting/throw spam。相反 dense64 的 fitness 仍高，再次证明 fitness 与目标行为错位。边界也很清楚：这个结果依赖 goal-action assist、worksite preactivate、`2 stick + 1 stone` easy curriculum；它证明的是“在合适执行 scaffold 下，CTM 的高层行为组织更强”，不是无辅助运动控制已经解决。seed109 replication 正在跑。
 
+seed109 CTM replication 已经完成，结果复现并略强于 seed108：`64` 次真实送料（`41 stick / 23 stone`）、`12` 次 strict completion、`334` 次入库、`151` 存活；last5 仍有 `26` 次送料、`4` 次 completion、`39` 存活。更关键的是 generation14 episode0 的原始事件 trace 给出明确分工证据：protagonist `7` 在 tick1086/1127 送了两根 stick，protagonist `3` 在 tick1795 送了 stone，随后 `3` 和 `7` 都在工地停留约 2.5s，worksite 在 tick1819 建成。这不是被动吸材料，也不是单个 agent 偶然扫过，而是“分工送料 + 共同 assembly”的最小闭环。
+
 ## 诚实结论
 
 本轮 CTM-lite 是成功的工程原型和失败的强性能声明：它证明了低成本 recurrent memory 可以接入 PE 并训练，但没有证明它在当前生态任务中比 dense 更能产生像样群体行为。当前最像瓶颈的不是脑容量，而是任务/奖励/世界执行层没有给记忆型行为足够的可学习回报。此前的“建设发生”很大一部分是被动吸收造成的归因假象；strict 模式下真实材料交付几乎为零。因此下一步必须先修复建设链的可学习性和归因，再谈记忆架构优势。
