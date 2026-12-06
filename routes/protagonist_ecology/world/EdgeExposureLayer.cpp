@@ -7,6 +7,7 @@
 #include "core/world/layers/AgentLayer.h"
 
 #include <algorithm>
+#include <cmath>
 
 namespace neuro::routes::protagonist {
 
@@ -40,7 +41,7 @@ void EdgeExposureLayer::tick(IWorld& world, float dt) {
             }
             agent->setEnergy(agent->energy() - drain);
         }
-        if (coeffs_.inward_push_per_second > 0.0f) {
+        if (std::isfinite(coeffs_.inward_push_per_second) && coeffs_.inward_push_per_second > 0.0f) {
             Vec2 push{0.0f, 0.0f};
             const auto side_exposure = [&](float dist) {
                 const float side_linear = 1.0f - std::max(0.0f, dist) / coeffs_.margin;
