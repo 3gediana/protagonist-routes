@@ -746,3 +746,12 @@ R-008 鏈熷緟閫愰」钀藉眰锛?
 - 建设无干扰：packhunt 链累计 600+ 送料/120+ 建成。
 - 决策：变量不动，seed169（ecopackhunt4, gen1199→1300, 101 代）续跑观察收敛还是继续上升。
 - 工程发现：该架构训练为 CPU 负载（CTM 前向在 CPU），GPU 加速仅在 CfC batched 线；VM 2 核已是瓶颈。
+
+### seed169-173：围猎判决、尖叫机制与方向性听觉（2026-12-06 深夜）
+
+- seed169（百代）：之前报的上升趋势是噪声误读（同代多 episode 是并行评估不是时间序列）。诚实结论：210 代压力下时间协同未稳定进化；唯一持续信号是大型食草 herd 聚群 0.81→0.67-0.74。方法论教训已记录。
+- 密度实验 seed170：狼 max_living 6→16，基因池 7 代 14→49 爆炸。
+- 受害者尖叫机制（distress scream）：被动零输出 capability，猎物受伤在 ch1 惨叫。seed171 首轮 48 代：惨叫 3000+/episode 但捕食者无响应。
+- 根因：SignalPerception 无方向性，只有强度+时间导数。锁定感知瓶颈精确位置。
+- 方向性听觉实装：DirectionalSignalPerception 感知信号场梯度方向。追加式输入兼容理论上可行但 checkpoint 形状校验拦截；改走迁移 de novo：编辑 checkpoint_state.toml 移除 background_species 条目即触发移民机制（注意：是 checkpoint_state.toml 不是 manifest.json）。
+- seed173（ecodenovo1, gen1367→1420）：主角 lineage 保留 + 8 背景物种带方向听觉白手起家。若围猎协调出现则是方向听觉关键性的铁证。
