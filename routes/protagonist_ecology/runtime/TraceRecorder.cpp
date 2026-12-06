@@ -312,10 +312,11 @@ void TraceRecorder::writeCombatEvent(const events::Event& event) {
         }
         return nullptr;
     };
-    const auto write_agent_fields = [&](const char* prefix, AgentId id) {
+    const auto write_agent_fields = [&](const char* prefix, AgentId id, const Vec2* recorded_pos = nullptr) {
         if (const auto* agent = find_agent(id); agent != nullptr) {
-            combat_trace_ << ",\"" << prefix << "_x\":" << agent->position().x
-                          << ",\"" << prefix << "_y\":" << agent->position().y
+            const Vec2 pos = recorded_pos != nullptr ? *recorded_pos : agent->position();
+            combat_trace_ << ",\"" << prefix << "_x\":" << pos.x
+                          << ",\"" << prefix << "_y\":" << pos.y
                           << ",\"" << prefix << "_archetype\":" << static_cast<unsigned>(agent->archetypeTag());
         }
     };
@@ -328,8 +329,10 @@ void TraceRecorder::writeCombatEvent(const events::Event& event) {
         combat_trace_ << ",\"attacker\":" << payload.attacker.value
                       << ",\"victim\":" << payload.victim.value
                       << ",\"damage\":" << payload.damage;
-        write_agent_fields("attacker", payload.attacker);
-        write_agent_fields("victim", payload.victim);
+        write_agent_fields("attacker", payload.attacker,
+                           payload.has_positions ? &payload.attacker_pos : nullptr);
+        write_agent_fields("victim", payload.victim,
+                           payload.has_positions ? &payload.victim_pos : nullptr);
     } else {
         const auto& payload = event.payloadAs<events::AgentDied>();
         combat_trace_ << ",\"agent_id\":" << payload.id.value

@@ -147,7 +147,7 @@ void ThrowCarriedObjectCapability::apply(IAgent& agent, IWorld& world, std::span
         }
         world.eventBus().publish(events::Event{
             events::EventType::AgentAttacked,
-            events::AgentAttacked{agent.id(), best_target->id(), actual_damage},
+            events::AgentAttacked{agent.id(), best_target->id(), actual_damage, agent.position(), best_target->position(), true},
             world.currentTick(),
             world.currentTimeSeconds()});
         concrete->noteDamageDealt(actual_damage);
@@ -155,6 +155,11 @@ void ThrowCarriedObjectCapability::apply(IAgent& agent, IWorld& world, std::span
             // L4 #3: thrown object kill → Combat cause (range weapon hit
             // rather than melee predation).
             best_target->killWithCause(Agent::DeathCause::Combat);
+            world.eventBus().publish(events::Event{
+                events::EventType::AgentDied,
+                events::AgentDied{best_target->id(), "combat"},
+                world.currentTick(),
+                world.currentTimeSeconds()});
             concrete->noteKill();
             // L2.7 v13 HRL: thrown kill also counts as Hunt (GoalType=8)
             concrete->noteGoalCompletion(8);

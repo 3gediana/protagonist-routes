@@ -131,7 +131,7 @@ void ProtagonistHuntCapability::apply(IAgent& agent, IWorld& world, std::span<co
         }
         world.eventBus().publish(events::Event{
             events::EventType::AgentAttacked,
-            events::AgentAttacked{agent.id(), target->id(), actual_damage},
+            events::AgentAttacked{agent.id(), target->id(), actual_damage, agent.position(), target->position(), true},
             world.currentTick(),
             world.currentTimeSeconds()});
         concrete->noteDamageDealt(actual_damage);
@@ -141,6 +141,11 @@ void ProtagonistHuntCapability::apply(IAgent& agent, IWorld& world, std::span<co
         if (target->energy() <= 0.0f) {
             // L4 #3: prey hunted by protagonist → Predation cause.
             target->killWithCause(Agent::DeathCause::Predation);
+            world.eventBus().publish(events::Event{
+                events::EventType::AgentDied,
+                events::AgentDied{target->id(), "predation"},
+                world.currentTick(),
+                world.currentTimeSeconds()});
             concrete->noteKill();
             hunt_successes.fetch_add(1, std::memory_order_relaxed);
             // L2.7 v13 HRL sub-reward: Hunt (GoalType=8) kill achieved.

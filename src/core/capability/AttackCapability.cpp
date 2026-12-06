@@ -95,7 +95,7 @@ void AttackCapability::apply(IAgent& agent, IWorld& world, std::span<const float
 
         world.eventBus().publish(events::Event{
             events::EventType::AgentAttacked,
-            events::AgentAttacked{agent.id(), other->id(), damage},
+            events::AgentAttacked{agent.id(), other->id(), damage, agent.position(), other->position(), true},
             world.currentTick()});
 
         if (auto* attacker = dynamic_cast<Agent*>(&agent)) {
@@ -103,6 +103,14 @@ void AttackCapability::apply(IAgent& agent, IWorld& world, std::span<const float
         }
 
         if (other->energy() <= 0.0f && prev_energy > 0.0f) {
+            if (auto* victim_agent = dynamic_cast<Agent*>(other)) {
+                victim_agent->killWithCause(Agent::DeathCause::Combat);
+                world.eventBus().publish(events::Event{
+                    events::EventType::AgentDied,
+                    events::AgentDied{other->id(), "combat"},
+                    world.currentTick(),
+                    world.currentTimeSeconds()});
+            }
             if (auto* attacker = dynamic_cast<Agent*>(&agent)) {
                 attacker->noteKill();
             }

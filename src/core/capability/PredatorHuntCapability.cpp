@@ -145,7 +145,7 @@ void PredatorHuntCapability::apply(IAgent& agent, IWorld& world, std::span<const
             concrete->setEnergy(concrete->energy() + actual_gain);
             world.eventBus().publish(events::Event{
                 events::EventType::AgentAttacked,
-                events::AgentAttacked{agent.id(), other->id(), actual_damage},
+                events::AgentAttacked{agent.id(), other->id(), actual_damage, agent.position(), other->position(), true},
                 world.currentTick(),
                 world.currentTimeSeconds()});
             concrete->noteDamageDealt(actual_damage);
@@ -181,6 +181,11 @@ void PredatorHuntCapability::apply(IAgent& agent, IWorld& world, std::span<const
             if (other->energy() <= 0.0f) {
                 // L4 #3: background predator hunt → Predation cause.
                 other->killWithCause(Agent::DeathCause::Predation);
+                world.eventBus().publish(events::Event{
+                    events::EventType::AgentDied,
+                    events::AgentDied{other->id(), "predation"},
+                    world.currentTick(),
+                    world.currentTimeSeconds()});
                 concrete->noteKill();
                 hunt_successes.fetch_add(1, std::memory_order_relaxed);
                 // L2.1 v2: apex digest satiety. After landing a kill on
