@@ -14,7 +14,7 @@ world_role = "train"
 scenario_name = "protagonist_ecology_ctm_h256_materialscale"
 
 [output]
-runs_dir = "data/runs/protagonist_ctm_h256_buildchoice3"
+runs_dir = "data/runs/protagonist_ctm_h256_buildchoice4"
 
 [world]
 size = [200.0, 200.0]

@@ -586,6 +586,8 @@ void WorksiteLayer::progressConstruction(IWorld& world, float dt) {
             const double duration = site.build_started_at_seconds >= 0.0
                                         ? now - site.build_started_at_seconds
                                         : 0.0;
+            spdlog::info("worksite completion decision: id={} type={} contributors={} duration={}",
+                         site.id, static_cast<int>(site.building_type), contributors.size(), duration);
             world.eventBus().publish(events::Event{
                 events::EventType::BuildCompleted,
                 events::BuildCompleted{
