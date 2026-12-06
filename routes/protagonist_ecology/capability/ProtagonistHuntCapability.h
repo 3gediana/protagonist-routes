@@ -9,7 +9,13 @@ namespace neuro::routes::protagonist {
 
 class ProtagonistHuntCapability final : public IAgentCapability {
 public:
-    ProtagonistHuntCapability(float hunt_radius, float damage, float energy_gain, float cost, bool enabled = true);
+    ProtagonistHuntCapability(float hunt_radius,
+                              float damage,
+                              float energy_gain,
+                              float cost,
+                              bool enabled = true,
+                              float toughness_energy_gain_coefficient = 0.0f,
+                              bool share_threshold_energy = false);
 
     std::size_t consumedOutputs() const override { return 1; }
     void apply(IAgent& agent, IWorld& world, std::span<const float> outputs, float dt) override;
@@ -29,6 +35,8 @@ private:
     float energy_gain_;
     float cost_;
     bool enabled_;
+    float toughness_energy_gain_coefficient_;
+    bool share_threshold_energy_;
 };
 
 }  // namespace neuro::routes::protagonist

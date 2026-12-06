@@ -6,6 +6,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <optional>
 #include <random>
 #include <vector>
@@ -78,7 +79,8 @@ public:
                   bool dynamic,
                   float regen_rate,
                   bool terrain_adjustment_enabled,
-                  PlantSpawnWeights plant_weights);
+                  PlantSpawnWeights plant_weights,
+                  bool spatial_niches_enabled = false);
 
     const char* layerName() const override;
     void onAttach(IWorld& world) override;
@@ -86,8 +88,16 @@ public:
     int tickOrder() const override;
 
     std::optional<NearestResource> nearestAvailable(Vec2 position) const;
+    std::optional<NearestResource> nearestAvailableMatching(
+        Vec2 position,
+        const std::function<bool(ResourceKind)>& kind_filter) const;
     float tryConsume(Vec2 position, float radius, IWorld& world, float amount_limit = -1.0f);
     ConsumeResult tryConsumeTyped(Vec2 position, float radius, IWorld& world, float amount_limit = -1.0f);
+    ConsumeResult tryConsumeTypedMatching(Vec2 position,
+                                          float radius,
+                                          IWorld& world,
+                                          float amount_limit,
+                                          const std::function<bool(ResourceKind)>& kind_filter);
     const std::vector<Resource>& resources() const;
 
     // Spawn a transient meat resource at the given position (used for corpses).
@@ -99,7 +109,7 @@ private:
     void respawnResource(Resource& resource, IWorld& world);
     float terrainAdjustedAmount(Vec2 position, IWorld& world) const;
 
-    ResourceKind sampleKind();
+    ResourceKind sampleKind(Vec2 position, const IWorld& world);
 
     std::size_t resource_count_;
     float resource_amount_;
@@ -108,6 +118,7 @@ private:
     float regen_rate_;
     bool terrain_adjustment_enabled_;
     PlantSpawnWeights plant_weights_;
+    bool spatial_niches_enabled_{false};
     std::mt19937 rng_;
     Vec2 world_size_;
     std::vector<Resource> resources_;

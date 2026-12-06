@@ -203,6 +203,20 @@ void perturbGenomeWeights(IGenome& g,
     };
 
     if (auto* pg = dynamic_cast<ProtagonistGenome*>(&g)) {
+        if (pg->architecture() == ProtagonistBrainArchitecture::BottleneckCfc) {
+            for (auto& w : pg->cfcBackboneWeights()) perturb_one(w);
+            for (auto& w : pg->cfcGateWeights())     perturb_one(w);
+            for (auto& w : pg->cfcActionWeights())   perturb_one(w);
+            return;
+        }
+        if (pg->architecture() == ProtagonistBrainArchitecture::NeuromodulatedRecurrent) {
+            for (auto& w : pg->nrmRecurrentWeights()) perturb_one(w);
+            for (auto& w : pg->nrmModulatorWeights()) perturb_one(w);
+            for (auto& w : pg->nrmGainWeights())      perturb_one(w);
+            for (auto& w : pg->nrmTauWeights())       perturb_one(w);
+            for (auto& w : pg->nrmActionWeights())    perturb_one(w);
+            return;
+        }
         for (auto& w : pg->inputHiddenWeights())     perturb_one(w);
         for (auto& w : pg->hiddenActionWeights())    perturb_one(w);
         for (auto& w : pg->hiddenInterfaceWeights()) perturb_one(w);
@@ -341,15 +355,15 @@ std::size_t BorderlandEvaluator::evaluatePool(
             },
             aging_factor);
     }
-    // Commit F: archetype N (N>=1) maps to background_archetypes[N-1]
-    // when the caller supplied the mapping. Without the mapping we
-    // can't pick the right capability mix, so fall back to the
-    // commit-D complexity placeholder. archetype 0 path above is
-    // unaffected.
+    // Archetype tags are enum values, not positions in the configured
+    // species list. The caller supplies the active species list only as
+    // evidence that the archetype is present in this scenario; compact
+    // list order must never decide which capability mix is evaluated.
+    const SpeciesArchetype sa = static_cast<SpeciesArchetype>(archetype);
     if (background_archetypes != nullptr
         && archetype >= 1
-        && (archetype - 1) < background_archetypes->size()) {
-        const SpeciesArchetype sa = (*background_archetypes)[archetype - 1];
+        && std::find(background_archetypes->begin(), background_archetypes->end(), sa)
+            != background_archetypes->end()) {
         // Commit N: predators get a LargeHerbivore prey peer drawn
         // from the herbivore borderland pool. Commit O: also fires
         // for Omnivore. We look up the pool index by walking
@@ -358,15 +372,12 @@ std::size_t BorderlandEvaluator::evaluatePool(
         // miniTickBackground falls back to the empty mini-world
         // (commit F default).
         const std::vector<std::unique_ptr<IGenome>>* prey_pool = nullptr;
-        if (benefitsFromPreyPeer(sa)) {
-            for (std::size_t i = 0; i < background_archetypes->size(); ++i) {
-                if ((*background_archetypes)[i] == SpeciesArchetype::LargeHerbivore) {
-                    const std::size_t herb_idx = i + 1;  // archetype index = bg_index+1
-                    const auto& herb_pool = triple_world.borderland().pools_by_archetype.at(herb_idx);
-                    if (!herb_pool.genomes.empty()) prey_pool = &herb_pool.genomes;
-                    break;
-                }
-            }
+        if (benefitsFromPreyPeer(sa)
+            && std::find(background_archetypes->begin(), background_archetypes->end(),
+                         SpeciesArchetype::LargeHerbivore) != background_archetypes->end()) {
+            const std::size_t herb_idx = static_cast<std::size_t>(SpeciesArchetype::LargeHerbivore);
+            const auto& herb_pool = triple_world.borderland().pools_by_archetype.at(herb_idx);
+            if (!herb_pool.genomes.empty()) prey_pool = &herb_pool.genomes;
         }
         return triple_world.evaluateBorderland(
             archetype,

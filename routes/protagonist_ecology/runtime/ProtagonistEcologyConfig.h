@@ -28,6 +28,7 @@ struct ResourceConfig {
     float plant_grass_weight{1.0f};
     float plant_browse_weight{0.0f};
     float plant_fruit_weight{0.0f};
+    bool spatial_niches_enabled{false};
 };
 
 // A3.S1 communication ablation knobs. Drives the four probes against
@@ -60,6 +61,8 @@ enum class SignalAblation : std::uint8_t {
 struct SignalConfig {
     bool enabled{true};
     bool protagonist_emit_enabled{true};
+    float protagonist_emit_cost{0.01f};
+    float protagonist_emit_threshold{0.1f};
     std::size_t channels{2};
     std::size_t grid_resolution{64};
     float decay_rate{0.05f};
@@ -297,6 +300,7 @@ struct DiseaseConfig {
 // global; each archetype has its own max_age below.
 struct PopulationConfig {
     bool enabled{true};
+    bool protagonist_inworld_reproduction_enabled{false};
     SimTimeSeconds reproduction_check_interval{5.0};
     float reproduction_radius{8.0f};
     float reproduction_min_energy{60.0f};
@@ -304,8 +308,10 @@ struct PopulationConfig {
     float juvenile_initial_energy{30.0f};
     float reproduction_cooldown_sec{90.0f};
     float juvenile_initial_cooldown_sec{200.0f};
+    float small_prey_juvenile_dispersal_radius{1.5f};
     float elder_extra_mortality_per_sec{0.0005f};
     std::size_t max_living_agents{600};
+    float species_carrying_capacity_multiplier{0.0f};
     std::uint32_t seed{0};
     // L4 perf throttle: max spawns per reproduction tick (default 1).
     std::size_t max_spawns_per_tick{1};
@@ -377,6 +383,13 @@ struct ComputeConfig {
     bool protagonist_recurrent_cfc_reset_each_tick{false};
     std::size_t protagonist_recurrent_cfc_hidden_dim{128};
     std::size_t protagonist_recurrent_cfc_backbone_dim{64};
+    // Opt-in prototype: continuous-time recurrent core whose per-neuron gain
+    // and time constant are controlled by a small evolved neuromodulator
+    // vector. External memory remains for compatibility but is not in the
+    // recurrent input path.
+    bool protagonist_neuromodulated_recurrent_enabled{false};
+    std::size_t protagonist_neuromodulated_recurrent_hidden_dim{128};
+    std::size_t protagonist_neuromodulated_recurrent_modulator_dim{8};
     std::size_t agent_decision_threads{0};
 };
 
@@ -393,12 +406,22 @@ struct ProtagonistBrainConfig {
     bool social_memory_writes_enabled{true};
     bool goal_manager_enabled{true};
     bool goal_action_assist_enabled{false};
+    bool kin_perception_enabled{true};
     bool predator_warn_enabled{true};
     bool hunt_enabled{true};
     float hunt_radius{5.0f};
     float hunt_damage{10.0f};
     float hunt_energy_gain{6.0f};
     float hunt_cost{0.02f};
+    float hunt_toughness_energy_gain_coefficient{0.0f};
+    bool hunt_share_threshold_energy{false};
+    bool throw_skip_protagonist_targets{false};
+    bool hunger_forage_seek_enabled{false};
+    float hunger_forage_sense_radius{140.0f};
+    float hunger_forage_stop_distance{4.5f};
+    float hunger_forage_seek_speed{1.5f};
+    float hunger_forage_cost{0.0008f};
+    float hunger_forage_energy_threshold{60.0f};
     // Chop curriculum knobs. Defaults reproduce the historical hardcoded
     // values (radius 6, damage 6/s, cost 0.02/s); raising radius/damage is
     // the curriculum lever for bootstrapping chop behaviour, mirroring the
@@ -487,6 +510,15 @@ struct BackgroundMemoryConfig {
 };
 
 struct BackgroundBrainConfig {
+    bool kind_aware_food_perception_enabled{false};
+    bool border_perception_enabled{false};
+    bool cave_perception_enabled{false};
+    bool cave_refuge_seek_enabled{false};
+    bool mate_seek_enabled{false};
+    bool prey_seek_enabled{false};
+    bool strict_diet_niches_enabled{false};
+    bool juvenile_forage_seek_enabled{false};
+    float predator_sense_radius_scale{1.0f};
     std::size_t forager_count{0};
     std::size_t predator_count{0};
     std::size_t ambient_count{0};
@@ -500,6 +532,7 @@ struct ProtagonistEcologyConfig {
     std::string world_role{"train"};
     std::string scenario_name{"bootstrap"};
     Vec2 world_size{200.0f, 200.0f};
+    float movement_velocity_inertia{0.0f};
     SimulationTimeConfig sim_time{};
     ComputeConfig compute{};
     bool terrain_enabled{true};

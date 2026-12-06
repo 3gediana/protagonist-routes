@@ -39,6 +39,7 @@ Agent::Agent(AgentId id,
       food_eaten_this_tick_(0.0f),
       plant_food_this_tick_(0.0f),
       meat_food_this_tick_(0.0f),
+      deferred_meat_food_(0.0f),
       discovered_new_cell_this_tick_(false),
       exploration_grid_size_(exploration_grid_size),
       damage_dealt_(0.0f),
@@ -107,6 +108,10 @@ void Agent::beginTick() {
     food_eaten_this_tick_ = 0.0f;
     plant_food_this_tick_ = 0.0f;
     meat_food_this_tick_ = 0.0f;
+    if (deferred_meat_food_ > 0.0f) {
+        noteMeatFood(deferred_meat_food_);
+        deferred_meat_food_ = 0.0f;
+    }
     discovered_new_cell_this_tick_ = false;
     decision_triggered_this_tick_ = false;
     clearGoalCompletionThisTick();
@@ -274,6 +279,10 @@ void Agent::notePlantFood(float amount) {
 void Agent::noteMeatFood(float amount) {
     noteFoodEaten(amount);
     meat_food_this_tick_ += std::max(0.0f, amount);
+}
+
+void Agent::deferMeatFood(float amount) {
+    deferred_meat_food_ += std::max(0.0f, amount);
 }
 
 void Agent::noteExplorationCell(std::size_t cell_index) {

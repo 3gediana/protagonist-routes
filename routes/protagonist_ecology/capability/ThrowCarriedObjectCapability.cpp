@@ -47,13 +47,15 @@ ThrowCarriedObjectCapability::ThrowCarriedObjectCapability(float throw_speed,
                                                            float stone_damage,
                                                            float spear_damage,
                                                            float energy_cost,
-                                                           float stick_damage)
+                                                           float stick_damage,
+                                                           bool skip_protagonist_targets)
     : throw_speed_(throw_speed),
       throw_radius_(throw_radius),
       stone_damage_(stone_damage),
       spear_damage_(spear_damage),
       energy_cost_(energy_cost),
-      stick_damage_(stick_damage) {}
+      stick_damage_(stick_damage),
+      skip_protagonist_targets_(skip_protagonist_targets) {}
 
 void ThrowCarriedObjectCapability::apply(IAgent& agent, IWorld& world, std::span<const float> outputs, float dt) {
     if (outputs.size() < 2) {
@@ -108,6 +110,12 @@ void ThrowCarriedObjectCapability::apply(IAgent& agent, IWorld& world, std::span
         if (other == nullptr || other == concrete || !other->alive()) {
             continue;
         }
+        if (skip_protagonist_targets_) {
+            if (const auto* other_concrete = dynamic_cast<const Agent*>(other);
+                other_concrete != nullptr && other_concrete->archetypeTag() == 0) {
+                continue;
+            }
+        }
         const Vec2 delta = other->position() - concrete->position();
         const float dist = delta.length();
         if (dist <= 0.0001f || dist > throw_radius_) {
@@ -139,7 +147,7 @@ void ThrowCarriedObjectCapability::apply(IAgent& agent, IWorld& world, std::span
         }
         world.eventBus().publish(events::Event{
             events::EventType::AgentAttacked,
-            events::AgentAttacked{agent.id(), best_target->id(), actual_damage},
+            events::AgentAttacked{agent.id(), best_target->id(), actual_damage, agent.position(), best_target->position(), true},
             world.currentTick(),
             world.currentTimeSeconds()});
         concrete->noteDamageDealt(actual_damage);
@@ -147,6 +155,11 @@ void ThrowCarriedObjectCapability::apply(IAgent& agent, IWorld& world, std::span
             // L4 #3: thrown object kill → Combat cause (range weapon hit
             // rather than melee predation).
             best_target->killWithCause(Agent::DeathCause::Combat);
+            world.eventBus().publish(events::Event{
+                events::EventType::AgentDied,
+                events::AgentDied{best_target->id(), "combat"},
+                world.currentTick(),
+                world.currentTimeSeconds()});
             concrete->noteKill();
             // L2.7 v13 HRL: thrown kill also counts as Hunt (GoalType=8)
             concrete->noteGoalCompletion(8);

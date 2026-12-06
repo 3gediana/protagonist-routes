@@ -21,12 +21,14 @@ MoveCapability::MoveCapability(float max_speed,
                                float decision_cost,
                                float movement_cost_factor,
                                std::size_t exploration_grid_size,
-                               bool aerial)
+                               bool aerial,
+                               float velocity_inertia)
     : max_speed_(max_speed),
       decision_cost_(decision_cost),
       movement_cost_factor_(movement_cost_factor),
       exploration_grid_size_(exploration_grid_size),
-      aerial_(aerial) {}
+      aerial_(aerial),
+      velocity_inertia_(std::clamp(velocity_inertia, 0.0f, 0.95f)) {}
 
 std::size_t MoveCapability::consumedOutputs() const {
     return 2;
@@ -74,7 +76,9 @@ void MoveCapability::apply(IAgent& agent, IWorld& world, std::span<const float> 
     }
 
     auto* terrain = world.getLayer<TerrainLayer>();
+    Vec2 terrain_slope{0.0f, 0.0f};
     float terrain_cost_factor = 1.0f;
+    float cave_cost_factor = 1.0f;
 
     // Day/night: darkness reduces movement speed — species-dependent
     // Predators: nocturnal (night speed 0.85x), Prey: diurnal (night speed 0.45x)
@@ -90,16 +94,12 @@ void MoveCapability::apply(IAgent& agent, IWorld& world, std::span<const float> 
 
     if (terrain != nullptr && !aerial_) {
         // Ground-bound agents are slowed by slope and benefit from cave shelter.
-        const Vec2 slope = terrain->slopeAt(previous_position.x, previous_position.y);
-        const float slope_mag = std::sqrt(slope.x * slope.x + slope.y * slope.y);
+        terrain_slope = terrain->slopeAt(previous_position.x, previous_position.y);
+        const float slope_mag = std::sqrt(terrain_slope.x * terrain_slope.x + terrain_slope.y * terrain_slope.y);
         const float terrain_factor = std::max(terrain->minVelocityFactor(),
                                               1.0f / (1.0f + slope_mag * terrain->slopeResistance()));
         velocity = velocity * terrain_factor;
 
-        const float uphill = velocity.x * slope.x + velocity.y * slope.y;
-        if (uphill > 0.0f) {
-            terrain_cost_factor += std::abs(uphill) * terrain->slopeResistance();
-        }
 
         if (terrain->inCave(previous_position.x, previous_position.y)) {
             float shelter = terrain->caveShelterFactor();
@@ -107,7 +107,7 @@ void MoveCapability::apply(IAgent& agent, IWorld& world, std::span<const float> 
             if (tod && tod->isNight()) {
                 shelter *= 0.6f;
             }
-            terrain_cost_factor *= shelter;
+            cave_cost_factor *= shelter;
         }
     } else if (terrain != nullptr && aerial_) {
         // Aerial agents (e.g. vultures) glide over terrain: small base cost surcharge
@@ -115,10 +115,59 @@ void MoveCapability::apply(IAgent& agent, IWorld& world, std::span<const float> 
         terrain_cost_factor *= 1.15f;
     }
 
+    // Optional momentum makes boundary reflection physically meaningful. In
+    // legacy reactive mode (inertia=0) the brain re-commands velocity from
+    // scratch every tick, so reflecting the instantaneous velocity has no
+    // effect on the next tick and outward-facing random brains can pin
+    // themselves to the border. With inertia, Agent::velocity carries part of
+    // the reflected velocity forward while still leaving a controllable
+    // component for the current brain command.
+    if (velocity_inertia_ > 0.0f) {
+        const Vec2 desired_velocity = velocity;
+        // velocity_inertia is the fraction of momentum retained after one
+        // simulated second. Raising it to dt makes the inertia timescale
+        // independent of the world update rate.
+        const float retention = std::pow(velocity_inertia_, std::max(0.0f, dt));
+        velocity = agent.velocity() * retention
+                 + desired_velocity * (1.0f - retention);
+        const float speed = velocity.length();
+        if (speed > max_speed_ && speed > 1.0e-6f) {
+            velocity = velocity * (max_speed_ / speed);
+        }
+    }
+
     Vec2 next_position = previous_position + velocity * dt;
     const Vec2 world_size = world.size();
+    // Clamping makes the map edge absorbing: any outward-facing brain can sit
+    // on x=0/x=w indefinitely and corners become artificial attractors. Treat
+    // the boundary as a collision instead, reflecting both position and the
+    // velocity component that crossed it.
+    if (next_position.x < 0.0f) {
+        next_position.x = -next_position.x;
+        velocity.x = -velocity.x;
+    } else if (next_position.x > world_size.x) {
+        next_position.x = 2.0f * world_size.x - next_position.x;
+        velocity.x = -velocity.x;
+    }
+    if (next_position.y < 0.0f) {
+        next_position.y = -next_position.y;
+        velocity.y = -velocity.y;
+    } else if (next_position.y > world_size.y) {
+        next_position.y = 2.0f * world_size.y - next_position.y;
+        velocity.y = -velocity.y;
+    }
     next_position.x = std::clamp(next_position.x, 0.0f, world_size.x);
     next_position.y = std::clamp(next_position.y, 0.0f, world_size.y);
+
+    if (terrain != nullptr && !aerial_) {
+        const float uphill = velocity.x * terrain_slope.x + velocity.y * terrain_slope.y;
+        if (uphill > 0.0f) {
+            terrain_cost_factor += uphill * terrain->slopeResistance();
+        }
+        // Cave shelter discounts the whole ground movement cost, including
+        // the uphill surcharge, matching the pre-inertia ordering.
+        terrain_cost_factor *= cave_cost_factor;
+    }
 
     agent.setVelocity(velocity);
     agent.setPosition(next_position);
@@ -151,6 +200,9 @@ void MoveCapability::apply(IAgent& agent, IWorld& world, std::span<const float> 
                                            world.currentTimeSeconds()});
 
     if (auto* concrete = dynamic_cast<Agent*>(&agent)) {
+        concrete->setAerial(aerial_);
+        concrete->setInCave(terrain != nullptr && !aerial_
+                            && terrain->inCave(next_position.x, next_position.y));
         const float cell_width = world_size.x / static_cast<float>(exploration_grid_size_);
         const float cell_height = world_size.y / static_cast<float>(exploration_grid_size_);
         const std::size_t cell_x = std::min(exploration_grid_size_ - 1,

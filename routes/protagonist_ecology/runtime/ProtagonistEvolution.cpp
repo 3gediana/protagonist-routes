@@ -116,11 +116,12 @@ ProtagonistGenome ProtagonistEvolution::crossover(const ProtagonistGenome& a,
         || a.readHeads() != b.readHeads()
         || a.actionDim() != b.actionDim()
         || a.architecture() != b.architecture()
-        || a.cfcBackboneDim() != b.cfcBackboneDim()) {
+        || a.cfcBackboneDim() != b.cfcBackboneDim()
+        || a.neuromodDim() != b.neuromodDim()) {
         throw std::invalid_argument("ProtagonistEvolution crossover requires identical topology");
     }
 
-    ProtagonistGenome child(child_id, a.inputDim(), a.hiddenDim(), a.memoryCells(), a.memorySlots(), a.readHeads(), a.actionDim(), a.architecture(), a.cfcBackboneDim());
+    ProtagonistGenome child(child_id, a.inputDim(), a.hiddenDim(), a.memoryCells(), a.memorySlots(), a.readHeads(), a.actionDim(), a.architecture(), a.cfcBackboneDim(), a.neuromodDim());
     std::bernoulli_distribution pick_a(0.5);
 
     auto blend = [&](const std::vector<float>& lhs, const std::vector<float>& rhs, std::vector<float>& out) {
@@ -141,6 +142,15 @@ ProtagonistGenome ProtagonistEvolution::crossover(const ProtagonistGenome& a,
     blend(a.cfcGateBias(), b.cfcGateBias(), child.cfcGateBias());
     blend(a.cfcActionWeights(), b.cfcActionWeights(), child.cfcActionWeights());
     blend(a.cfcActionBias(), b.cfcActionBias(), child.cfcActionBias());
+    blend(a.nrmRecurrentWeights(), b.nrmRecurrentWeights(), child.nrmRecurrentWeights());
+    blend(a.nrmRecurrentBias(), b.nrmRecurrentBias(), child.nrmRecurrentBias());
+    blend(a.nrmModulatorWeights(), b.nrmModulatorWeights(), child.nrmModulatorWeights());
+    blend(a.nrmModulatorBias(), b.nrmModulatorBias(), child.nrmModulatorBias());
+    blend(a.nrmGainWeights(), b.nrmGainWeights(), child.nrmGainWeights());
+    blend(a.nrmTauWeights(), b.nrmTauWeights(), child.nrmTauWeights());
+    blend(a.nrmTauBias(), b.nrmTauBias(), child.nrmTauBias());
+    blend(a.nrmActionWeights(), b.nrmActionWeights(), child.nrmActionWeights());
+    blend(a.nrmActionBias(), b.nrmActionBias(), child.nrmActionBias());
     // Offspring inherit the averaged self-adaptive sigma of their parents
     // (no-op for the legacy path, where sigma is never read).
     child.setMutationSigma(0.5f * (a.mutationSigma() + b.mutationSigma()));
@@ -182,6 +192,15 @@ void ProtagonistEvolution::mutateBoosted(ProtagonistGenome& genome, double sigma
         adapt_weights(genome.cfcGateBias());
         adapt_weights(genome.cfcActionWeights());
         adapt_weights(genome.cfcActionBias());
+        adapt_weights(genome.nrmRecurrentWeights());
+        adapt_weights(genome.nrmRecurrentBias());
+        adapt_weights(genome.nrmModulatorWeights());
+        adapt_weights(genome.nrmModulatorBias());
+        adapt_weights(genome.nrmGainWeights());
+        adapt_weights(genome.nrmTauWeights());
+        adapt_weights(genome.nrmTauBias());
+        adapt_weights(genome.nrmActionWeights());
+        adapt_weights(genome.nrmActionBias());
         return;
     }
 
@@ -214,6 +233,15 @@ void ProtagonistEvolution::mutateBoosted(ProtagonistGenome& genome, double sigma
     mutate_weights(genome.cfcGateBias(), cfc_reset_dist);
     mutate_weights(genome.cfcActionWeights(), cfc_reset_dist);
     mutate_weights(genome.cfcActionBias(), cfc_reset_dist);
+    mutate_weights(genome.nrmRecurrentWeights(), cfc_reset_dist);
+    mutate_weights(genome.nrmRecurrentBias(), cfc_reset_dist);
+    mutate_weights(genome.nrmModulatorWeights(), cfc_reset_dist);
+    mutate_weights(genome.nrmModulatorBias(), cfc_reset_dist);
+    mutate_weights(genome.nrmGainWeights(), cfc_reset_dist);
+    mutate_weights(genome.nrmTauWeights(), cfc_reset_dist);
+    mutate_weights(genome.nrmTauBias(), cfc_reset_dist);
+    mutate_weights(genome.nrmActionWeights(), cfc_reset_dist);
+    mutate_weights(genome.nrmActionBias(), cfc_reset_dist);
 }
 
 // L2.9 v15: iso+line crossover (Vassiliades 2018 "Discovering the Elite
@@ -232,11 +260,12 @@ ProtagonistGenome ProtagonistEvolution::crossoverLine(const ProtagonistGenome& a
         || a.readHeads() != b.readHeads()
         || a.actionDim() != b.actionDim()
         || a.architecture() != b.architecture()
-        || a.cfcBackboneDim() != b.cfcBackboneDim()) {
+        || a.cfcBackboneDim() != b.cfcBackboneDim()
+        || a.neuromodDim() != b.neuromodDim()) {
         throw std::invalid_argument("ProtagonistEvolution crossoverLine requires identical topology");
     }
 
-    ProtagonistGenome child(child_id, a.inputDim(), a.hiddenDim(), a.memoryCells(), a.memorySlots(), a.readHeads(), a.actionDim(), a.architecture(), a.cfcBackboneDim());
+    ProtagonistGenome child(child_id, a.inputDim(), a.hiddenDim(), a.memoryCells(), a.memorySlots(), a.readHeads(), a.actionDim(), a.architecture(), a.cfcBackboneDim(), a.neuromodDim());
     // In self-adaptive mode the line-crossover spread is driven by the parents'
     // own evolved sigma rather than the external line_sigma knob.
     const double effective_line_sigma = self_adaptive_.enabled
@@ -263,6 +292,15 @@ ProtagonistGenome ProtagonistEvolution::crossoverLine(const ProtagonistGenome& a
     blend(a.cfcGateBias(), b.cfcGateBias(), child.cfcGateBias());
     blend(a.cfcActionWeights(), b.cfcActionWeights(), child.cfcActionWeights());
     blend(a.cfcActionBias(), b.cfcActionBias(), child.cfcActionBias());
+    blend(a.nrmRecurrentWeights(), b.nrmRecurrentWeights(), child.nrmRecurrentWeights());
+    blend(a.nrmRecurrentBias(), b.nrmRecurrentBias(), child.nrmRecurrentBias());
+    blend(a.nrmModulatorWeights(), b.nrmModulatorWeights(), child.nrmModulatorWeights());
+    blend(a.nrmModulatorBias(), b.nrmModulatorBias(), child.nrmModulatorBias());
+    blend(a.nrmGainWeights(), b.nrmGainWeights(), child.nrmGainWeights());
+    blend(a.nrmTauWeights(), b.nrmTauWeights(), child.nrmTauWeights());
+    blend(a.nrmTauBias(), b.nrmTauBias(), child.nrmTauBias());
+    blend(a.nrmActionWeights(), b.nrmActionWeights(), child.nrmActionWeights());
+    blend(a.nrmActionBias(), b.nrmActionBias(), child.nrmActionBias());
     child.setMutationSigma(0.5f * (a.mutationSigma() + b.mutationSigma()));
     return child;
 }

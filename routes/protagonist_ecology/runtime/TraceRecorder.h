@@ -7,6 +7,7 @@
 #include <cstddef>
 #include <filesystem>
 #include <fstream>
+#include <unordered_map>
 
 namespace neuro {
 class World2D;
@@ -17,6 +18,10 @@ namespace neuro::routes::protagonist {
 struct TraceRecorderConfig {
     bool enabled{false};
     bool events_enabled{true};
+    // Lightweight combat-only event stream for post-hoc cooperative-hunting
+    // analysis. Unlike events_enabled this does not write high-volume movement
+    // events, so it can stay enabled for long training runs.
+    bool combat_events_enabled{false};
     // 2026-05-25 disk-budget cleanup: defaults previously wrote agent
     // pose every 10 substeps and world tile snapshots every 10 ticks,
     // yielding ~70-150 MB per traced episode. New defaults are 3x/5x
@@ -73,6 +78,7 @@ public:
 private:
     void writeManifest(const ProtagonistEcologyConfig& route, std::size_t generation, std::size_t episode);
     void writeEvent(const events::Event& event);
+    void writeCombatEvent(const events::Event& event);
     void writeAgentSnapshot(World2D& world);
     void writeWorldSnapshot(World2D& world);
     // L7 R1: viewer-friendly frame JSON
@@ -86,6 +92,7 @@ private:
     TraceRecorderConfig config_;
     std::filesystem::path trace_dir_;
     std::ofstream event_trace_;
+    std::ofstream combat_trace_;
     std::ofstream agent_trace_;
     std::ofstream world_trace_;
     std::ofstream viewer_frames_;  // L7 R1
@@ -94,6 +101,8 @@ private:
     // 2026-05-28 disk-budget: tracks whether the per-file cap warning
     // has already been emitted for each stream so we don't spam the log.
     bool event_cap_warned_{false};
+    bool combat_cap_warned_{false};
+    std::unordered_map<std::uint64_t, SimTimeSeconds> last_signal_write_time_;
     bool agent_cap_warned_{false};
     bool world_cap_warned_{false};
     bool viewer_cap_warned_{false};

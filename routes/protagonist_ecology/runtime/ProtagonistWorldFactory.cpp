@@ -128,11 +128,18 @@ void seedRouteObjects(ObjectLayer& objects,
 
 }  // namespace
 
-std::unique_ptr<World2D> createBootstrapWorld(const ProtagonistEcologyConfig& config) {
+std::unique_ptr<World2D> createBootstrapWorld(const ProtagonistEcologyConfig& config,
+                                                 bool collect_born_children) {
     auto world = std::make_unique<World2D>(WorldId{1}, config.world_size);
     const bool live_role = config.isLiveRole();
     const bool enable_curriculum_supply = !live_role && config.base.enabled && config.objects.enabled && config.nursery_supply.enabled;
     const bool enable_curriculum_progression = !live_role && config.base.enabled && config.objects.enabled && config.progression.enabled;
+
+    // Terrain must exist before resource placement: both terrain-adjusted
+    // abundance and spatial plant niches query TerrainLayer during spawn.
+    if (config.terrain_enabled) {
+        world->addLayer(std::make_unique<TerrainLayer>(config.world_size, config.terrain));
+    }
 
     {
         ResourceLayer::PlantSpawnWeights plant_weights{
@@ -147,7 +154,8 @@ std::unique_ptr<World2D> createBootstrapWorld(const ProtagonistEcologyConfig& co
             config.resources.dynamic,
             config.resources.regen_rate,
             config.resources.terrain_adjustment_enabled,
-            plant_weights));
+            plant_weights,
+            config.resources.spatial_niches_enabled));
     }
     world->addLayer(std::make_unique<AgentLayer>(0.0f, 0.0f, config.compute.agent_decision_threads));
     if (config.memory_trial.enabled) {
@@ -161,10 +169,6 @@ std::unique_ptr<World2D> createBootstrapWorld(const ProtagonistEcologyConfig& co
             config.background.dnc_memory.slots,
             config.background.dnc_memory.word_size,
             config.background.dnc_memory.read_heads));
-    }
-
-    if (config.terrain_enabled) {
-        world->addLayer(std::make_unique<TerrainLayer>(config.world_size, config.terrain));
     }
 
     if (config.base.enabled) {
@@ -387,6 +391,8 @@ std::unique_ptr<World2D> createBootstrapWorld(const ProtagonistEcologyConfig& co
     // Layer 4 (FINAL_BLUEPRINT.md): population / lifecycle / reproduction.
     if (config.population.enabled) {
         PopulationLayer::Coefficients pc;
+        pc.protagonist_reproduction_enabled = config.population.protagonist_inworld_reproduction_enabled;
+        pc.collect_born_children = collect_born_children;
         pc.reproduction_check_interval     = config.population.reproduction_check_interval;
         pc.reproduction_radius             = config.population.reproduction_radius;
         pc.reproduction_min_energy         = config.population.reproduction_min_energy;
@@ -396,10 +402,31 @@ std::unique_ptr<World2D> createBootstrapWorld(const ProtagonistEcologyConfig& co
         pc.juvenile_initial_cooldown_sec   = config.population.juvenile_initial_cooldown_sec;
         pc.elder_extra_mortality_per_sec   = config.population.elder_extra_mortality_per_sec;
         pc.max_living_agents               = config.population.max_living_agents;
+        if (config.population.species_carrying_capacity_multiplier > 0.0f) {
+            const float mult = config.population.species_carrying_capacity_multiplier;
+            pc.max_living_by_archetype[static_cast<std::size_t>(SpeciesArchetype::Protagonist)] =
+                std::max<std::size_t>(config.protagonist.count,
+                    static_cast<std::size_t>(std::ceil(config.protagonist.count * mult)));
+            auto set_species_cap = [&](SpeciesArchetype archetype, std::size_t count) {
+                const std::size_t idx = static_cast<std::size_t>(archetype);
+                if (idx < pc.max_living_by_archetype.size() && count > 0) {
+                    pc.max_living_by_archetype[idx] = std::max<std::size_t>(
+                        count, static_cast<std::size_t>(std::ceil(count * mult)));
+                }
+            };
+            if (!config.background.slots.empty()) {
+                for (const auto& slot : config.background.slots) {
+                    set_species_cap(parseSpeciesArchetype(slot.archetype), slot.count);
+                }
+            } else {
+                set_species_cap(SpeciesArchetype::SmallForager, config.background.forager_count);
+                set_species_cap(SpeciesArchetype::PackHunter, config.background.predator_count);
+            }
+        }
         pc.max_spawns_per_tick             = config.population.max_spawns_per_tick;
         for (const auto& slot : config.background.slots) {
             const auto tag = static_cast<std::size_t>(parseSpeciesArchetype(slot.archetype));
-            if (tag < pc.max_living_by_archetype.size()) {
+            if (tag < pc.max_living_by_archetype.size() && slot.max_living > 0) {
                 pc.max_living_by_archetype[tag] = slot.max_living;
             }
         }

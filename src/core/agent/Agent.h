@@ -80,6 +80,7 @@ public:
     void noteFoodEaten(float amount);
     void notePlantFood(float amount);
     void noteMeatFood(float amount);
+    void deferMeatFood(float amount);
     void noteExplorationCell(std::size_t cell_index);
     void noteDamageDealt(float amount);
     void noteKill();
@@ -232,6 +233,11 @@ public:
     // hidden prey out for observers that are themselves outside caves.
     bool isInCave() const { return is_in_cave_; }
     void setInCave(bool v) { is_in_cave_ = v; }
+
+    // Aerial locomotion is a persistent body-plan property: flying agents may
+    // pass over cave terrain but are never inside the cave volume.
+    bool isAerial() const { return aerial_locomotion_; }
+    void setAerial(bool v) { aerial_locomotion_ = v; }
 
     // ---- L2.2 homeostatic drive state v2 (SPECIES_DIFFERENTIATION_SPEC.md § 2) ----
     // Five drives per Hull / Barto IMRL / City Univ eLife 2014 / HAL HRL 2021.
@@ -445,6 +451,7 @@ private:
     float food_eaten_this_tick_;
     float plant_food_this_tick_;
     float meat_food_this_tick_;
+    float deferred_meat_food_;
     bool discovered_new_cell_this_tick_;
     std::size_t exploration_grid_size_;
     std::unordered_set<std::size_t> visited_cells_;
@@ -476,6 +483,7 @@ private:
     SimTimeSeconds digest_satiety_until_seconds_ = -1.0;
     float scavenge_efficiency_ = 1.0f;
     bool is_in_cave_ = false;
+    bool aerial_locomotion_ = false;
     // L2.2 homeostatic drive state
     DriveState drives_{};
     DriveSetpoints drive_setpoints_{};

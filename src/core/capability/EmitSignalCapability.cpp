@@ -12,8 +12,8 @@
 
 namespace neuro {
 
-EmitSignalCapability::EmitSignalCapability(std::size_t channels, float energy_cost, bool enabled)
-    : channels_(channels), energy_cost_(energy_cost), enabled_(enabled) {}
+EmitSignalCapability::EmitSignalCapability(std::size_t channels, float energy_cost, bool enabled, float emit_threshold)
+    : channels_(channels), energy_cost_(energy_cost), enabled_(enabled), emit_threshold_(emit_threshold) {}
 
 std::size_t EmitSignalCapability::consumedOutputs() const {
     return channels_;
@@ -33,7 +33,7 @@ void EmitSignalCapability::apply(IAgent& agent, IWorld& world, std::span<const f
     std::vector<float> signal(channels_, 0.0f);
     for (std::size_t i = 0; i < channels_ && i < outputs.size(); ++i) {
         const float intensity = std::clamp(outputs[i], 0.0f, 1.0f);
-        if (intensity > 0.1f) {
+        if (intensity > emit_threshold_) {
             signal[i] = intensity;
             emitted_intensity += intensity;
             any_active = true;
@@ -44,7 +44,7 @@ void EmitSignalCapability::apply(IAgent& agent, IWorld& world, std::span<const f
         signal_layer->emitWithHistory(agent.id(), agent.position(), signal, world.currentTick(), world.currentTimeSeconds());
         concrete->setEnergy(concrete->energy() - energy_cost_ * emitted_intensity * dt);
         for (std::size_t i = 0; i < channels_ && i < signal.size(); ++i) {
-            if (signal[i] > 0.1f) {
+            if (signal[i] > emit_threshold_) {
                 world.eventBus().publish(events::Event{events::EventType::AgentEmittedSignal,
                                                        events::AgentEmittedSignal{agent.id(), agent.position(), static_cast<std::uint8_t>(i), signal[i]},
                                                        world.currentTick(),

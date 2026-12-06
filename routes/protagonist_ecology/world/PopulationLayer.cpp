@@ -23,6 +23,7 @@ void PopulationLayer::onAttach(IWorld& /*world*/) {
     sim_time_ = 0.0;
     last_check_time_ = -1.0e9;
     deaths_by_cause_.fill(0);
+    protagonist_deaths_by_cause_.fill(0);
     total_births_ = 0;
     total_deaths_ = 0;
 }
@@ -53,6 +54,11 @@ std::size_t PopulationLayer::deathsByCause(Agent::DeathCause c) const {
     return idx < deaths_by_cause_.size() ? deaths_by_cause_[idx] : 0;
 }
 
+std::size_t PopulationLayer::protagonistDeathsByCause(Agent::DeathCause c) const {
+    const auto idx = static_cast<std::size_t>(c);
+    return idx < protagonist_deaths_by_cause_.size() ? protagonist_deaths_by_cause_[idx] : 0;
+}
+
 void PopulationLayer::tick(IWorld& world, float dt) {
     sim_time_ += static_cast<SimTimeSeconds>(dt);
 
@@ -74,6 +80,9 @@ void PopulationLayer::tick(IWorld& world, float dt) {
                 a->killWithCause(Agent::DeathCause::OldAge);
                 ++total_deaths_;
                 ++deaths_by_cause_[static_cast<std::size_t>(Agent::DeathCause::OldAge)];
+                if (a->archetypeTag() == 0) {
+                    ++protagonist_deaths_by_cause_[static_cast<std::size_t>(Agent::DeathCause::OldAge)];
+                }
                 a->markDeathCounted();
                 continue;
             }
@@ -88,6 +97,9 @@ void PopulationLayer::tick(IWorld& world, float dt) {
                     a->killWithCause(Agent::DeathCause::Disease);
                     ++total_deaths_;
                     ++deaths_by_cause_[static_cast<std::size_t>(Agent::DeathCause::Disease)];
+                    if (a->archetypeTag() == 0) {
+                        ++protagonist_deaths_by_cause_[static_cast<std::size_t>(Agent::DeathCause::Disease)];
+                    }
                     a->markDeathCounted();
                 }
             }
@@ -117,6 +129,9 @@ void PopulationLayer::tick(IWorld& world, float dt) {
         ++total_deaths_;
         if (static_cast<std::size_t>(cause) < deaths_by_cause_.size()) {
             ++deaths_by_cause_[static_cast<std::size_t>(cause)];
+            if (a->archetypeTag() == 0) {
+                ++protagonist_deaths_by_cause_[static_cast<std::size_t>(cause)];
+            }
         }
         a->markDeathCounted();
     }
@@ -157,15 +172,15 @@ void PopulationLayer::tick(IWorld& world, float dt) {
         if (a->lifecycleStage() != Agent::LifecycleStage::Adult) continue;
         if (a->energy() < coeffs_.reproduction_min_energy) continue;
         if (a->reproductionCooldown() > 0.0f) continue;
+        // Protagonists normally breed only through cross-episode evolution.
+        // The opt-in in-world path keeps them eligible here so births can
+        // enter the next generation through the BornChild bridge.
+        if (a->archetypeTag() == 0 && !coeffs_.protagonist_reproduction_enabled) continue;
         if (a->archetypeTag() < coeffs_.max_living_by_archetype.size()) {
             const std::size_t cap = coeffs_.max_living_by_archetype[a->archetypeTag()];
             if (cap > 0 && living_by_archetype[a->archetypeTag()] >= cap) continue;
         }
-        // Protagonist breeding goes through cross-episode evolution; we
-        // never produce protagonist children here. Skipping protagonists
-        // at the candidate-building stage keeps the O(N^2) pair search
-        // bounded to background species only.
-        if (a->archetypeTag() == 0) continue;
+
         candidates.push_back({a, a->archetypeTag()});
     }
     if (candidates.size() < 2) return;
@@ -209,9 +224,19 @@ void PopulationLayer::tick(IWorld& world, float dt) {
     }
 
     std::vector<std::unique_ptr<Agent>> new_agents;
+    std::array<std::size_t, 16> spawned_by_archetype{};
 
     for (std::size_t i = 0; i < candidates.size(); ++i) {
         if (used[i]) continue;
+        const std::uint8_t candidate_archetype = candidates[i].archetype_tag;
+        if (candidate_archetype < spawned_by_archetype.size()
+            && spawned_by_archetype[candidate_archetype] > 0) {
+            continue;
+        }
+        if (candidate_archetype < coeffs_.max_living_by_archetype.size()) {
+            const std::size_t cap = coeffs_.max_living_by_archetype[candidate_archetype];
+            if (cap > 0 && living_by_archetype[candidate_archetype] >= cap) continue;
+        }
         if (agent_layer->livingCount() + new_agents.size() >= coeffs_.max_living_agents) break;
         // Layer 4 perf throttle: amortize NeatBrain reconstruction cost
         // across multiple reproduction ticks instead of stalling one tick
@@ -268,16 +293,24 @@ void PopulationLayer::tick(IWorld& world, float dt) {
                     candidates[i].agent->incrementOffspringCount();
                     candidates[j].agent->incrementOffspringCount();
                     used[i] = used[j] = true;
-                    try {
-                        if (child->genomeArchive() != nullptr) {
-                            auto cloned = child->genomeArchive()->clone();
-                            if (cloned != nullptr) {
-                                born_children_.push_back(BornChild{
-                                    child->archetypeTag(), new_gid, new_aid, std::move(cloned)});
+                    if (coeffs_.collect_born_children) {
+                        try {
+                            if (child->genomeArchive() != nullptr) {
+                                auto cloned = child->genomeArchive()->clone();
+                                if (cloned != nullptr) {
+                                    born_children_.push_back(BornChild{
+                                        child->archetypeTag(), new_gid, new_aid, std::move(cloned)});
+                                }
                             }
+                        } catch (...) {
+                            spdlog::error("PopulationLayer born-child clone failed");
                         }
-                    } catch (...) {
-                        spdlog::error("PopulationLayer born-child clone failed");
+                    }
+                    if (candidate_archetype < living_by_archetype.size()) {
+                        ++living_by_archetype[candidate_archetype];
+                    }
+                    if (candidate_archetype < spawned_by_archetype.size()) {
+                        ++spawned_by_archetype[candidate_archetype];
                     }
                     new_agents.push_back(std::move(child));
                     ++total_births_;

@@ -53,6 +53,10 @@ void PredatorHuntCapability::apply(IAgent& agent, IWorld& world, std::span<const
         time_damage_mult = 1.0f + 0.5f * crepuscular;
     }
 
+    const auto* terrain = world.getLayer<TerrainLayer>();
+    const bool predator_in_cave = terrain != nullptr && !concrete->isAerial()
+        && terrain->inCave(agent.position().x, agent.position().y);
+
     for (auto* other : agent_layer->agents()) {
         if (other == &agent || !other->alive()) continue;
 
@@ -60,6 +64,13 @@ void PredatorHuntCapability::apply(IAgent& agent, IWorld& world, std::span<const
         if (other_concrete == nullptr) continue;
 
         if (other_concrete->isPredator()) continue;
+
+        const bool target_in_cave = terrain != nullptr && !other_concrete->isAerial()
+            && terrain->inCave(other->position().x, other->position().y);
+        if (target_in_cave) {
+            if (!predator_in_cave) continue;
+            if (!terrain->sameCaveRegion(agent.position(), other->position())) continue;
+        }
 
         const float dx = agent.position().x - other->position().x;
         const float dy = agent.position().y - other->position().y;
@@ -72,7 +83,6 @@ void PredatorHuntCapability::apply(IAgent& agent, IWorld& world, std::span<const
 
             // Cave shelter: prey in caves take 70% less damage
             float shelter_mult = 1.0f;
-            const auto* terrain = world.getLayer<TerrainLayer>();
             if (terrain && terrain->inCave(other->position().x, other->position().y)) {
                 shelter_mult = 0.3f;
             }
@@ -135,7 +145,7 @@ void PredatorHuntCapability::apply(IAgent& agent, IWorld& world, std::span<const
             concrete->setEnergy(concrete->energy() + actual_gain);
             world.eventBus().publish(events::Event{
                 events::EventType::AgentAttacked,
-                events::AgentAttacked{agent.id(), other->id(), actual_damage},
+                events::AgentAttacked{agent.id(), other->id(), actual_damage, agent.position(), other->position(), true},
                 world.currentTick(),
                 world.currentTimeSeconds()});
             concrete->noteDamageDealt(actual_damage);
@@ -171,6 +181,11 @@ void PredatorHuntCapability::apply(IAgent& agent, IWorld& world, std::span<const
             if (other->energy() <= 0.0f) {
                 // L4 #3: background predator hunt → Predation cause.
                 other->killWithCause(Agent::DeathCause::Predation);
+                world.eventBus().publish(events::Event{
+                    events::EventType::AgentDied,
+                    events::AgentDied{other->id(), "predation"},
+                    world.currentTick(),
+                    world.currentTimeSeconds()});
                 concrete->noteKill();
                 hunt_successes.fetch_add(1, std::memory_order_relaxed);
                 // L2.1 v2: apex digest satiety. After landing a kill on

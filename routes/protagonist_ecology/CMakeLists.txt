@@ -5,11 +5,15 @@ set(PROTAGONIST_ECOLOGY_ROUTE_SOURCES
     capability/ChopTreeCapability.cpp
     capability/CraftSpearCapability.cpp
     capability/IgniteFireCapability.cpp
+    capability/JuvenileForageSeekCapability.cpp
+    capability/MateSeekCapability.cpp
     capability/SocialActionCapability.cpp
     capability/DrinkWaterCapability.cpp
     capability/GoalActionAssistCapability.cpp
+    capability/HungerForageSeekCapability.cpp
     capability/GoalAwareDropCapability.cpp
     capability/NurseryPickUpCapability.cpp
+    capability/PreySeekCapability.cpp
     capability/ProtagonistHuntCapability.cpp
     capability/StealthCapability.cpp
     capability/ThermalTickCapability.cpp
@@ -236,6 +240,12 @@ target_link_libraries(neural-eco-resident-parity PRIVATE neural_eco::route_prota
 
 add_executable(neural-eco-recurrent-cfc-prototype runtime/test_recurrent_cfc.cpp)
 target_link_libraries(neural-eco-recurrent-cfc-prototype PRIVATE neural_eco::route_protagonist)
+
+add_executable(neural-eco-neuromodulated-prototype runtime/test_neuromodulated_recurrent.cpp)
+target_link_libraries(neural-eco-neuromodulated-prototype PRIVATE neural_eco::route_protagonist)
+set_target_properties(neural-eco-neuromodulated-prototype PROPERTIES
+    RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bin
+)
 
 add_executable(neural-eco-batched-cfc-bench runtime/test_batched_cfc.cpp)
 target_link_libraries(neural-eco-batched-cfc-bench PRIVATE neural_eco::route_protagonist)

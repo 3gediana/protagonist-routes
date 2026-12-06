@@ -78,6 +78,7 @@ ProtagonistEcologyConfig ProtagonistEcologyConfig::fromConfig(const config::Conf
         throw std::runtime_error("runtime.world_role must be one of: train, eval, live, borderland, main");
     }
     out.world_size = Vec2{static_cast<float>(world_size[0]), static_cast<float>(world_size[1])};
+    out.movement_velocity_inertia = std::clamp(config.getOr<float>("world.movement_velocity_inertia", out.movement_velocity_inertia), 0.0f, 0.95f);
     out.sim_time.substep_dt = config.getOr<double>("simulation.time.substep_dt", out.sim_time.substep_dt);
     out.sim_time.max_substeps_per_advance = config.getOr<std::size_t>("simulation.time.max_substeps_per_advance", out.sim_time.max_substeps_per_advance);
     out.sim_time.preview_duration_seconds = getDurationCompat(config,
@@ -91,6 +92,9 @@ ProtagonistEcologyConfig ProtagonistEcologyConfig::fromConfig(const config::Conf
     out.compute.protagonist_recurrent_cfc_reset_each_tick = config.getOr<bool>("compute.protagonist_recurrent_cfc_reset_each_tick", out.compute.protagonist_recurrent_cfc_reset_each_tick);
     out.compute.protagonist_recurrent_cfc_hidden_dim = config.getOr<std::size_t>("compute.protagonist_recurrent_cfc_hidden_dim", out.compute.protagonist_recurrent_cfc_hidden_dim);
     out.compute.protagonist_recurrent_cfc_backbone_dim = config.getOr<std::size_t>("compute.protagonist_recurrent_cfc_backbone_dim", out.compute.protagonist_recurrent_cfc_backbone_dim);
+    out.compute.protagonist_neuromodulated_recurrent_enabled = config.getOr<bool>("compute.protagonist_neuromodulated_recurrent_enabled", out.compute.protagonist_neuromodulated_recurrent_enabled);
+    out.compute.protagonist_neuromodulated_recurrent_hidden_dim = config.getOr<std::size_t>("compute.protagonist_neuromodulated_recurrent_hidden_dim", out.compute.protagonist_neuromodulated_recurrent_hidden_dim);
+    out.compute.protagonist_neuromodulated_recurrent_modulator_dim = config.getOr<std::size_t>("compute.protagonist_neuromodulated_recurrent_modulator_dim", out.compute.protagonist_neuromodulated_recurrent_modulator_dim);
     out.compute.agent_decision_threads = config.getOr<std::size_t>("compute.agent_decision_threads", out.compute.agent_decision_threads);
 
     out.terrain_enabled = config.getOr<bool>("world.terrain.enabled", true);
@@ -117,9 +121,18 @@ ProtagonistEcologyConfig ProtagonistEcologyConfig::fromConfig(const config::Conf
     out.resources.plant_grass_weight = config.getOr<float>("world.resources.plant_weights.grass", out.resources.plant_grass_weight);
     out.resources.plant_browse_weight = config.getOr<float>("world.resources.plant_weights.browse", out.resources.plant_browse_weight);
     out.resources.plant_fruit_weight = config.getOr<float>("world.resources.plant_weights.fruit", out.resources.plant_fruit_weight);
+    out.resources.spatial_niches_enabled = config.getOr<bool>("world.resources.spatial_niches_enabled", out.resources.spatial_niches_enabled);
 
     out.signal.enabled = config.getOr<bool>("world.signal.enabled", out.signal.enabled);
     out.signal.protagonist_emit_enabled = config.getOr<bool>("world.signal.protagonist_emit_enabled", out.signal.protagonist_emit_enabled);
+    out.signal.protagonist_emit_cost = config.getOr<float>("world.signal.protagonist_emit_cost", out.signal.protagonist_emit_cost);
+    out.signal.protagonist_emit_threshold = config.getOr<float>("world.signal.protagonist_emit_threshold", out.signal.protagonist_emit_threshold);
+    if (!std::isfinite(out.signal.protagonist_emit_cost) || out.signal.protagonist_emit_cost < 0.0f) {
+        throw std::runtime_error("world.signal.protagonist_emit_cost must be finite and non-negative");
+    }
+    if (!std::isfinite(out.signal.protagonist_emit_threshold) || out.signal.protagonist_emit_threshold < 0.0f) {
+        throw std::runtime_error("world.signal.protagonist_emit_threshold must be finite and non-negative");
+    }
     out.signal.channels = config.getOr<std::size_t>("world.signal.channels", out.signal.channels);
     out.signal.grid_resolution = config.getOr<std::size_t>("world.signal.grid_resolution", out.signal.grid_resolution);
     out.signal.decay_rate = config.getOr<float>("world.signal.decay_rate", out.signal.decay_rate);
@@ -356,6 +369,7 @@ ProtagonistEcologyConfig ProtagonistEcologyConfig::fromConfig(const config::Conf
 
     // Layer 4 (FINAL_BLUEPRINT.md): population / lifecycle / reproduction.
     out.population.enabled = config.getOr<bool>("world.population.enabled", out.population.enabled);
+    out.population.protagonist_inworld_reproduction_enabled = config.getOr<bool>("world.population.protagonist_inworld_reproduction_enabled", out.population.protagonist_inworld_reproduction_enabled);
     out.population.reproduction_check_interval = config.getOr<double>("world.population.reproduction_check_interval", out.population.reproduction_check_interval);
     out.population.reproduction_radius = config.getOr<float>("world.population.reproduction_radius", out.population.reproduction_radius);
     out.population.reproduction_min_energy = config.getOr<float>("world.population.reproduction_min_energy", out.population.reproduction_min_energy);
@@ -363,8 +377,10 @@ ProtagonistEcologyConfig ProtagonistEcologyConfig::fromConfig(const config::Conf
     out.population.juvenile_initial_energy = config.getOr<float>("world.population.juvenile_initial_energy", out.population.juvenile_initial_energy);
     out.population.reproduction_cooldown_sec = config.getOr<float>("world.population.reproduction_cooldown_sec", out.population.reproduction_cooldown_sec);
     out.population.juvenile_initial_cooldown_sec = config.getOr<float>("world.population.juvenile_initial_cooldown_sec", out.population.juvenile_initial_cooldown_sec);
+    out.population.small_prey_juvenile_dispersal_radius = std::clamp(config.getOr<float>("world.population.small_prey_juvenile_dispersal_radius", out.population.small_prey_juvenile_dispersal_radius), 0.0f, 150.0f);
     out.population.elder_extra_mortality_per_sec = config.getOr<float>("world.population.elder_extra_mortality_per_sec", out.population.elder_extra_mortality_per_sec);
     out.population.max_living_agents = static_cast<std::size_t>(config.getOr<int>("world.population.max_living_agents", static_cast<int>(out.population.max_living_agents)));
+    out.population.species_carrying_capacity_multiplier = config.getOr<float>("world.population.species_carrying_capacity_multiplier", out.population.species_carrying_capacity_multiplier);
     out.population.seed = static_cast<std::uint32_t>(config.getOr<int>("world.population.seed", static_cast<int>(out.population.seed)));
     out.population.max_spawns_per_tick = static_cast<std::size_t>(config.getOr<int>("world.population.max_spawns_per_tick", static_cast<int>(out.population.max_spawns_per_tick)));
     out.population.max_age_protagonist     = config.getOr<double>("world.population.max_age_protagonist",     out.population.max_age_protagonist);
@@ -429,18 +445,37 @@ ProtagonistEcologyConfig ProtagonistEcologyConfig::fromConfig(const config::Conf
     out.protagonist.social_memory_writes_enabled = config.getOr<bool>("population.protagonist.social_memory_writes_enabled", out.protagonist.social_memory_writes_enabled);
     out.protagonist.goal_manager_enabled = config.getOr<bool>("population.protagonist.goal_manager_enabled", out.protagonist.goal_manager_enabled);
     out.protagonist.goal_action_assist_enabled = config.getOr<bool>("population.protagonist.goal_action_assist_enabled", out.protagonist.goal_action_assist_enabled);
+    out.protagonist.kin_perception_enabled = config.getOr<bool>("population.protagonist.kin_perception_enabled", out.protagonist.kin_perception_enabled);
     out.protagonist.predator_warn_enabled = config.getOr<bool>("population.protagonist.predator_warn_enabled", out.protagonist.predator_warn_enabled);
     out.protagonist.hunt_enabled = config.getOr<bool>("population.protagonist.hunt_enabled", out.protagonist.hunt_enabled);
     out.protagonist.hunt_radius = config.getOr<float>("population.protagonist.hunt_radius", out.protagonist.hunt_radius);
     out.protagonist.hunt_damage = config.getOr<float>("population.protagonist.hunt_damage", out.protagonist.hunt_damage);
     out.protagonist.hunt_energy_gain = config.getOr<float>("population.protagonist.hunt_energy_gain", out.protagonist.hunt_energy_gain);
     out.protagonist.hunt_cost = config.getOr<float>("population.protagonist.hunt_cost", out.protagonist.hunt_cost);
+    out.protagonist.hunt_toughness_energy_gain_coefficient = config.getOr<float>("population.protagonist.hunt_toughness_energy_gain_coefficient", out.protagonist.hunt_toughness_energy_gain_coefficient);
+    out.protagonist.hunt_share_threshold_energy = config.getOr<bool>("population.protagonist.hunt_share_threshold_energy", out.protagonist.hunt_share_threshold_energy);
+    out.protagonist.throw_skip_protagonist_targets = config.getOr<bool>("population.protagonist.throw_skip_protagonist_targets", out.protagonist.throw_skip_protagonist_targets);
+    out.protagonist.hunger_forage_seek_enabled = config.getOr<bool>("population.protagonist.hunger_forage_seek_enabled", out.protagonist.hunger_forage_seek_enabled);
+    out.protagonist.hunger_forage_sense_radius = config.getOr<float>("population.protagonist.hunger_forage_sense_radius", out.protagonist.hunger_forage_sense_radius);
+    out.protagonist.hunger_forage_stop_distance = config.getOr<float>("population.protagonist.hunger_forage_stop_distance", out.protagonist.hunger_forage_stop_distance);
+    out.protagonist.hunger_forage_seek_speed = config.getOr<float>("population.protagonist.hunger_forage_seek_speed", out.protagonist.hunger_forage_seek_speed);
+    out.protagonist.hunger_forage_cost = config.getOr<float>("population.protagonist.hunger_forage_cost", out.protagonist.hunger_forage_cost);
+    out.protagonist.hunger_forage_energy_threshold = config.getOr<float>("population.protagonist.hunger_forage_energy_threshold", out.protagonist.hunger_forage_energy_threshold);
     out.protagonist.chop_radius = config.getOr<float>("population.protagonist.chop_radius", out.protagonist.chop_radius);
     out.protagonist.chop_damage = config.getOr<float>("population.protagonist.chop_damage", out.protagonist.chop_damage);
     out.protagonist.chop_energy_cost = config.getOr<float>("population.protagonist.chop_energy_cost", out.protagonist.chop_energy_cost);
     out.protagonist.chop_progress_reward = config.getOr<float>("population.protagonist.chop_progress_reward", out.protagonist.chop_progress_reward);
     out.protagonist.building_type_choice_enabled = config.getOr<bool>("population.protagonist.building_type_choice_enabled", out.protagonist.building_type_choice_enabled);
 
+    out.background.kind_aware_food_perception_enabled = config.getOr<bool>("population.background.kind_aware_food_perception_enabled", out.background.kind_aware_food_perception_enabled);
+    out.background.border_perception_enabled = config.getOr<bool>("population.background.border_perception_enabled", out.background.border_perception_enabled);
+    out.background.cave_perception_enabled = config.getOr<bool>("population.background.cave_perception_enabled", out.background.cave_perception_enabled);
+    out.background.cave_refuge_seek_enabled = config.getOr<bool>("population.background.cave_refuge_seek_enabled", out.background.cave_refuge_seek_enabled);
+    out.background.mate_seek_enabled = config.getOr<bool>("population.background.mate_seek_enabled", out.background.mate_seek_enabled);
+    out.background.prey_seek_enabled = config.getOr<bool>("population.background.prey_seek_enabled", out.background.prey_seek_enabled);
+    out.background.strict_diet_niches_enabled = config.getOr<bool>("population.background.strict_diet_niches_enabled", out.background.strict_diet_niches_enabled);
+    out.background.juvenile_forage_seek_enabled = config.getOr<bool>("population.background.juvenile_forage_seek_enabled", out.background.juvenile_forage_seek_enabled);
+    out.background.predator_sense_radius_scale = std::clamp(config.getOr<float>("population.background.predator_sense_radius_scale", out.background.predator_sense_radius_scale), 0.25f, 8.0f);
     out.background.forager_count = config.getOr<std::size_t>("population.background.forager_count", out.background.forager_count);
     out.background.predator_count = config.getOr<std::size_t>("population.background.predator_count", out.background.predator_count);
     out.background.ambient_count = config.getOr<std::size_t>("population.background.ambient_count", out.background.ambient_count);
