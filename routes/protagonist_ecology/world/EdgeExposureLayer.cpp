@@ -28,7 +28,9 @@ void EdgeExposureLayer::tick(IWorld& world, float dt) {
         const float edge_dist = std::min(std::min(pos.x, size.x - pos.x),
                                          std::min(pos.y, size.y - pos.y));
         if (!use_exp && edge_dist >= coeffs_.margin) continue;
-        const float linear = 1.0f - std::max(0.0f, edge_dist) / coeffs_.margin;
+        // Energy drain stays a hard-cutoff margin effect even in exponential
+        // push mode: clamp so interior agents are never drained.
+        const float linear = std::max(0.0f, 1.0f - std::max(0.0f, edge_dist) / coeffs_.margin);
         const float exposure = linear * linear;
         if (coeffs_.energy_drain_per_second > 0.0f) {
             const float drain = coeffs_.energy_drain_per_second * exposure * dt;
