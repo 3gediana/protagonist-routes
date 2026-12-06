@@ -33,7 +33,9 @@ std::size_t FleeCapability::consumedOutputs() const {
 }
 
 void FleeCapability::apply(IAgent& agent, IWorld& world, std::span<const float> outputs, float dt) {
-    if (outputs.empty() || outputs[0] < 0.3f) return;
+    if (outputs.empty()) return;
+    const bool reflexive_refuge_flee = refuge_seek_strength_ > 0.0f;
+    if (outputs[0] < 0.3f && !reflexive_refuge_flee) return;
 
     auto* concrete = dynamic_cast<Agent*>(&agent);
     if (concrete == nullptr) return;
@@ -124,7 +126,9 @@ void FleeCapability::apply(IAgent& agent, IWorld& world, std::span<const float> 
     const float len = std::sqrt(nearest_dx * nearest_dx + nearest_dy * nearest_dy);
     if (len < 0.001f) return;
 
-    const float flee_intensity = outputs[0];
+    // Refuge-seeking prey have an innate close-range panic response; the
+    // evolved output can still increase the intensity above that floor.
+    const float flee_intensity = reflexive_refuge_flee ? std::max(outputs[0], 0.75f) : outputs[0];
     const float boost = flee_speed_boost_ * flee_intensity * time_mult;
     Vec2 flee_dir{nearest_dx / len, nearest_dy / len};
 
