@@ -3665,7 +3665,8 @@ void accumulateGenomeBehavior(
 
 std::vector<EvaluatedIndividual> collectEvaluated(const std::vector<std::unique_ptr<IGenome>>& population,
                                                   const std::unordered_map<GenomeId, double>& fitness_sum,
-                                                  std::size_t episodes) {
+                                                  std::size_t episodes,
+                                                  bool require_episode_evaluation = false) {
     std::vector<EvaluatedIndividual> evaluated;
     evaluated.reserve(population.size());
     const double divisor = episodes == 0 ? 1.0 : static_cast<double>(episodes);
@@ -3674,6 +3675,9 @@ std::vector<EvaluatedIndividual> collectEvaluated(const std::vector<std::unique_
             continue;
         }
         const auto it = fitness_sum.find(genome->id());
+        if (require_episode_evaluation && it == fitness_sum.end()) {
+            continue;
+        }
         const double fitness = it == fitness_sum.end() ? 0.0 : it->second / divisor;
         evaluated.push_back(EvaluatedIndividual{
             genome->id(),
@@ -5210,7 +5214,7 @@ int ProtagonistEcologyRuntime::runTraining() {
         }
 
         for (std::size_t i = 0; i < species_contexts.size(); ++i) {
-            auto eval_i = collectEvaluated(species_contexts[i].population, species_fitness_sum[i], episodes_per_generation);
+            auto eval_i = collectEvaluated(species_contexts[i].population, species_fitness_sum[i], episodes_per_generation, true);
             const auto stat_i = computeStats(eval_i);
             species_stats.push_back(stat_i);
             species_evaluated.push_back(std::move(eval_i));
