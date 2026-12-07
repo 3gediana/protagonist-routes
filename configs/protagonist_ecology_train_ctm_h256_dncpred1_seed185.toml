@@ -217,20 +217,12 @@ goal_action_assist_episode_split_enabled = false
 goal_action_assist_unassisted_fitness_weight = 1.0
 
 [population.background]
-[population.background.dnc_memory]
-enabled = true
-slots = 16
-word_size = 4
-read_heads = 1
-predator_only = true
 mate_seek_enabled = true
 prey_seek_enabled = true
 prey_seek_sense_radius = 45.0
 cave_refuge_seek_enabled = true
 forage_seek_enabled = true
 carrion_seek_enabled = true
-# 7-species ecosystem (small smoke variant)
-# Total background = 45, total agents = 53
 hidden_dim = 32
 
 [[population.background.species]]
@@ -379,3 +371,12 @@ two_stage_flee = true
 flee_vector_sum = true
 burst_s = 1.0
 rest_s = 1.2
+
+[population.background.dnc_memory]
+enabled = true
+slots = 16
+word_size = 4
+read_heads = 1
+predator_only = true
+# 7-species ecosystem (small smoke variant)
+# Total background = 45, total agents = 53
