@@ -392,6 +392,9 @@ bool InterventionDirectorLayer::execute(const Request& request, IWorld& world) {
                                  if (pair_dist_sq > 6.0f * 6.0f) continue;
                                  const Vec2 midpoint = (first->position() + second->position()) * 0.5f;
                                  const Vec2 anchor = push_outside_active_worksites(midpoint);
+                                 if (!valid_transport_position(anchor)) {
+                                     continue;
+                                 }
                                  const float first_dist = std::sqrt(Vec2::distanceSquared(first->position(), anchor));
                                  const float second_dist = std::sqrt(Vec2::distanceSquared(second->position(), anchor));
                                  const float near_dist = std::min(first_dist, second_dist);
@@ -424,8 +427,10 @@ bool InterventionDirectorLayer::execute(const Request& request, IWorld& world) {
                          }
                          std::uniform_real_distribution<float> jitter(-0.5f, 0.5f);
                          for (int attempt = 0; attempt < 12 && !found_transport_position; ++attempt) {
-                             const Vec2 candidate = push_outside_active_worksites(
-                                 best_anchor + Vec2{jitter(rng_), jitter(rng_)});
+                             const Vec2 candidate = attempt == 0
+                                 ? best_anchor
+                                 : push_outside_active_worksites(
+                                     best_anchor + Vec2{jitter(rng_), jitter(rng_)});
                              if (valid_transport_position(candidate)) {
                                  spawn_position = candidate;
                                  found_transport_position = true;
