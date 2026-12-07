@@ -5468,6 +5468,12 @@ int ProtagonistEcologyRuntime::runTraining() {
         behavior.hunt_successes = ProtagonistHuntCapability::hunt_successes.load();
         behavior.ignite_attempts = IgniteFireCapability::ignite_attempts.load();
         behavior.ignite_successes = IgniteFireCapability::ignite_successes.load();
+        behavior.feed_attempts = SocialActionCapability::feed_attempts.load();
+        behavior.feed_successes = SocialActionCapability::feed_successes.load();
+        behavior.mark_attempts = SocialActionCapability::mark_attempts.load();
+        behavior.mark_successes = SocialActionCapability::mark_successes.load();
+        behavior.evict_attempts = SocialActionCapability::evict_attempts.load();
+        behavior.evict_successes = SocialActionCapability::evict_successes.load();
 
         // L1 #1: inject in-world born children BEFORE collectEvaluated.
         // Protagonist births enter the protagonist pool; other archetypes enter
