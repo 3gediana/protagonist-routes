@@ -508,7 +508,7 @@ std::span<const float> ProtagonistBrain::forward(std::span<const float> inputs, 
                 const float fraction = neuromod_dim_ <= 1
                     ? 0.0f
                     : static_cast<float>(m) / static_cast<float>(neuromod_dim_ - 1);
-                const float tau = 0.5f * std::pow(16.0f, fraction);
+                const float tau = 0.5f * std::pow(std::max(nrm_multiscale_max_tau_seconds_, 0.5f) / 0.5f, fraction);
                 const float mod_dt = std::max(dt, 1.0e-4f);
                 const float alpha = std::clamp(mod_dt / (tau + mod_dt), 0.0f, 1.0f);
                 nrm_modulator_state_[m] += alpha * (target - nrm_modulator_state_[m]);

@@ -307,6 +307,7 @@ std::unique_ptr<IBrain> makeProtagonistBrain(const IGenome& genome,
         auto brain = std::make_unique<ProtagonistBrain>(*protagonist_genome, config.compute.protagonist_dense_gpu_enabled);
         brain->setCfcResetEachTick(config.compute.protagonist_recurrent_cfc_reset_each_tick);
         brain->setNrmMultiscaleModulatorEnabled(config.compute.protagonist_nrm_multiscale_modulator_enabled);
+        brain->setNrmMultiscaleMaxTauSeconds(config.compute.protagonist_nrm_multiscale_max_tau_seconds);
         return brain;
     }
 
@@ -326,6 +327,7 @@ std::unique_ptr<IBrain> makeProtagonistBrain(const IGenome& genome,
             config.compute.protagonist_neuromodulated_recurrent_modulator_dim);
         auto brain = std::make_unique<ProtagonistBrain>(*generated, false);
         brain->setNrmMultiscaleModulatorEnabled(config.compute.protagonist_nrm_multiscale_modulator_enabled);
+        brain->setNrmMultiscaleMaxTauSeconds(config.compute.protagonist_nrm_multiscale_max_tau_seconds);
         return brain;
     }
 
@@ -345,6 +347,7 @@ std::unique_ptr<IBrain> makeProtagonistBrain(const IGenome& genome,
         auto brain = std::make_unique<ProtagonistBrain>(*generated, false);
         brain->setCfcResetEachTick(config.compute.protagonist_recurrent_cfc_reset_each_tick);
         brain->setNrmMultiscaleModulatorEnabled(config.compute.protagonist_nrm_multiscale_modulator_enabled);
+        brain->setNrmMultiscaleMaxTauSeconds(config.compute.protagonist_nrm_multiscale_max_tau_seconds);
         return brain;
     }
 
@@ -440,6 +443,7 @@ std::unique_ptr<Agent> makeProtagonistAgent(AgentId id,
             config.compute.protagonist_neuromodulated_recurrent_modulator_dim);
         auto nrm_brain = std::make_unique<ProtagonistBrain>(*generated_genome, false);
         nrm_brain->setNrmMultiscaleModulatorEnabled(config.compute.protagonist_nrm_multiscale_modulator_enabled);
+        nrm_brain->setNrmMultiscaleMaxTauSeconds(config.compute.protagonist_nrm_multiscale_max_tau_seconds);
         brain = std::move(nrm_brain);
     } else if (config.compute.protagonist_recurrent_cfc_enabled) {
         std::mt19937 brain_rng(config.random_seed + static_cast<std::uint32_t>(id.value * 31));
