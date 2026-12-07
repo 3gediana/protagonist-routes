@@ -293,7 +293,7 @@ ProtagonistBrain::ProtagonistBrain(const ProtagonistGenome& genome, bool enable_
       nrm_action_bias_(genome.nrmActionBias()),
       nrm_hidden_state_(genome.hiddenDim(), 0.0f),
       nrm_preactivation_state_(genome.hiddenDim(), 0.0f),
-      nrm_modulator_state_(genome.neuromodDim(), 0.0f),
+      nrm_modulator_state_(genome.neuromodDim(), 0.5f),
       observation_encoder_(external_input_dim_),
       memory_query_encoder_(memory_cells_ * read_heads_),
       body_state_memory_(external_input_dim_),
@@ -697,7 +697,7 @@ void ProtagonistBrain::reset() {
     std::fill(cfc_gate_state_.begin(), cfc_gate_state_.end(), 0.0f);
     std::fill(nrm_hidden_state_.begin(), nrm_hidden_state_.end(), 0.0f);
     std::fill(nrm_preactivation_state_.begin(), nrm_preactivation_state_.end(), 0.0f);
-    std::fill(nrm_modulator_state_.begin(), nrm_modulator_state_.end(), 0.0f);
+    std::fill(nrm_modulator_state_.begin(), nrm_modulator_state_.end(), 0.5f);
     if (dense_gpu_ != nullptr) {
         dense_gpu_->reset();
     }
