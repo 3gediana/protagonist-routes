@@ -61,7 +61,7 @@ void EmitSignalCapability::apply(IAgent& agent, IWorld& world, std::span<const f
         signal_layer->emitWithHistory(agent.id(), agent.position(), distress, world.currentTick(), world.currentTimeSeconds());
         if (distress[channels_ - 1] > 0.01f) {
             world.eventBus().publish(events::Event{events::EventType::AgentEmittedSignal,
-                                                   events::AgentEmittedSignal{agent.id(), agent.position(), static_cast<std::uint8_t>(channels_ - 1), distress[channels_ - 1]},
+                                                   events::AgentEmittedSignal{agent.id(), agent.position(), static_cast<std::uint8_t>(channels_ - 1), distress[channels_ - 1], true},
                                                    world.currentTick(),
                                                    world.currentTimeSeconds()});
         }

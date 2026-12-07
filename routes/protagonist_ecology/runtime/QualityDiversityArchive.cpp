@@ -15,9 +15,9 @@ namespace {
 // typical generation's per-genome goal-completion totals land mid-range
 // rather than saturating at the [0,1] boundary. Tune if smoke shows the new
 // axes collapsing (all ~0) or saturating (all ~1).
-constexpr float kSocialMax    = 12.0f;  // emit + respond signals
-constexpr float kExploreMax   = 40.0f;  // Explore completions
-constexpr float kProvisionMax = 30.0f;  // water + food + rest completions
+constexpr float kSocialMax    = 200.0f; // emit bouts + signal-response exposure
+constexpr float kExploreMax   = 160.0f; // unique explored cells
+constexpr float kProvisionMax = 200.0f; // water + food + rest activity
 }  // namespace
 
 QualityDiversityArchive::QualityDiversityArchive(int chops_bin_size,
@@ -139,7 +139,7 @@ QualityDiversityArchive::Feature QualityDiversityArchive::normaliseBd(
         : 15.0f;
     const float wc_raw = static_cast<float>(bd.build_count + bd.craft_count);
     // A1 (v18) expansion axes, sourced from goalCompletionTotal:
-    const float social_raw    = static_cast<float>(bd.signal_emits + bd.respond_signals);
+    const float social_raw    = static_cast<float>(bd.signal_emits * 20) + static_cast<float>(bd.respond_signals) * 0.01f;
     const float explore_raw   = static_cast<float>(bd.explore_count);
     const float provision_raw = static_cast<float>(bd.find_water_count
                                                   + bd.find_food_count
@@ -266,7 +266,7 @@ double QualityDiversityArchive::meanCellFitness() const {
 //   [4B hunt_bin_size] [4B hunt_max_bins]
 
 static constexpr char kMagic[4] = {'Q', 'D', 'A', 'V'};
-static constexpr std::uint32_t kVersion = 1;
+static constexpr std::uint32_t kVersion = 2;
 
 bool QualityDiversityArchive::saveToFile(const std::filesystem::path& path) const {
     std::ofstream f(path, std::ios::binary | std::ios::trunc);
@@ -320,10 +320,14 @@ bool QualityDiversityArchive::loadFromFile(const std::filesystem::path& path) {
     }
     std::uint32_t ver = 0;
     f.read(reinterpret_cast<char*>(&ver), 4);
-    if (ver != kVersion) return false;
+    if (ver != kVersion && ver != 1) return false;
 
     std::uint8_t cvt_flag = 0;
     f.read(reinterpret_cast<char*>(&cvt_flag), 1);
+    // v1 grid archives are still compatible because grid binning did not
+    // change. v1 CVT archives used the old behaviour scaling and must be
+    // rebuilt explicitly rather than mixed with v2 submissions.
+    if (ver == 1 && cvt_flag != 0) return false;
 
     std::int32_t bd_dims = 0;
     f.read(reinterpret_cast<char*>(&bd_dims), 4);

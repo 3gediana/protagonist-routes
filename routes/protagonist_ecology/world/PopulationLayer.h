@@ -88,6 +88,9 @@ public:
         float juvenile_initial_energy   = 30.0f;
         // After successful reproduction, both parents enter cooldown.
         float reproduction_cooldown_sec = 90.0f;
+        // Applied when either parent is a predator; useful for ecology
+        // experiments that need prey reproduction without predator blowup.
+        float predator_reproduction_cooldown_multiplier = 1.0f;
         // Juveniles also start in cooldown (cannot reproduce until adult).
         float juvenile_initial_cooldown_sec = 200.0f;
 
@@ -106,6 +109,9 @@ public:
 
         // Random seed (0 => from random_device).
         std::uint32_t seed = 0;
+
+        // Protagonists normally use cross-episode evolution instead.
+        bool protagonist_reproduction_enabled = false;
 
         // Throttle: max number of spawns per reproduction tick. Each
         // makeChildFromParents call costs ~100ms (NeatBrain reconstruction);
@@ -150,7 +156,7 @@ private:
 
     std::uint64_t next_agent_id_ = 1'000'000;
     std::uint64_t next_genome_id_ = 1'000'000;
-    std::uint64_t next_lineage_id_ = 1;
+    std::uint64_t next_lineage_id_ = 1'000'000;
 
     std::size_t total_births_ = 0;
     std::size_t total_deaths_ = 0;

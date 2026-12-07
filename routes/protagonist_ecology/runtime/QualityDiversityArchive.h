@@ -25,8 +25,8 @@
 // 8x8x3=192 cells. Backward-compat: hunt_max_bins=1 collapses 3rd dim
 // to z=0 always, identical to the 2D archive.
 //
-// signal_emits is still deferred (near-zero at this stage would leave
-// 100+ empty cells).
+// signal_emits counts signalling bouts (rising-edge activations), not
+// every tick with a nonzero output.
 //
 // This archive is rebuilt every generation from the freshly evaluated
 // population (per-generation MAP-Elites, not lifetime). When
@@ -48,7 +48,8 @@
 namespace neuro::routes::protagonist {
 
 // One agent-genome's behavioural descriptor, accumulated across all
-// episodes in a generation. Sourced from Agent::goalCompletionTotal(int).
+// episodes in a generation. Most fields come from Agent::goalCompletionTotal(int);
+// explore_count uses Agent::visitedCellCount().
 struct BehaviorDescriptor {
     int chop_count = 0;          // GoalType::ChopTree     (idx 5)
     int build_count = 0;         // GoalType::BuildWorksite (idx 6)
@@ -63,7 +64,7 @@ struct BehaviorDescriptor {
     // ONLY contribute in CVT mode (initCvt); legacy grid mode keeps the 2D/3D
     // chop x (build+craft) x hunt geometry untouched for backward-compat.
     int respond_signals = 0;     // GoalType::RespondSignal (idx 10) -> social
-    int explore_count = 0;       // GoalType::Explore       (idx 0)  -> spatial
+    int explore_count = 0;       // unique explored cells                 -> spatial
     int find_water_count = 0;    // GoalType::FindWater     (idx 1)  -> provision
     int find_food_count = 0;     // GoalType::FindFood      (idx 2)  -> provision
     int rest_count = 0;          // GoalType::RestNearFire  (idx 12) -> provision

@@ -257,7 +257,7 @@ ProtagonistBrain::ProtagonistBrain(std::size_t input_dim,
 ProtagonistBrain::ProtagonistBrain(const ProtagonistGenome& genome, bool enable_gpu_dense)
     : external_input_dim_(genome.inputDim()),
       total_input_dim_(genome.inputDim()
-          + (genome.architecture() == ProtagonistBrainArchitecture::BottleneckCfc ? 0 : genome.memoryCells() * genome.readHeads())),
+          + (genome.architecture() == ProtagonistBrainArchitecture::DenseDnc ? genome.memoryCells() * genome.readHeads() : 0)),
       hidden_dim_(genome.hiddenDim()),
       memory_cells_(genome.memoryCells()),
       memory_slots_(genome.memorySlots()),
@@ -270,6 +270,7 @@ ProtagonistBrain::ProtagonistBrain(const ProtagonistGenome& genome, bool enable_
       hidden_interface_weights_(genome.hiddenInterfaceWeights()),
       interface_bias_(genome.interfaceBias()),
       recurrent_cfc_enabled_(genome.architecture() == ProtagonistBrainArchitecture::BottleneckCfc),
+      recurrent_gru_enabled_(genome.architecture() == ProtagonistBrainArchitecture::Gru),
       cfc_backbone_dim_(genome.cfcBackboneDim()),
       cfc_backbone_weights_(genome.cfcBackboneWeights()),
       cfc_backbone_bias_(genome.cfcBackboneBias()),
@@ -280,6 +281,15 @@ ProtagonistBrain::ProtagonistBrain(const ProtagonistGenome& genome, bool enable_
       cfc_hidden_state_(genome.hiddenDim(), 0.0f),
       cfc_backbone_state_(genome.cfcBackboneDim(), 0.0f),
       cfc_gate_state_(4 * genome.hiddenDim(), 0.0f),
+      gru_input_weights_(genome.gruInputWeights()),
+      gru_hidden_weights_(genome.gruHiddenWeights()),
+      gru_bias_(genome.gruBias()),
+      gru_action_weights_(genome.gruActionWeights()),
+      gru_action_bias_(genome.gruActionBias()),
+      gru_hidden_state_(genome.hiddenDim(), 0.0f),
+      gru_previous_state_(genome.hiddenDim(), 0.0f),
+      gru_input_gate_state_(3 * genome.hiddenDim(), 0.0f),
+      gru_recurrent_gate_state_(3 * genome.hiddenDim(), 0.0f),
       observation_encoder_(external_input_dim_),
       memory_query_encoder_(memory_cells_ * read_heads_),
       body_state_memory_(external_input_dim_),
@@ -293,7 +303,7 @@ ProtagonistBrain::ProtagonistBrain(const ProtagonistGenome& genome, bool enable_
       episodic_memory_(32),
       social_memory_(32),
       goal_memory_() {
-    if (enable_gpu_dense && !recurrent_cfc_enabled_) {
+    if (enable_gpu_dense && !recurrent_cfc_enabled_ && !recurrent_gru_enabled_) {
         dense_gpu_ = std::make_unique<ProtagonistDenseGpu>(total_input_dim_,
                                                            hidden_dim_,
                                                            action_dim_,
@@ -321,7 +331,9 @@ void ProtagonistBrain::computeGeneticFingerprint() {
     constexpr std::size_t kMaxSamples = 4096;
     genetic_fingerprint_.assign(kGeneticFingerprintDim, 0.0f);
 
-    const std::vector<float>& w = recurrent_cfc_enabled_ ? cfc_backbone_weights_ : in_hidden_weights_;
+    const std::vector<float>& w = recurrent_cfc_enabled_
+        ? cfc_backbone_weights_
+        : (recurrent_gru_enabled_ ? gru_input_weights_ : in_hidden_weights_);
     if (w.empty()) {
         return;
     }
@@ -433,6 +445,63 @@ std::span<const float> ProtagonistBrain::forward(std::span<const float> inputs, 
         return action_heads_.forward(cfc_hidden_state_, cfc_action_weights_, cfc_action_bias_, dt);
     }
 
+    if (recurrent_gru_enabled_) {
+        std::vector<float> full_input(external_input_dim_, 0.0f);
+        std::copy(encoded_observation.begin(), encoded_observation.end(), full_input.begin());
+        addWrapped(std::span<float>(full_input), body_state_memory_.summary(), 0.25f);
+        addWrapped(std::span<float>(full_input), working_memory_.summary(), 0.20f);
+
+        const std::size_t gate_width = 3 * hidden_dim_;
+        std::copy(gru_hidden_state_.begin(), gru_hidden_state_.end(), gru_previous_state_.begin());
+        std::fill(gru_input_gate_state_.begin(), gru_input_gate_state_.end(), 0.0f);
+        std::fill(gru_recurrent_gate_state_.begin(), gru_recurrent_gate_state_.end(), 0.0f);
+
+        for (std::size_t i = 0; i < external_input_dim_; ++i) {
+            const float input_value = full_input[i];
+            if (input_value == 0.0f) {
+                continue;
+            }
+            const std::size_t row = i * gate_width;
+            for (std::size_t g = 0; g < gate_width; ++g) {
+                gru_input_gate_state_[g] += input_value * gru_input_weights_[row + g];
+            }
+        }
+
+        for (std::size_t source = 0; source < hidden_dim_; ++source) {
+            const float state_value = gru_previous_state_[source];
+            if (state_value == 0.0f) {
+                continue;
+            }
+            const std::size_t row = source * gate_width;
+            for (std::size_t g = 0; g < gate_width; ++g) {
+                gru_recurrent_gate_state_[g] += state_value * gru_hidden_weights_[row + g];
+            }
+        }
+
+        const float recurrent_alpha = integrationAlpha(dt, 0.25f);
+        for (std::size_t h = 0; h < hidden_dim_; ++h) {
+            const std::size_t z_index = h;
+            const std::size_t r_index = hidden_dim_ + h;
+            const std::size_t n_index = 2 * hidden_dim_ + h;
+            const float update_gate = sigmoid(gru_bias_[z_index]
+                + gru_input_gate_state_[z_index]
+                + gru_recurrent_gate_state_[z_index]);
+            const float reset_gate = sigmoid(gru_bias_[r_index]
+                + gru_input_gate_state_[r_index]
+                + gru_recurrent_gate_state_[r_index]);
+            const float candidate = std::tanh(gru_bias_[n_index]
+                + gru_input_gate_state_[n_index]
+                + reset_gate * gru_recurrent_gate_state_[n_index]);
+            const float gru_next = (1.0f - update_gate) * candidate
+                                 + update_gate * gru_previous_state_[h];
+            gru_hidden_state_[h] = (1.0f - recurrent_alpha) * gru_previous_state_[h]
+                                 + recurrent_alpha * gru_next;
+        }
+
+        working_memory_.observe(gru_hidden_state_, dt);
+        return action_heads_.forward(gru_hidden_state_, gru_action_weights_, gru_action_bias_, dt);
+    }
+
     const auto encoded_queries = memory_query_encoder_.encode(dnc_memory_.readVectors());
 
     std::vector<float> full_input(total_input_dim_, 0.0f);
@@ -481,6 +550,9 @@ std::span<const float> ProtagonistBrain::forward(std::span<const float> inputs, 
 // here because they must happen exactly once per decision tick, regardless
 // of whether the dense matmul is batched.
 void ProtagonistBrain::prepareInputs(std::span<const float> external_inputs, float dt) {
+    if (recurrent_gru_enabled_) {
+        throw std::logic_error("Recurrent GRU protagonist brains do not support the dense batching interface");
+    }
     TrainingProfiler::Scope profile_scope(TrainingProfiler::Phase::kBrainForward);
     if (external_inputs.size() != external_input_dim_) {
         throw std::invalid_argument("ProtagonistBrain input dim mismatch (prepareInputs)");
@@ -536,8 +608,8 @@ void ProtagonistBrain::prepareInputs(std::span<const float> external_inputs, flo
 // action / interface mutable spans. After the runner returns, finalizeOutputs()
 // is called.
 BatchedDenseSlot ProtagonistBrain::denseSlot() {
-    if (recurrent_cfc_enabled_) {
-        throw std::logic_error("Bottleneck-CfC brains do not expose a dense batching slot");
+    if (recurrent_cfc_enabled_ || recurrent_gru_enabled_) {
+        throw std::logic_error("Recurrent protagonist brains do not expose a dense batching slot");
     }
     BatchedDenseSlot slot;
     slot.total_input_dim = total_input_dim_;
@@ -590,6 +662,9 @@ BatchedCfcSlot ProtagonistBrain::cfcSlot() {
 // Run the same epilogue as the GPU branch in forward(): working memory observe,
 // DNC step, return action span.
 std::span<const float> ProtagonistBrain::finalizeOutputs(float dt) {
+    if (recurrent_gru_enabled_) {
+        throw std::logic_error("Recurrent GRU protagonist brains do not support the dense batching interface");
+    }
     TrainingProfiler::Scope profile_scope(TrainingProfiler::Phase::kBrainForward);
     if (recurrent_cfc_enabled_) {
         return action_heads_.outputs();
@@ -611,6 +686,10 @@ void ProtagonistBrain::reset() {
     std::fill(cfc_hidden_state_.begin(), cfc_hidden_state_.end(), 0.0f);
     std::fill(cfc_backbone_state_.begin(), cfc_backbone_state_.end(), 0.0f);
     std::fill(cfc_gate_state_.begin(), cfc_gate_state_.end(), 0.0f);
+    std::fill(gru_hidden_state_.begin(), gru_hidden_state_.end(), 0.0f);
+    std::fill(gru_previous_state_.begin(), gru_previous_state_.end(), 0.0f);
+    std::fill(gru_input_gate_state_.begin(), gru_input_gate_state_.end(), 0.0f);
+    std::fill(gru_recurrent_gate_state_.begin(), gru_recurrent_gate_state_.end(), 0.0f);
     if (dense_gpu_ != nullptr) {
         dense_gpu_->reset();
     }
@@ -629,6 +708,13 @@ std::size_t ProtagonistBrain::parameterCount() const {
              + cfc_gate_bias_.size()
              + cfc_action_weights_.size()
              + cfc_action_bias_.size();
+    }
+    if (recurrent_gru_enabled_) {
+        return gru_input_weights_.size()
+             + gru_hidden_weights_.size()
+             + gru_bias_.size()
+             + gru_action_weights_.size()
+             + gru_action_bias_.size();
     }
     return in_hidden_weights_.size()
          + hidden_bias_.size()

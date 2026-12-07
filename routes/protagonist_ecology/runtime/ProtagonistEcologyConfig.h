@@ -8,6 +8,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <array>
+#include <limits>
 #include <string>
 #include <vector>
 
@@ -217,6 +218,20 @@ struct WorksiteConfig {
     // ready-to-build site without flipping the whole role to "live" (which
     // would also re-seed objects with extra stones, ignite a campfire, etc).
     bool preactivate{false};
+    // Diagnostic scaffold: spawn one completed wall at the base center so
+    // shelter-use experiments can separate wall availability from learning.
+    bool prebuilt_at_base{false};
+    // Diagnostic: FleeCapability moves toward the nearest completed worksite
+    // instead of directly away from the predator. Used to test the physical
+    // ceiling of shelter-directed escape; it is intentionally scaffolded.
+    bool shelter_seek_flee_diagnostic{false};
+    bool shelter_seek_force_activation{false};
+    float shelter_seek_reflex_intensity{0.7f};
+    // Optional linear scaffold fade in generation units. End generation 0 means
+    // no fade. When the fade reaches zero, forced activation is also removed so
+    // the neural output must cross its own threshold.
+    std::size_t shelter_seek_reflex_fade_start_generation{0};
+    std::size_t shelter_seek_reflex_fade_end_generation{0};
     // Layer 5 R2: distribution of building types when seeding worksites.
     // Sum should be ~1.0; the factory normalizes anyway. Default = all Wall
     // for backward compatibility with v1-v17 training configs.
@@ -297,15 +312,38 @@ struct DiseaseConfig {
 // global; each archetype has its own max_age below.
 struct PopulationConfig {
     bool enabled{true};
+    bool protagonist_reproduction_enabled{false};
+    bool protagonist_offspring_evolution_enabled{false};
     SimTimeSeconds reproduction_check_interval{5.0};
     float reproduction_radius{8.0f};
     float reproduction_min_energy{60.0f};
     float reproduction_energy_cost{25.0f};
     float juvenile_initial_energy{30.0f};
     float reproduction_cooldown_sec{90.0f};
+    float predator_reproduction_cooldown_multiplier{1.0f};
     float juvenile_initial_cooldown_sec{200.0f};
     float elder_extra_mortality_per_sec{0.0005f};
     std::size_t max_living_agents{600};
+    // 0 disables the cap. Positive values cap each background species
+    // evolution pool at ceil(configured_count * multiplier), preventing
+    // in-world reproductive success from expanding next-generation spawns
+    // without bound.
+    float species_pool_cap_multiplier{0.0f};
+    // Nearby same-archetype prey make predator attacks less effective.
+    // radius <= 0 disables the mechanism.
+    float group_defense_radius{0.0f};
+    float group_defense_per_ally{0.0f};
+    float group_defense_max_reduction{0.0f};
+    // Protagonist flee output gate. Lower values are an exploration ablation:
+    // weak positive fear outputs can produce partial movement instead of falling
+    // below the default sparse 0.3 activation threshold.
+    float protagonist_flee_activation_threshold{0.3f};
+    // Initial genetic bias for the protagonist flee output. Positive values are
+    // an innate-reflex exploration prior: the output itself still gates fleeing,
+    // so mutation/selection can retain, amplify, or suppress it. When enabled,
+    // the initially random hidden-to-flee weights are zeroed so the configured
+    // reflex strength is not drowned out by untrained noise.
+    float protagonist_initial_flee_bias{0.0f};
     std::uint32_t seed{0};
     // L4 perf throttle: max spawns per reproduction tick (default 1).
     std::size_t max_spawns_per_tick{1};
@@ -377,6 +415,12 @@ struct ComputeConfig {
     bool protagonist_recurrent_cfc_reset_each_tick{false};
     std::size_t protagonist_recurrent_cfc_hidden_dim{128};
     std::size_t protagonist_recurrent_cfc_backbone_dim{64};
+    // Opt-in lightweight recurrent alternative: a standard gated recurrent
+    // unit core. Like the CfC prototype this replaces only the dense cognition
+    // trunk; explicit memory banks remain as runtime-side systems but are not
+    // part of the recurrent input path.
+    bool protagonist_recurrent_gru_enabled{false};
+    std::size_t protagonist_recurrent_gru_hidden_dim{96};
     std::size_t agent_decision_threads{0};
 };
 
@@ -502,8 +546,18 @@ struct ProtagonistEcologyConfig {
     Vec2 world_size{200.0f, 200.0f};
     SimulationTimeConfig sim_time{};
     ComputeConfig compute{};
+    struct EdgeExposureConfig {
+        bool enabled{false};
+        float margin{20.0f};
+        float energy_drain_per_second{0.08f};
+    float inward_push_per_second{0.0f};
+    float push_decay_scale{0.0f};
+    bool push_predators{true};
+    };
+
     bool terrain_enabled{true};
     TerrainParams terrain{};
+    EdgeExposureConfig edge_exposure{};
     ResourceConfig resources{};
     SignalConfig signal{};
     ObjectWorldConfig objects{};
@@ -657,6 +711,9 @@ struct ProtagonistEcologyConfig {
     // configs are unaffected.
     struct CurriculumConfig {
         bool archetype_progression_persistence_enabled{false};
+        // Optional curriculum fade-out: persistence is active only while
+        // generation < this cutoff. The default keeps existing behavior.
+        std::size_t archetype_progression_persistence_until_generation{std::numeric_limits<std::size_t>::max()};
     };
     CurriculumConfig curriculum{};
     MemoryTrialConfig memory_trial{};
@@ -717,6 +774,13 @@ struct ProtagonistEcologyConfig {
     // sheltering is learnable. Changes input_dim -> fresh lineage. Default
     // false keeps existing checkpoints loadable.
     bool protagonist_cave_perception_enabled{false};
+    // Peer-aware social perception (2026-12-07 Devin): adds +8 input dims
+    // encoding WHERE protagonist peers are (nearest/2nd direction+distance)
+    // plus encirclement cosine relative to nearest prey. Research-driven:
+    // assortment and signaling both causally unnecessary, so the bottleneck
+    // is individual perception of joint-action geometry. Changes input_dim
+    // -> fresh lineage. Default false keeps checkpoints loadable.
+    bool protagonist_peer_perception_enabled{false};
     // ── One-pot unified bloodline (2026-06-01) ─────────────────────────────
     // Master switch for the unified A–F bloodline. When true, the protagonist
     // input encoding UNCONDITIONALLY reserves all forward-compatible perception
@@ -817,6 +881,10 @@ struct ProtagonistEcologyConfig {
     // 0.05 = strong suppression (close to "only cell elites survive");
     // 1.0 = no suppression (archive only used for metrics).
     double me_neat_non_elite_weight{0.05};
+    // Fraction of the next protagonist population that may be exact clones
+    // of archive elites. 1.0 preserves the original archive-breeding
+    // behavior; smaller values reserve more slots for mutated/crossover offspring.
+    double me_neat_elite_clone_fraction{1.0};
 
     // L2.9 v15 "real" ME-NEAT (Mouret 2015 Tutorial + Nilsson 2021 PGA-MAP-Elites
     // + Vassiliades 2018 iso+line operator). v14/v14b's implicit fitness

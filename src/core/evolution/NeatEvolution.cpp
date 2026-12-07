@@ -1,6 +1,7 @@
 #include "core/evolution/NeatEvolution.h"
 
 #include "core/brain/neat/NeatGenome.h"
+#include "core/evolution/GenomeIdAllocator.h"
 
 #include <algorithm>
 #include <cmath>
@@ -87,7 +88,15 @@ std::vector<std::unique_ptr<IGenome>> NeatEvolution::reproduce(
     const std::vector<EvaluatedIndividual>& evaluated,
     const std::vector<IGenome*>& current_genomes,
     const std::vector<std::pair<GenomeId, GenomeId>>* mating_pairs) {
-    if (evaluated.empty() || current_genomes.empty()) {
+    return reproduceWithPopulationSize(evaluated, current_genomes, evaluated.size(), mating_pairs);
+}
+
+std::vector<std::unique_ptr<IGenome>> NeatEvolution::reproduceWithPopulationSize(
+    const std::vector<EvaluatedIndividual>& evaluated,
+    const std::vector<IGenome*>& current_genomes,
+    std::size_t population_size,
+    const std::vector<std::pair<GenomeId, GenomeId>>* mating_pairs) {
+    if (evaluated.empty() || current_genomes.empty() || population_size == 0) {
         return {};
     }
 
@@ -115,14 +124,17 @@ std::vector<std::unique_ptr<IGenome>> NeatEvolution::reproduce(
             max_id = genome->id();
         }
     }
+    if (max_id != kInvalidGenomeId) {
+        ensureRuntimeGenomeIdAtLeast(GenomeId{max_id.value + 1});
+    }
 
-    const auto spawn_counts = allocateSpawnCounts(species_states, evaluated.size());
+    const auto spawn_counts = allocateSpawnCounts(species_states, population_size);
     for (std::size_t i = 0; i < species_states.size(); ++i) {
         species_states[i].spawn_count = spawn_counts[i];
     }
 
     std::vector<std::unique_ptr<IGenome>> next_generation;
-    next_generation.reserve(evaluated.size());
+    next_generation.reserve(population_size);
 
     auto select_parent = [&](const std::vector<EvaluatedIndividual>& members) -> const EvaluatedIndividual& {
         if (members.empty()) {
@@ -196,7 +208,7 @@ std::vector<std::unique_ptr<IGenome>> NeatEvolution::reproduce(
             if (child_neat == nullptr) {
                 throw std::runtime_error("Cloned elite is not a NeatGenome");
             }
-            child_neat->setId(GenomeId{++max_id.value});
+            child_neat->setId(allocateRuntimeGenomeId());
             validateGenomeStructure(*child_neat, "elite_clone");
             next_generation.push_back(std::move(child));
         }
@@ -210,7 +222,7 @@ std::vector<std::unique_ptr<IGenome>> NeatEvolution::reproduce(
                 throw std::runtime_error("Neat tournament parent genome not found");
             }
 
-            NeatGenome child = crossover(*parent_a, *parent_b, parent_a_eval, parent_b_eval, GenomeId{++max_id.value});
+            NeatGenome child = crossover(*parent_a, *parent_b, parent_a_eval, parent_b_eval, allocateRuntimeGenomeId());
             validateGenomeStructure(child, "post_crossover");
             mutate(child);
             validateGenomeStructure(child, "post_mutation");
@@ -218,11 +230,11 @@ std::vector<std::unique_ptr<IGenome>> NeatEvolution::reproduce(
         }
     }
 
-    if (next_generation.size() > evaluated.size()) {
-        next_generation.resize(evaluated.size());
+    if (next_generation.size() > population_size) {
+        next_generation.resize(population_size);
     }
 
-    while (next_generation.size() < evaluated.size()) {
+    while (next_generation.size() < population_size) {
         const auto best_it = std::max_element(evaluated.begin(), evaluated.end(), [](const auto& lhs, const auto& rhs) {
             return betterIndividual(rhs, lhs);
         });
@@ -232,7 +244,7 @@ std::vector<std::unique_ptr<IGenome>> NeatEvolution::reproduce(
         }
         auto child = genome->clone();
         auto* child_neat = dynamic_cast<NeatGenome*>(child.get());
-        child_neat->setId(GenomeId{++max_id.value});
+        child_neat->setId(allocateRuntimeGenomeId());
         validateGenomeStructure(*child_neat, "backfill_clone");
         next_generation.push_back(std::move(child));
     }

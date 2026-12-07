@@ -3,6 +3,7 @@
 #include "core/types/Aliases.h"
 #include "runtime/ProtagonistEcologyConfig.h"
 
+#include <cstddef>
 #include <cstdint>
 #include <memory>
 #include <random>
@@ -47,6 +48,8 @@ struct BackgroundSpecies {
     const std::vector<std::unique_ptr<IGenome>>* population{nullptr};
 };
 
+bool hasBackgroundAgents(const ProtagonistEcologyConfig& config);
+std::size_t protagonistFleeActionIndex(const ProtagonistEcologyConfig& config);
 std::size_t protagonistSensoryDim(const ProtagonistEcologyConfig& config);
 std::size_t backgroundSensoryDim(const ProtagonistEcologyConfig& config);
 // L5 #9: optional `config` arg adds the BackgroundMemoryWriteCapability

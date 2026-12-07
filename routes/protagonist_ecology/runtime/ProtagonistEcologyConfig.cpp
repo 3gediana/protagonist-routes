@@ -91,6 +91,11 @@ ProtagonistEcologyConfig ProtagonistEcologyConfig::fromConfig(const config::Conf
     out.compute.protagonist_recurrent_cfc_reset_each_tick = config.getOr<bool>("compute.protagonist_recurrent_cfc_reset_each_tick", out.compute.protagonist_recurrent_cfc_reset_each_tick);
     out.compute.protagonist_recurrent_cfc_hidden_dim = config.getOr<std::size_t>("compute.protagonist_recurrent_cfc_hidden_dim", out.compute.protagonist_recurrent_cfc_hidden_dim);
     out.compute.protagonist_recurrent_cfc_backbone_dim = config.getOr<std::size_t>("compute.protagonist_recurrent_cfc_backbone_dim", out.compute.protagonist_recurrent_cfc_backbone_dim);
+    out.compute.protagonist_recurrent_gru_enabled = config.getOr<bool>("compute.protagonist_recurrent_gru_enabled", out.compute.protagonist_recurrent_gru_enabled);
+    out.compute.protagonist_recurrent_gru_hidden_dim = config.getOr<std::size_t>("compute.protagonist_recurrent_gru_hidden_dim", out.compute.protagonist_recurrent_gru_hidden_dim);
+    if (out.compute.protagonist_recurrent_cfc_enabled && out.compute.protagonist_recurrent_gru_enabled) {
+        throw std::runtime_error("compute.protagonist_recurrent_cfc_enabled and compute.protagonist_recurrent_gru_enabled are mutually exclusive");
+    }
     out.compute.agent_decision_threads = config.getOr<std::size_t>("compute.agent_decision_threads", out.compute.agent_decision_threads);
 
     out.terrain_enabled = config.getOr<bool>("world.terrain.enabled", true);
@@ -104,6 +109,13 @@ ProtagonistEcologyConfig ProtagonistEcologyConfig::fromConfig(const config::Conf
     out.terrain.perlin_frequency = config.getOr<float>("world.terrain.perlin_frequency", out.terrain.perlin_frequency);
     out.terrain.perlin_persistence = config.getOr<float>("world.terrain.perlin_persistence", out.terrain.perlin_persistence);
     out.terrain.perlin_octaves = config.getOr<int>("world.terrain.perlin_octaves", out.terrain.perlin_octaves);
+
+    out.edge_exposure.enabled = config.getOr<bool>("world.edge_exposure.enabled", out.edge_exposure.enabled);
+    out.edge_exposure.margin = config.getOr<float>("world.edge_exposure.margin", out.edge_exposure.margin);
+    out.edge_exposure.energy_drain_per_second = config.getOr<float>("world.edge_exposure.energy_drain_per_second", out.edge_exposure.energy_drain_per_second);
+    out.edge_exposure.inward_push_per_second = config.getOr<float>("world.edge_exposure.inward_push_per_second", out.edge_exposure.inward_push_per_second);
+    out.edge_exposure.push_decay_scale = config.getOr<float>("world.edge_exposure.push_decay_scale", out.edge_exposure.push_decay_scale);
+    out.edge_exposure.push_predators = config.getOr<bool>("world.edge_exposure.push_predators", out.edge_exposure.push_predators);
 
     out.resources.count = config.getOr<std::size_t>("world.resources.count", out.resources.count);
     out.resources.amount = config.getOr<float>("world.resources.amount", out.resources.amount);
@@ -263,6 +275,12 @@ ProtagonistEcologyConfig ProtagonistEcologyConfig::fromConfig(const config::Conf
     out.worksite.direction_cue_duration_seconds = config.getOr<float>("world.worksite.direction_cue_duration_seconds", out.worksite.direction_cue_duration_seconds);
     out.worksite.passive_absorption_enabled = config.getOr<bool>("world.worksite.passive_absorption_enabled", out.worksite.passive_absorption_enabled);
     out.worksite.preactivate = config.getOr<bool>("world.worksite.preactivate", out.worksite.preactivate);
+    out.worksite.prebuilt_at_base = config.getOr<bool>("world.worksite.prebuilt_at_base", out.worksite.prebuilt_at_base);
+    out.worksite.shelter_seek_flee_diagnostic = config.getOr<bool>("world.worksite.shelter_seek_flee_diagnostic", out.worksite.shelter_seek_flee_diagnostic);
+    out.worksite.shelter_seek_force_activation = config.getOr<bool>("world.worksite.shelter_seek_force_activation", out.worksite.shelter_seek_force_activation);
+    out.worksite.shelter_seek_reflex_intensity = config.getOr<float>("world.worksite.shelter_seek_reflex_intensity", out.worksite.shelter_seek_reflex_intensity);
+    out.worksite.shelter_seek_reflex_fade_start_generation = config.getOr<std::size_t>("world.worksite.shelter_seek_reflex_fade_start_generation", out.worksite.shelter_seek_reflex_fade_start_generation);
+    out.worksite.shelter_seek_reflex_fade_end_generation = config.getOr<std::size_t>("world.worksite.shelter_seek_reflex_fade_end_generation", out.worksite.shelter_seek_reflex_fade_end_generation);
     out.worksite.type_dist_wall    = config.getOr<float>("world.worksite.type_dist_wall",    out.worksite.type_dist_wall);
     out.worksite.type_dist_shelter = config.getOr<float>("world.worksite.type_dist_shelter", out.worksite.type_dist_shelter);
     out.worksite.type_dist_storage = config.getOr<float>("world.worksite.type_dist_storage", out.worksite.type_dist_storage);
@@ -356,15 +374,27 @@ ProtagonistEcologyConfig ProtagonistEcologyConfig::fromConfig(const config::Conf
 
     // Layer 4 (FINAL_BLUEPRINT.md): population / lifecycle / reproduction.
     out.population.enabled = config.getOr<bool>("world.population.enabled", out.population.enabled);
+    out.population.protagonist_reproduction_enabled = config.getOr<bool>("world.population.protagonist_reproduction_enabled", out.population.protagonist_reproduction_enabled);
+    out.population.protagonist_offspring_evolution_enabled = config.getOr<bool>("world.population.protagonist_offspring_evolution_enabled", out.population.protagonist_offspring_evolution_enabled);
     out.population.reproduction_check_interval = config.getOr<double>("world.population.reproduction_check_interval", out.population.reproduction_check_interval);
     out.population.reproduction_radius = config.getOr<float>("world.population.reproduction_radius", out.population.reproduction_radius);
     out.population.reproduction_min_energy = config.getOr<float>("world.population.reproduction_min_energy", out.population.reproduction_min_energy);
     out.population.reproduction_energy_cost = config.getOr<float>("world.population.reproduction_energy_cost", out.population.reproduction_energy_cost);
     out.population.juvenile_initial_energy = config.getOr<float>("world.population.juvenile_initial_energy", out.population.juvenile_initial_energy);
     out.population.reproduction_cooldown_sec = config.getOr<float>("world.population.reproduction_cooldown_sec", out.population.reproduction_cooldown_sec);
+    out.population.predator_reproduction_cooldown_multiplier = config.getOr<float>("world.population.predator_reproduction_cooldown_multiplier", out.population.predator_reproduction_cooldown_multiplier);
     out.population.juvenile_initial_cooldown_sec = config.getOr<float>("world.population.juvenile_initial_cooldown_sec", out.population.juvenile_initial_cooldown_sec);
     out.population.elder_extra_mortality_per_sec = config.getOr<float>("world.population.elder_extra_mortality_per_sec", out.population.elder_extra_mortality_per_sec);
     out.population.max_living_agents = static_cast<std::size_t>(config.getOr<int>("world.population.max_living_agents", static_cast<int>(out.population.max_living_agents)));
+    out.population.species_pool_cap_multiplier = config.getOr<float>("world.population.species_pool_cap_multiplier", out.population.species_pool_cap_multiplier);
+    out.population.group_defense_radius = config.getOr<float>("world.population.group_defense_radius", out.population.group_defense_radius);
+    out.population.group_defense_per_ally = config.getOr<float>("world.population.group_defense_per_ally", out.population.group_defense_per_ally);
+    out.population.group_defense_max_reduction = config.getOr<float>("world.population.group_defense_max_reduction", out.population.group_defense_max_reduction);
+    out.population.protagonist_flee_activation_threshold = config.getOr<float>("world.population.protagonist_flee_activation_threshold", out.population.protagonist_flee_activation_threshold);
+    out.population.protagonist_initial_flee_bias = config.getOr<float>("world.population.protagonist_initial_flee_bias", out.population.protagonist_initial_flee_bias);
+    if (!std::isfinite(out.population.protagonist_initial_flee_bias)) {
+        throw std::runtime_error("world.population.protagonist_initial_flee_bias must be finite");
+    }
     out.population.seed = static_cast<std::uint32_t>(config.getOr<int>("world.population.seed", static_cast<int>(out.population.seed)));
     out.population.max_spawns_per_tick = static_cast<std::size_t>(config.getOr<int>("world.population.max_spawns_per_tick", static_cast<int>(out.population.max_spawns_per_tick)));
     out.population.max_age_protagonist     = config.getOr<double>("world.population.max_age_protagonist",     out.population.max_age_protagonist);
@@ -406,6 +436,9 @@ ProtagonistEcologyConfig ProtagonistEcologyConfig::fromConfig(const config::Conf
     out.curriculum.archetype_progression_persistence_enabled = config.getOr<bool>(
         "runtime.curriculum.archetype_progression_persistence_enabled",
         out.curriculum.archetype_progression_persistence_enabled);
+    out.curriculum.archetype_progression_persistence_until_generation = config.getOr<std::size_t>(
+        "runtime.curriculum.archetype_progression_persistence_until_generation",
+        out.curriculum.archetype_progression_persistence_until_generation);
 
     out.memory_trial.enabled = config.getOr<bool>("world.memory_trial.enabled", out.memory_trial.enabled);
     out.memory_trial.leak_free_cue_channels = config.getOr<bool>("world.memory_trial.leak_free_cue_channels", out.memory_trial.leak_free_cue_channels);
@@ -590,6 +623,11 @@ ProtagonistEcologyConfig ProtagonistEcologyConfig::fromConfig(const config::Conf
     out.protagonist_cave_perception_enabled = config.getOr<bool>(
         "evolution.protagonist_cave_perception_enabled",
         out.protagonist_cave_perception_enabled);
+    // Peer-aware social perception (2026-12-07 Devin): true -> fresh lineage
+    // with +8 peer-position/encirclement dims.
+    out.protagonist_peer_perception_enabled = config.getOr<bool>(
+        "evolution.protagonist_peer_perception_enabled",
+        out.protagonist_peer_perception_enabled);
     // One-pot unified bloodline (2026-06-01): master switch reserves all A–F
     // dims (+11) so input_dim is locked once; Phase C FOV gating + anneal
     // schedule. current_generation is stamped by the runtime, not parsed.
@@ -706,6 +744,9 @@ ProtagonistEcologyConfig ProtagonistEcologyConfig::fromConfig(const config::Conf
     out.me_neat_non_elite_weight = config.getOr<double>(
         "evolution.me_neat.non_elite_weight",
         out.me_neat_non_elite_weight);
+    out.me_neat_elite_clone_fraction = config.getOr<double>(
+        "evolution.me_neat.elite_clone_fraction",
+        out.me_neat_elite_clone_fraction);
 
     // L2.9 v15: explicit archive-driven breeding (see Config.h).
     out.me_neat_archive_breeding = config.getOr<bool>(

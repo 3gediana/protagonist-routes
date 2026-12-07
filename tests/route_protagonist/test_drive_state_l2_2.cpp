@@ -122,11 +122,35 @@ TEST(DriveStateL22, FearGrowsWhenPredatorInRadius) {
     // Predator inside sense_radius (default 24).
     auto pred = makeAgent(AgentId{2}, Vec2{40, 30});
     pred->setPredator(true);
+    pred->setArchetypeTag(4);
     agents->addAgent(std::move(pred), *world);
 
     DriveTickCapability cap;
     for (int i = 0; i < 30; ++i) cap.apply(*self_raw, *world, {}, 0.1f);
     EXPECT_GT(self_raw->driveState().fear, 0.0f);
+}
+
+TEST(DriveStateL22, SameSpeciesPredatorIsPeerNotThreat) {
+    auto world = std::make_unique<World2D>(WorldId{1}, Vec2{60, 60});
+    auto agent_layer = std::make_unique<AgentLayer>(-1.0e9f, 0.0f, 1);
+    AgentLayer* agents = agent_layer.get();
+    world->addLayer(std::move(agent_layer));
+
+    auto self = makeAgent(AgentId{1}, Vec2{30, 30});
+    self->setPredator(true);
+    self->setArchetypeTag(4);
+    auto* self_raw = self.get();
+    agents->addAgent(std::move(self), *world);
+
+    auto peer = makeAgent(AgentId{2}, Vec2{40, 30});
+    peer->setPredator(true);
+    peer->setArchetypeTag(4);
+    agents->addAgent(std::move(peer), *world);
+
+    DriveTickCapability cap;
+    for (int i = 0; i < 30; ++i) cap.apply(*self_raw, *world, {}, 0.1f);
+    EXPECT_EQ(self_raw->driveState().fear, 0.0f);
+    EXPECT_LT(self_raw->driveState().loneliness, 0.15f);
 }
 
 TEST(DriveStateL22, FearDecaysWithoutPredator) {

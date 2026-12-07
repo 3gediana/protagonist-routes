@@ -3,6 +3,7 @@
 #include "core/world/layers/AgentLayer.h"
 #include "core/world/World2D.h"
 #include "core/interfaces/IGenome.h"
+#include "core/evolution/GenomeIdAllocator.h"
 
 #include <spdlog/spdlog.h>
 
@@ -161,11 +162,9 @@ void PopulationLayer::tick(IWorld& world, float dt) {
             const std::size_t cap = coeffs_.max_living_by_archetype[a->archetypeTag()];
             if (cap > 0 && living_by_archetype[a->archetypeTag()] >= cap) continue;
         }
-        // Protagonist breeding goes through cross-episode evolution; we
-        // never produce protagonist children here. Skipping protagonists
-        // at the candidate-building stage keeps the O(N^2) pair search
-        // bounded to background species only.
-        if (a->archetypeTag() == 0) continue;
+        // Protagonist breeding normally goes through cross-episode evolution.
+        // The optional in-world path is enabled only for reproduction experiments.
+        if (!coeffs_.protagonist_reproduction_enabled && a->archetypeTag() == 0) continue;
         candidates.push_back({a, a->archetypeTag()});
     }
     if (candidates.size() < 2) return;
@@ -244,7 +243,7 @@ void PopulationLayer::tick(IWorld& world, float dt) {
                     paired = true;
                     // Pair found. Allocate IDs.
                     const AgentId new_aid{next_agent_id_++};
-                    const GenomeId new_gid{next_genome_id_++};
+                    const GenomeId new_gid = allocateRuntimeGenomeId();
                     const std::uint64_t new_lineage = next_lineage_id_++;
                     auto child = spawn_cb_(*candidates[i].agent,
                                            *candidates[j].agent,
@@ -263,8 +262,12 @@ void PopulationLayer::tick(IWorld& world, float dt) {
                     child->setEnergy(coeffs_.juvenile_initial_energy);
                     candidates[i].agent->setEnergy(candidates[i].agent->energy() - coeffs_.reproduction_energy_cost);
                     candidates[j].agent->setEnergy(candidates[j].agent->energy() - coeffs_.reproduction_energy_cost);
-                    candidates[i].agent->setReproductionCooldown(coeffs_.reproduction_cooldown_sec);
-                    candidates[j].agent->setReproductionCooldown(coeffs_.reproduction_cooldown_sec);
+                    const float reproduction_cooldown = coeffs_.reproduction_cooldown_sec
+                        * ((candidates[i].agent->isPredator() || candidates[j].agent->isPredator())
+                               ? coeffs_.predator_reproduction_cooldown_multiplier
+                               : 1.0f);
+                    candidates[i].agent->setReproductionCooldown(reproduction_cooldown);
+                    candidates[j].agent->setReproductionCooldown(reproduction_cooldown);
                     candidates[i].agent->incrementOffspringCount();
                     candidates[j].agent->incrementOffspringCount();
                     used[i] = used[j] = true;

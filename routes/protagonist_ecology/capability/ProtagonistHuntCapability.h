@@ -18,10 +18,16 @@ public:
     static void resetCounters() {
         hunt_attempts.store(0);
         hunt_successes.store(0);
+        hunt_solo_kills.store(0);
+        hunt_coop_kills.store(0);
     }
 
     static inline std::atomic<std::size_t> hunt_attempts{0};
     static inline std::atomic<std::size_t> hunt_successes{0};
+    // Emergent-cooperation telemetry: kills are split by how many distinct
+    // attackers contributed damage in the threat window at kill time.
+    static inline std::atomic<std::size_t> hunt_solo_kills{0};
+    static inline std::atomic<std::size_t> hunt_coop_kills{0};
 
 private:
     float hunt_radius_;
