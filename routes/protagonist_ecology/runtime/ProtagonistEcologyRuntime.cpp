@@ -276,6 +276,12 @@ struct TrainingParams {
     double weight_perturb_rate{0.80};
     double weight_reset_rate{0.05};
     double weight_perturb_sigma{0.5};
+    // Training-strategy knob: newly appended action-feedback input rows can
+    // use a lower local mutation rate/step size than the legacy genome body.
+    // This tests whether architectural modules need a quiet integration phase
+    // instead of being destroyed by the high global exploration noise.
+    double action_feedback_mutation_rate_scale{1.0};
+    double action_feedback_mutation_sigma_scale{1.0};
 
     // P0 self-adaptive mutation (evolution.mutation.self_adaptive). When true,
     // each protagonist genome carries its own mutation sigma that co-evolves
@@ -704,6 +710,8 @@ TrainingParams loadTrainingParams(const config::Config& config) {
     params.weight_perturb_rate = config.getOr<double>("evolution.mutation.weight_perturb_rate", params.weight_perturb_rate);
     params.weight_reset_rate = config.getOr<double>("evolution.mutation.weight_reset_rate", params.weight_reset_rate);
     params.weight_perturb_sigma = config.getOr<double>("evolution.mutation.weight_perturb_sigma", params.weight_perturb_sigma);
+    params.action_feedback_mutation_rate_scale = config.getOr<double>("evolution.mutation.action_feedback_rate_scale", params.action_feedback_mutation_rate_scale);
+    params.action_feedback_mutation_sigma_scale = config.getOr<double>("evolution.mutation.action_feedback_sigma_scale", params.action_feedback_mutation_sigma_scale);
     params.mutation_self_adaptive = config.getOr<bool>("evolution.mutation.self_adaptive", params.mutation_self_adaptive);
     params.mutation_initial_sigma = config.getOr<double>("evolution.mutation.initial_sigma", params.mutation_initial_sigma);
     params.mutation_sigma_learning_rate = config.getOr<double>("evolution.mutation.sigma_learning_rate", params.mutation_sigma_learning_rate);
@@ -4690,7 +4698,9 @@ int ProtagonistEcologyRuntime::runTraining() {
         params.weight_reset_rate,
         params.weight_perturb_sigma,
         route.random_seed + 5000,
-        protagonist_self_adaptive);
+        protagonist_self_adaptive,
+        route.compute.protagonist_recurrent_cfc_action_feedback_enabled ? params.action_feedback_mutation_rate_scale : 1.0,
+        route.compute.protagonist_recurrent_cfc_action_feedback_enabled ? params.action_feedback_mutation_sigma_scale : 1.0);
 
     auto make_neat_evolution = [&](std::uint32_t seed_offset) {
         auto neat = std::make_unique<NeatEvolution>(
@@ -5099,7 +5109,7 @@ int ProtagonistEcologyRuntime::runTraining() {
 
     if (route.allow_append_only_input_extension) {
         const std::size_t locked_input_dim = protagonistSensoryDim(route);
-        auto grow_input_pool = [locked_input_dim](WorldSlot& slot) {
+        auto grow_input_pool = [locked_input_dim, &route](WorldSlot& slot) {
             std::size_t grown = 0;
             for (auto& pool : slot.pools_by_archetype) {
                 for (auto& genome : pool.genomes) {

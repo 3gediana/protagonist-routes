@@ -17,12 +17,16 @@ ProtagonistEvolution::ProtagonistEvolution(double elite_ratio,
                                            double weight_reset_rate,
                                            double weight_perturb_sigma,
                                            std::uint32_t seed,
-                                           SelfAdaptiveSigma self_adaptive)
+                                           SelfAdaptiveSigma self_adaptive,
+                                           double action_feedback_mutation_rate_scale,
+                                           double action_feedback_mutation_sigma_scale)
     : elite_ratio_(elite_ratio),
       tournament_size_(tournament_size),
       weight_perturb_rate_(weight_perturb_rate),
       weight_reset_rate_(weight_reset_rate),
       weight_perturb_sigma_(weight_perturb_sigma),
+      action_feedback_mutation_rate_scale_(std::clamp(action_feedback_mutation_rate_scale, 0.0, 1.0)),
+      action_feedback_mutation_sigma_scale_(std::clamp(action_feedback_mutation_sigma_scale, 0.0, 1.0)),
       self_adaptive_(self_adaptive),
       rng_(seed == 0 ? std::random_device{}() : seed) {}
 
@@ -208,7 +212,37 @@ void ProtagonistEvolution::mutateBoosted(ProtagonistGenome& genome, double sigma
     mutate_weights(genome.actionBias(), reset_dist);
     mutate_weights(genome.hiddenInterfaceWeights(), reset_dist);
     mutate_weights(genome.interfaceBias(), reset_dist);
-    mutate_weights(genome.cfcBackboneWeights(), cfc_reset_dist);
+
+    const bool scale_action_feedback_inputs =
+        genome.architecture() == ProtagonistBrainArchitecture::BottleneckCfc
+        && genome.inputDim() >= genome.actionDim()
+        && (action_feedback_mutation_rate_scale_ < 1.0 || action_feedback_mutation_sigma_scale_ < 1.0);
+    if (!scale_action_feedback_inputs) {
+        mutate_weights(genome.cfcBackboneWeights(), cfc_reset_dist);
+    } else {
+        std::bernoulli_distribution fb_perturb(weight_perturb_rate_ * action_feedback_mutation_rate_scale_);
+        std::bernoulli_distribution fb_reset(weight_reset_rate_ * action_feedback_mutation_rate_scale_);
+        std::normal_distribution<float> fb_perturb_dist(0.0f, boosted_sigma * static_cast<float>(action_feedback_mutation_sigma_scale_));
+        std::normal_distribution<float> fb_reset_dist(0.0f, boosted_sigma * static_cast<float>(action_feedback_mutation_sigma_scale_));
+        const std::size_t feedback_begin = genome.inputDim() - genome.actionDim();
+        const std::size_t backbone_dim = genome.cfcBackboneDim();
+        auto& values = genome.cfcBackboneWeights();
+        for (std::size_t index = 0; index < values.size(); ++index) {
+            const std::size_t input_row = backbone_dim == 0 ? 0 : index / backbone_dim;
+            const bool feedback_row = input_row >= feedback_begin && input_row < genome.inputDim();
+            if (feedback_row) {
+                if (fb_reset(rng_)) {
+                    values[index] = fb_reset_dist(rng_);
+                } else if (fb_perturb(rng_)) {
+                    values[index] += fb_perturb_dist(rng_);
+                }
+            } else if (reset(rng_)) {
+                values[index] = cfc_reset_dist(rng_);
+            } else if (perturb(rng_)) {
+                values[index] += perturb_dist(rng_);
+            }
+        }
+    }
     mutate_weights(genome.cfcBackboneBias(), cfc_reset_dist);
     mutate_weights(genome.cfcGateWeights(), cfc_reset_dist);
     mutate_weights(genome.cfcGateBias(), cfc_reset_dist);

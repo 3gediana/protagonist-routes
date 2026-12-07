@@ -36,7 +36,9 @@ public:
                          double weight_reset_rate,
                          double weight_perturb_sigma,
                          std::uint32_t seed,
-                         SelfAdaptiveSigma self_adaptive = {});
+                         SelfAdaptiveSigma self_adaptive = {},
+                         double action_feedback_mutation_rate_scale = 1.0,
+                         double action_feedback_mutation_sigma_scale = 1.0);
 
     std::vector<std::unique_ptr<IGenome>> reproduce(
         const std::vector<EvaluatedIndividual>& evaluated,
@@ -105,6 +107,8 @@ private:
     double weight_perturb_rate_;
     double weight_reset_rate_;
     double weight_perturb_sigma_;
+    double action_feedback_mutation_rate_scale_;
+    double action_feedback_mutation_sigma_scale_;
     SelfAdaptiveSigma self_adaptive_;
     std::mt19937 rng_;
 
