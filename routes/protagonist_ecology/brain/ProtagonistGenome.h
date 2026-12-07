@@ -15,6 +15,7 @@ namespace neuro::routes::protagonist {
 enum class ProtagonistBrainArchitecture : std::uint32_t {
     DenseDnc = 0,
     BottleneckCfc = 1,
+    CtmLite = 2,
 };
 
 class ProtagonistGenome final : public IGenome {
@@ -27,7 +28,9 @@ public:
                       std::size_t read_heads,
                       std::size_t action_dim,
                       ProtagonistBrainArchitecture architecture = ProtagonistBrainArchitecture::DenseDnc,
-                      std::size_t cfc_backbone_dim = 0);
+                      std::size_t cfc_backbone_dim = 0,
+                      std::size_t ctm_internal_ticks = 3,
+                      std::size_t ctm_trace_length = 4);
 
     GenomeId id() const override;
     std::unique_ptr<IGenome> clone() const override;
@@ -44,6 +47,9 @@ public:
     std::size_t interfaceDim() const { return DNCMemory::interfaceDim(memory_cells_, read_heads_); }
     ProtagonistBrainArchitecture architecture() const { return architecture_; }
     std::size_t cfcBackboneDim() const { return cfc_backbone_dim_; }
+    std::size_t ctmInternalTicks() const { return ctm_internal_ticks_; }
+    std::size_t ctmTraceLength() const { return ctm_trace_length_; }
+    std::size_t ctmSyncDim() const { return hidden_dim_ / 2; }
     std::size_t parameterCount() const;
 
     const std::vector<float>& inputHiddenWeights() const { return input_hidden_weights_; }
@@ -72,6 +78,19 @@ public:
     std::vector<float>& cfcGateBias() { return cfc_gate_bias_; }
     std::vector<float>& cfcActionWeights() { return cfc_action_weights_; }
     std::vector<float>& cfcActionBias() { return cfc_action_bias_; }
+
+    const std::vector<float>& ctmInputWeights() const { return ctm_input_weights_; }
+    const std::vector<float>& ctmInputBias() const { return ctm_input_bias_; }
+    const std::vector<float>& ctmRecurrentWeights() const { return ctm_recurrent_weights_; }
+    const std::vector<float>& ctmRecurrentBias() const { return ctm_recurrent_bias_; }
+    const std::vector<float>& ctmActionWeights() const { return ctm_action_weights_; }
+    const std::vector<float>& ctmActionBias() const { return ctm_action_bias_; }
+    std::vector<float>& ctmInputWeights() { return ctm_input_weights_; }
+    std::vector<float>& ctmInputBias() { return ctm_input_bias_; }
+    std::vector<float>& ctmRecurrentWeights() { return ctm_recurrent_weights_; }
+    std::vector<float>& ctmRecurrentBias() { return ctm_recurrent_bias_; }
+    std::vector<float>& ctmActionWeights() { return ctm_action_weights_; }
+    std::vector<float>& ctmActionBias() { return ctm_action_bias_; }
 
     // P0 self-adaptive mutation: per-genome mutation step-size (sigma) that
     // co-evolves with the weights (Schwefel/Beyer self-adaptive ES). When
@@ -105,7 +124,9 @@ public:
                                                      std::size_t action_dim,
                                                      std::mt19937& rng,
                                                      ProtagonistBrainArchitecture architecture = ProtagonistBrainArchitecture::DenseDnc,
-                                                     std::size_t cfc_backbone_dim = 0);
+                                                     std::size_t cfc_backbone_dim = 0,
+                                                     std::size_t ctm_internal_ticks = 3,
+                                                     std::size_t ctm_trace_length = 4);
 
     bool saveToFile(const std::filesystem::path& path) const;
     static std::unique_ptr<ProtagonistGenome> loadFromFile(const std::filesystem::path& path);
@@ -120,6 +141,8 @@ private:
     std::size_t action_dim_;
     ProtagonistBrainArchitecture architecture_;
     std::size_t cfc_backbone_dim_;
+    std::size_t ctm_internal_ticks_;
+    std::size_t ctm_trace_length_;
     std::vector<float> input_hidden_weights_;
     std::vector<float> hidden_bias_;
     std::vector<float> hidden_action_weights_;
@@ -132,6 +155,12 @@ private:
     std::vector<float> cfc_gate_bias_;
     std::vector<float> cfc_action_weights_;
     std::vector<float> cfc_action_bias_;
+    std::vector<float> ctm_input_weights_;
+    std::vector<float> ctm_input_bias_;
+    std::vector<float> ctm_recurrent_weights_;
+    std::vector<float> ctm_recurrent_bias_;
+    std::vector<float> ctm_action_weights_;
+    std::vector<float> ctm_action_bias_;
     float mutation_sigma_ = 0.1f;
 };
 

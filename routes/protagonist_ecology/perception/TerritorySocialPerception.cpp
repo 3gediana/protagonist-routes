@@ -5,6 +5,7 @@
 #include "core/interfaces/IAgent.h"
 #include "core/interfaces/IWorld.h"
 #include "core/world/layers/AgentLayer.h"
+#include "core/world/layers/terrain/TerrainLayer.h"
 #include "world/BaseLayer.h"
 #include "world/TerritoryMarkLayer.h"
 
@@ -88,8 +89,14 @@ void TerritorySocialPerception::sense(const IAgent& self, const IWorld& world,
         if (other == nullptr || !other->alive() || other->id() == self.id()) {
             continue;
         }
-        if (other->isInCave() && !self_in_cave) {
-            continue;
+        if (other->isInCave()) {
+            if (!self_in_cave) {
+                continue;
+            }
+            const auto* terrain = world.getLayer<TerrainLayer>();
+            if (terrain != nullptr && !terrain->sameCaveRegion(self.position(), other->position())) {
+                continue;
+            }
         }
         const float d2 = Vec2::distanceSquared(other->position(), self.position());
         if (d2 > r2) {

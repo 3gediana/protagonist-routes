@@ -1,21 +1,67 @@
 # Protagonist Ecology · 路线进度追踪
 
-> 这份文档只记�?`routes/protagonist_ecology/` 这个当前项目自己的问题、解决记录和下一步�?
+> 这份文档只记�?`routes/protagonist_ecology/` 这个当前项目自己的问题�1�7�解决记录和下一步�1�7?
 >
-> 顶层 `PROGRESS.md` 继续记录整个仓库总进度；这里记录主角生态路线的长期研究工程推进�?
+> 顶层 `PROGRESS.md` 继续记录整个仓库总进度；这里记录主角生�1�7�路线的长期研究工程推进�?
 
----
+---
 
-## 2026-05-31 detP2c gen→160 rise/plateau 终判（round_9）= PLATEAU
 
-把 round_6/7 的 6-run 确定性矩阵（`realism_detP2c_th22_{3seed}_{on,off}`, th22/dmg0.3, adt=1, gen→160）跑到 gen159，取 gen140-159 趋火"昼夜锁定"谐波判 RISE vs PLATEAU。5/6 run 到 gen159；50002_off 被用户中断在 gen141（adt=1 可日后等长复现）。
 
-- **ON**：gen79 R²0.065/lead+12s → 末段(140-159) R²0.082/amp0.0053/lead+7s（dR²+0.017，lead 反缩）。
-- **OFF（阴性对照）**：gen79 R²0.056/lead+6s → 末段 R²0.091/amp0.0050/lead+10s（dR²+0.035，末段**反超 ON**）。
-- 逐 seed ON dR²：+0.037 / +0.018 / -0.005，**无一致上升**；原始 mean_fire 涨~8× 但昼夜谐波振幅仍≈0.005 不变。
-- **判定 = PLATEAU**：gen79 的"ON 专属趋火预判"没巩固、与阴性对照混同 → 10 维环境感知编码到顶，加代数不再涨。
-- 下一步 = **开新血脉**（candidate1 锐化感知编码 + d(core_temp)/dt 体温趋势；candidate2 加趋暖/趋火 goal 通道；改输入维=新血脉，smoke 先行）。
-- 产物：`tmp/trace_export/agg_c_*.csv`（25 个）、判定脚本 `summarize_rhythm.py`（分析机）、round_9 写 inbox。**未 poll outbox**（决策者待统一启动）；commit 仅本地。
+
+## 2026-12-07 ���磺320 �������о� + DNC ��ʳ�߼ܹ�ʵ������
+
+### ����۲��о���gen1979-2299 ����������
+- ѡ��ѹ��������multi ��ɱ�� 22-52% vs solo 0-10%
+- herd �ȶ������壨������Ԥ����ȷ����herd ��������ȷ֤������������ 83% vs ��Ⱥ 18%
+- ��ʳ������Ϊ��Ӧ���ռ�վλ/ʱ��Эͬ���޽�����Ӧ
+- ���ͣ���������ۺϾ��⡪������׷����Ȼ����Ѷ��ִ󲿷ֺ������棬����Э���߼ʼ�ֵ����
+
+### �û����������12:20��
+��ɢ�ص㣺ѵ������+����ܹ����л���/ѧϰ����������äĿ���������붳����ɼ��ݣ�canonical ��10�����綳����Բ�������
+
+### DNC ��ʳ��ʵ�飨dncpred1, seed185, gen2392��2600��
+- �׸����ּ��ܹ�����ʵ�飺3 ���沶ʳ�� DNC �������ȫ���������ﱣ��������Ӧʽ������
+- �»�����ʩ��predator_only ����ѡ���� DNC��PR #11������ archetype ���컯�������ά��
+- review ץ�������ӱ��̼� bug������ȫ�أ������޸�����
+- ��֤αԤ�⣺����ƿ����100 ����ͬ��/�ۺ��������������������м���Ҳ��Э��
+
+## 2026-12-07 ��ҹ�Ự��������ת�򡪡�����������
+
+### �û�ѵ�������ȼ���
+"��������ǵ�ϵͳ����񡢹��ɡ���Դ�ֲ���ϵͳѹ������Ҫ�̶������������԰�����̶���
+��Ҫ������Ⱥ�����ʲô��Ϊ�͸�ϵͳ������Ⱥ�塪�����ǲ���ȡ��"
+
+### ���Ự���ϵĴ���
+����ǰΪ�շ������������� 8 ��ϵͳ�����ڣ�Χ�Լӳ�/�ܶ�/���/��������/������/��ʳ����/���ݲ���/����������ݣ���
+����"��ϵͳ����Ⱥ��"�ķ�ģʽ���������������Ϊ������������ȱʧ���޲����������ᣬ������Ϊ���ڡ�
+
+### �����
+1. **FROZEN_WORLD_SPEC.md**�������������������񶳽��ĵ� v1.0����������ɡ���Ԥ��ʾ¼��bug �޸���֤��¼
+2. **���԰���ͨ**����ǰ������ϵ� local �����ѻָ������ѷ�����������+������������������� session ����"������������Ƿ����ںϷ���������"
+3. **seed182 �����о�**��120 ��Χ�»ر�ѹ������proximity ָ���� 0.098-0.257 �䲨�������ƣ����� 0.21��������Ϊ��Ӧδ���֣�
+   ��"�ر����ڵ�����δ�����ݶ�"����һ�£���תΪ���������µĴ��۲�����
+4. **ecofrozen1_seed183 ������**��gen1979��2300�������� seed182 ��������죨diff ��֤�����˺�������ö���
+
+### �о���״̬������ʱ����գ�
+- ȷ��ӿ�֣�herd Ⱥ�ӣ����ظ���
+- ȷ�����ԣ�ͨѶ����������170+ ������ȷ�ϣ��������񻯡�ϡȱѹ��������ѹ����������
+- ����֤���ڣ�Χ�»ر��ṹ��25% solo vs 75% multi ��ɱ�ʣ�������գ�
+- δ����Χ�»ر��µ���Ϊ��Ӧ���������糤�ܹ۲��У�������ϵ�ṹ�ֻ���herd ��������
+
+### �Ӵ�֮��ĺϷ�����
+���������֡����⡢�ĵ���ϵͳ������޹�����֤�� bug �޸���
+
+## 2026-05-31 detP2c genↄ1�7160 rise/plateau 终判（round_9＄1�7= PLATEAU
+
+抄1�7 round_6/7 的1�7 6-run 确定性矩阵（`realism_detP2c_th22_{3seed}_{on,off}`, th22/dmg0.3, adt=1, genↄ1�7160）跑刄1�7 gen159，取 gen140-159 趋火"昼夜锁定"谐波刄1�7 RISE vs PLATEAU〄1�75/6 run 刄1�7 gen159＄1�750002_off 被用户中断在 gen141（adt=1 可日后等长复现）〄1�7
+
+- **ON**：gen79 R²0.065/lead+12s ↄ1�7 末段(140-159) R²0.082/amp0.0053/lead+7s（dR²+0.017，lead 反缩）�1�7�1�7
+- **OFF（阴性对照）**：gen79 R²0.056/lead+6s ↄ1�7 末段 R²0.091/amp0.0050/lead+10s（dR²+0.035，末殄1�7**反超 ON**）�1�7�1�7
+- 逄1�7 seed ON dR²＄1�7+0.037 / +0.018 / -0.005＄1�7**无一致上卄1�7**；原姄1�7 mean_fire 涨~8× 但昼夜谐波振幅仍≄1�70.005 不变〄1�7
+- **判定 = PLATEAU**：gen79 的1�7"ON 专属趋火预判"没巩固�1�7�与阴�1�7�对照混各1�7 ↄ1�7 10 维环境感知编码到顶，加代数不再涨〄1�7
+- 下一歄1�7 = **弄1�7新血脄1�7**（candidate1 锐化感知编码 + d(core_temp)/dt 体温趋势；candidate2 加趋暄1�7/趋火 goal 通道；改输入组1�7=新血脉，smoke 先行）�1�7�1�7
+- 产物：`tmp/trace_export/agg_c_*.csv`＄1�725 个）、判定脚朄1�7 `summarize_rhythm.py`（分析机）�1�7�round_9 冄1�7 inbox〄1�7**朄1�7 poll outbox**（决策�1�7�待统一启动）；commit 仅本地�1�7�1�7
 
 ---
 
@@ -38,21 +84,21 @@
 
 
 
-## 顶部状�?
+## 顶部状�1�7?
 
 | �?| �?|
 |---|---|
-| 最后更�?| 2026-05-30 上午晚些 (UTC)�?*第四�?run s63810 �?gen 79 PURPOSEFUL 第三次同 seed 复现�?5/25 streak**：按 §0 铁律 6"一直跑"接的�?4 跑（seed 63810，gen79-only tail）跑完，gen 79 headless_score **0.244 �?PURPOSEFUL**，和 s81527(0.245)/s92641(0.285) 同型。dominant_goal_frac **0.729**（四轮最高）、predator_push **0.701**（四轮最强）、food_pull 0.482、velocity_autocorr 0.770、goal_switches 7.58（低）。`MainWorldHost end-of-run sim_time=800s tick_calls=800`，stage 4c snapshot 219 alive�?*harmony 7/7 �?25/25 streak**（C5 total=139、C6 qd=50994、C3 peak=1954.5s、C7 无灭绝）�?*�?seed gen79 汇�?0.245/0.285/0.244（三个干净 run �?PURPOSEFUL�? 0.354（跨 seed 唯一 MIXED）→ 3/4 干净 run PURPOSEFUL，结论加固：PURPOSEFUL 不是无头苍蝇**。注：本会话期间 Devin VM 系统重启，run �?WMI 脱离 SSH 照常跑完。trace 已删，产�?traj_s63810_gen79.json。commit 待写�?*接上一�?* 第二 seed 交叉验证 �?gen 79 PURPOSEFUL 复现，�? #1 trajectory honesty 彻底闭环：用全新 seed 92641 同样�?gen 0/3/79，headless 0.149�?.232�?*0.285 三代�?PURPOSEFUL**，与 s81527 同型（dom_goal_frac 0.64�?.69、predator_push 0.39�?.65、explore 53%�?5% / emit_signal 18%�?9%）。harmony 7/7 �?**24/24 streak**（C6 qd=67154）。三 seed gen79 汇�?0.245/0.285/0.354（仅�?seed 那条 MIXED 且刚过线），**2/3 干净 run PURPOSEFUL，结论稳健：PURPOSEFUL 不是无头苍蝇**；唯一 seed 敏感�?goal_switches。food_eaten s92641 gen79 2/24 吃到非恒零，确认�?bug，未�?reward。trace 已删 D free ~231 GB，产�?traj_3seed_verdict.md。commit 待写�?*接上一�?* �?seed gen 0/3/79 复核 �?gen 79 改判 PURPOSEFUL�?.245），food_eaten 疑点决起：用同一 seed 81527 一次抓 gen 0/3/79（`trace.max_generations=4` + `tail_generations=1`），做干净�?run 对比替掉上一条的�?seed 弱对比。harmony 7/7 �?**23/23 streak**（C5=152、C6 qd=54101、C3=3131.5s）。同 seed headless_score 0.181�?.195�?*0.245 三代�?PURPOSEFUL**（都 < 0.35）；上条 MIXED(0.354) 是跨 seed artifact。dominant_goal_frac 0.62�?.69（越来越专注主目标）、predator_push 0.42�?.66（天敌规避变强）、velocity_autocorr 0.90�?.79（从死直线变反应�?好事）�?*food_eaten 疑点决起**：同 seed food_eaten sum gen0=1.8/gen3=10.2/gen79=3.6（非恒零�?/24 agent 吃到），上次�?seed gen79=0 是单 episode 采样 artifact �?bug，未�?reward。trace 已删，产�?tmp/traj_s81527_*。commit 待写�?*接上一�?* gen 79 trajectory verdict 拿到 �?MIXED �?purposeful�?无头苍蝇"被证伪：80-gen tail-mode run s71359 跑完（gen 79，`MainWorldHost end-of-run sim_time=800s tick_calls=800`，harmony 7/7 ALL PASS �?22/22 streak；C5 worksites 151、C6 me_cov peak 0.440 qd 83887、C3 coop peak 3337s）。trajectory_analyze gen 79 ep0�?4 brained）：headless_score=0.354 �?verdict **MIXED**（刚�?0.35 阈值），但反应性指标强：food_pull=0.54 / predator_push=0.69 / dominant_goal_frac=0.61。跨 seed 趋势（gen0 s58193→gen79 s71359，仅趋势参考）：explore 43%�?2%、emit_signal 29%�?0%、bbox 缩到 1/4、velocity_autocorr 0.94�?.66 = 从乱逛转向信号协调。诚实保留：gen79 ep0 food_eaten_final=0。trace 已删�?56 MB），分析产物�?tmp/traj_gen79_ep0.json + tmp/traj_compare_0_79.md + tmp/traj_compare_3_79.md�?*接上一�?* Trajectory-analysis pivot：从"再跑一�?切到"看看脑子到底在干�?：用户在 stage 4b/4c 21/21 streak 之后明确叫停继续�?seed 累积，要求做轨迹层面的诚实评估—�?我敢打包票它们的轨迹画出来肯定是无头苍蝇，你完全给我调好了再让我�?。本会话围绕这条做了三件事：(1) **TraceRecorder.tail_generations** (`d081fd0`) �?新增配置字段 `trace.tail_generations`，让 TraceRecorder 可以专门捕获最�?N 代（而非�?N 代），配合磁盘纪律只留训练完成后�?gen 79 真实脑况�?2) **Python 轨迹分析工具�?* (`scripts/protagonist_trajectory_analyze.py` + `protagonist_trajectory_compare.py` + `inspect_trace.py`) �?读取 `agent_trace.csv`（每 tick �?agent 的位�?目标/社交/血�?经验事件），�?20+ 维度�?per-agent 指标：velocity_autocorr（方向一致性）、direction_persistence（目标追随度）、dominant_goal_frac（目标承诺度）、goal_switches（行为切换率）、visited_cells（空间探索）、path_length（累积位移）、radius_of_gyration（空间分布），并新增 **reactive purposefulness** 双指标（food_pull_fraction = 食物在感知范围内时朝食物移动的比例，predator_push_fraction = 检测到捕食者时加速逃逸的比例）—�?不只�?动得有规�?还看"动得有反�?。聚合输�?headless_score �?[0,1] + 三档 verdict (PURPOSEFUL / MIXED / HEADLESS_FLIES)�?3) **gen 0 vs gen 3 已分析、gen 79 没拿�?* �?�?Run 10 (s58193) 数据上跑出：gen 0 mean velocity_autocorr=0.943 / direction_persistence=0.947 / dominant_goal_frac=0.581 / goal_switches=5.5；gen 3 同维度变�?0.824 / 0.816 / 0.631 / 5.9。headless_score gen 0=0.164、gen 3=0.236�?*两代都判 PURPOSEFUL**（虽然这只是必要条件不充分）�?*反直觉发�?*：用户预�?无头苍蝇"�?gen 3 阶段已被初步证伪——agent 不是越练越乱，是 vel_autocorr 主动�?0.94 降到 0.82 = 不再走死板直线开始响应环境，dominant_goal_frac 涨了说明对单一目标承诺度增加，path_length 633�?78 说明实际位移变多。但 gen 79�?0 代训完后）数据没拿到——s71359 tail-mode run 跑到 gen 38 时被用户叫停（他要玩游戏�?GPU）�?*下一会话首要任务**：补一�?80-gen tail-mode run �?gen 79 trace，跑 trajectory_analyze �?gen 0/3/79 三点曲线是上升、平台还是下降，下个 verdict�?*磁盘纪律**：执�?"只留上一�?，删�?s58193 �?1.5 GB trace dir �?60gen_2d_curriculum (149 MB)；s71359 tail run 输出删除（partial）；�?routes/protagonist_ecology/data/runs 只有 6 �?stage4b run（每�?~40 MB CSV+snapshot，s58193 因留 checkpoint 略大�?trace 删完），D �?free ~250 GB�?*Run 10 (s58193) 7/7 PASS �?commit** `1f4ce28` �?21/21 streak（live-agent 时代第十次独立验证）。本会话 commit 链：`1f4ce28` (Run 10) + `d081fd0` (trajectory pivot)�?*未达�?*�?2/22 streak（s71359 没跑完）、gen 79 trajectory verdict、Layer 7 viewer 不动（用户明�?先不要可视化"）�?|
-| 上一更新 | 2026-05-29 凌晨 (UTC)�?*Layer 6 R3 stage 4b 实装 + 第十二跑 80-gen 7/7 PASS �?12/12 不败 streak 进入 live-agent 时代**：本会话新增 `protagonist_ecology: Layer 6 R3 stage 4b live agent seeding (borderland->main_world)` (`f1ad366`) �?MainWorldHost 新增 `seedAgent(archetype, genome, lineage_id, config)`，在 ProtagonistEcologyRuntime �?`promoteBorderlandToMain` 之后自动把每一批新�?genome 实体化成�?Agent 注入永不 reset �?World2D。用 `BootstrapPopulation` typed 工厂 + `stampLifecycleAndLineage` + AgentLayer::addAgent 链路，宿主自�?`mt19937` (seeded from `random_seed + 0x4D575F31`) 保证�?run 可复�?spawn 抖动�?*第十二跑 (seed=19283, baseline-v3 + stage 4b on, 22:30�?0:41 UTC, 131 min)**：`MainWorldHost end-of-run: cumulative sim_time=800.000s tick_calls=800` 第五次实证永�?reset 800 tick �?本次额外验证 **永不 reset 主世界容�?213 个并发活 agent**（最�?alive_now=213/320 seeded = 67% 存活）�?*8 �?b2m promote 全部 seed 成功** (gen 9/19/29/39/49/59/69/79，每�?8 protag + 32 bg = 40 agent)，累计死亡曲�?0% �?0% �?4% �?12% �?15% �?22% �?28% �?33% �?LifecycleLayer 老化 + 物种互动的健康生态动力学（不�?bug）。gen 79 protagonist avg=3213 / best=12309，gen profile 显示 world_non_brain 主导 95% �?runtime 随活体数线�?scale，没崩没 OOM。harmony 7/7 ALL PASS：C5 worksites total=134、C6 me_cov peak=0.400 qd=60025、C3 coop peak=2533.8s（介�?seed=7777 �?3073s �?seed=13579 �?2164s 之间，跨 seed 在合�?band 内）、C7 无灭绝。第十三�?(PID 55268, seed=37241, baseline-v3 + stage 4b, 00:47 UTC 起跑) 进行中，预计 ~02:30 UTC 跑完。前 11 跑战果完整保留——第十一�?baseline-v2 seed=24680 (70/60678/1739s)、第十轮 structural seed=13579 (142/62362/2164s)、第九跑 curriculum seed=8888 (149/55381/2493s)、第八跑 curriculum seed=7777 (148/88450/3073s)，加本次 stage 4b seed=19283 (134/60025/2533s) 形成�?5 �?toml/seed × 800 tick 永不 reset × 5 次独立验证�?*关键设计澄清**（用户与 AI 对答）：MainWorldHost 是�?*训练�?* 的持久生态」而非「训练完后的部署目标」——spec invariant #1 设计本意就是主世界从 gen 0 开跑、跨整个训练永不 reset、agent 通过 borderland→main promote �?10 代滚动进来，模拟生态演替而非 train-then-deploy。「训练后冻结快照」这一直觉将通过 Layer 6 R3 stage 4c (end-of-training main_world 冻结快照) 单独实现，作�?viewer/replay 的载体。test_core 225/225 PASS 维持（test_main_world_host �?seedCount 初始 0 断言）�?*下一会话候�?*�?a) stage 4c snapshot 实装�?b) MainWorld 性能护栏 (population cap if alive > 280)�?c) NSGA-II Pareto 替换 sandbox→borderland top-K 选拔�?d) Layer 7 Godot viewer MVP（消�?stage 4c snapshot）。） |
-| 当前阶段 | **Layer 1-5 完整 + Layer 6 R2 stage 3 + Layer 6 R3 stage 3 commit A-O + Stone bootstrap commit 1/2/3/4 �?done + TraceRecorder disk-budget cap (`243054b`) + 六轮 60-gen 全部 7/7 PASS**�?*六轮 AB 对照** (toml / 时长 / C5 / C6 / gen59-fit)：curriculum-v1 (190min, 88, 0.480, -) / structural-v1 (179min, 110, 0.440, -) / structural-v2 +cap (75min, **113**, 0.400, -) / curriculum-v2 +cap (84min, 109, 0.400, 1786) / throw-v2 +cap+penalty (**42min**, **34�?*, **0.320�?*, 2352) / **baseline-v2 clean+cap** (**44min**, 40, **0.440**, **3223**)�?*关键发现**�?1) cap 跑快 2.4 倍；(2) **6 轮全 7/7 PASS** �?5 �?config (clean baseline / curriculum / structural / structural+mut / throw_penalty)�?3) throw_penalty 修后呈现 "PASS 但低�? 而非 fix �?worksites=0 全崩，证�?**Stone Bootstrap commit 4 fix �?NurseryProgression 普遍根因修复，reward shaping 是另外独立的优化空间**�?4) clean baseline gen 59 protagonist avg=**3223** 是六轮最�?�?�?curriculum 压力�?protagonist 自由发展 fitness 更强�?5) graduate pipeline �?me_cov / fitness �?worksite 完成度（trade-off 健康）。Stone Bootstrap commit 4 (`fb2c9c5`) + cap (`243054b`)。Layer 7 R3 step 1 trace 完整 stage 2 viewer 待决策。Layer 8 R1 Lamarckian 落地�?|
-| 当前项目优先�?| **Stone bootstrap commit 1-4 �?done + 六轮 60-gen 7/7 PASS (curriculum-v1/v2 + structural-v1/v2 + throw-v2 + baseline-v2) + disk-budget cap `243054b` + fix 通用�?5 config 全验�?*。下一步：(a) **�?#3 main world continuous tick** (FINAL_BLUEPRINT 最大遗留模�? �?主世界永�?+ 自己 reproduce 的核心机制，预计 TripleWorldRuntime �?mainWorldTick() + 持久化保�?+ 主世�?reproduction loop 多个 commit�?b) **Layer 7 R3 stage 2 Godot viewer** �?trace 流已经完整，差一个能可视化展示的前端�?c) 若有 throw_penalty 优化想法 �?单独立项（不再混�?graduate 实验）。用户路线图"1�?�?�?�?"�?*#1+#2 完整闭环且六轮验�?*，正式进�?#3 main world 节点�?|
-| 最新用户新增问�?| 用户要求 "跑a3实验看看效果 �?重训 �?看着�?�?*Phase 1 (commit 0119e78)**：v8 retrain（seed 137�?20 gen、emitter 周期 15s、jitter 16m、dense_reward 1.5、训�?12 min、peak best=229k�? 5×7 ablation sweep。`comm_scout_worker` 强证�?fitness 58.3�?.95 �?3%、responders 1.5�? �?00%；`comm_danger_warning` survived �?8/8（task pressure 不足）；`comm_build_request` worksite=0（logistics 链断）�?*Phase 2 (�?commit)**：修两个有问题的 task 设计——`comm_danger_warning` �?safe-rallying 语义�?0×60 地图�?2 predators、emitter �?nest、dense_reward +0.6）让 baseline 出现 4.5 死亡/episode + fitness �?8%；`comm_build_request` required_sticks 2�?, stones 1�? �?worksite_completion �?0（visibility=false �?v8 看不到方向），fitness �?7%。结论：fitness drop 链路�?4 个通信 task 上多重成立，A3 主线判定多重通过；survived / worksite_completion 这两�?primary metric �?v8 当前能力上限，需要在 protagonist 训练阶段就接触这两个 task（推�?B 阶段）。完整对照见 `supporting/COMMUNICATION_SEMANTICS_EVIDENCE.md § 3-9`�?|
-| 最新本体论决议 | 用户提出"如果出问题要回流训练，活体是不是会集体消失？"——已固化�?`supporting/PRODUCTION_WORLD_LIFECYCLE_SPEC.md`。核心三句话：主世界永不 reset / 训练永远在别处做 / 新血脉只能通过出生或迁徙进入主世界。这�?spec �?R-002 / R-006 / R-007 / 3D viewer 四条线的共同地基�?|
-| Phase 3 收口�?026-05-22 晚） | 三处真实修复 + 一�?hack 占位 + MI 分析�?*真实修复**�?1) `worksite.preactivate` �?eval 任务�?worksite 一开局就激活，`comm_build_request` �?`worksite_completion_events` 从全 0 拉到 baseline 0.75-1.0，`spatial / goal` ablation 仍降�?0.5（链路解耦正确）�?2) `GoalActionAssistCapability` carrying 时把"最�?peer_signal_heard"作为 active worksite �?fallback 返航 cue（实测主路径未触发，�?spatial-blind 的合�?fallback，单测正负例都锁了）�?3) **TraceRecorder �?3 �?env-state 输入** (`nearest_food_dist / predator_nearby_count / worksite_distance`)，配�?`scripts/protagonist_communication_mi.py` 跑出**第一份定量语义涌现证�?*——`comm_danger_warning / baseline` �?channel-0 active �?`predator_nearby` MI = **0.36 bits**，是 `food_nearby (0.14)` �?2.6 倍，�?`comm_scout_worker / comm_build_request` 同组�?9-15 倍；信号关闭�?MI 全部归零�?|
-| **B 阶段 L1 落地 + v9 retrain�?026-05-22 夜）** | **替换�?Phase 3 �?`nest_predator_damage` hack**。机制底座：(1) `WorksiteLayer::enforcePredatorObstacles()` —�?完工 worksite 形成 collidable 圆，predator 走进去被推回边缘、protagonist 不阻挡（FINAL_STATE_VISION § 3.7 L1）；(2) `BaseLayer.nest_predator_damage_per_second` 字段/配置/tick/Factory/MemoryAblationEval 全清�?3) `AgentSocialPerception` kDim 8�?0，新�?`peer_count` (out[8]) + `predator_count` (out[9]) �?brain 自己决策 fight-back / flee�?4) `ProtagonistHuntCapability` 删除 `target->isPredator() continue`，主角现在能打狼（NN 自己决策）；(5) `TrainingParams.shelter_camp_reward` 0.06 + `shelter_camp_predator_radius` 12.0 —�?主角站在完工 worksite �?+ 12m 内有 predator 才给 reward（防 idle camping）；6 �?EmergentShelterL1 unit tests 全过 (135/135 total)�?*v9 retrain 完成**�?20 代，seed 137，peak fitness 265k @ gen 46�?*�?6% over v8**）；v9 ablation eval 关键数据：comm_danger_warning baseline survived **5.0�?.5 �?0%**（hack 撤了反而更高），protagonist_attack **0�?52.5 / episode**（反击行为涌现），但 completed_worksites=0（v9 学到的是直接打而非"建墙挡狼"，因 eval `worksite.count=0`）；memory ablation 链路保持（no_episodic 6.5�?.25 �?.25, no_spatial 6.5�?.0, no_social 6.5�?.0）；Peak fitness 265k vs v8 229k�?*还没到的**：v9 没学�?"防微杜渐建墙再用" 的曲线流程；下一�?B 阶段 L2 = �?comm_danger_warning eval �?worksite preactivate + 训练 task 设计专门�?predator 浪涌�?protagonist 先建墙�?|
-| **L2 G1 batched brain forward + GPU 验证�?026-05-22 夜，commit 69ea2fa�?* | **三阶�?brain forward + per-frame batched dense matmul**。改 8 个文件，�?5 个新文件（含 1 �?.cu kernel），�?+1366 �?/ -1 行。`IBrain.h` �?`IBatchableBrain` 可选接口（prepareInputs / denseSlot / finalizeOutputs），`Agent` �?`decideUntilDense / decideAfterDense`，`AgentLayer` �?`BatchedDecisionHook` + 4 阶段 tick；`ProtagonistBrain` 实现 batchable 三段（memory bank tick / encoder / DNC step �?per-agent，只�?dense matmul 抽出�?batch）；`BatchedDenseGpu.cu` 是新�?batched kernel（blockIdx.y = agent，blockIdx.x = unit，CPU `forwardCpu` 作为 fallback + 测试参考）；`ProtagonistBatchedDenseRunner` �?N �?brain �?slot 收成 agent-major flat buffer 走单�?GPU forward；`ProtagonistEcologyRuntime` �?3 �?createBootstrapWorld 点装 hook（init / memory ablation / 训练 episode pool）。Config: `compute.protagonist_batched_dense_enabled` (默认 off) + `protagonist_batched_dense_force_cpu` (test 开�?�? 个新数值对�?unit test（CPU batched vs per-agent forward ε<1e-5�? 138/138 全过�?*端到�?GPU 验证通过**（RTX 5060，CUDA 12.8）：单线�?10 �?baseline gen_total~30s brain%=60% �?GPU batched gen_total~26s brain%=52%�?*brain time 30%↓，总训�?15%�?*；fitness 一致（GPU avg best 62804 vs CPU batched 61576，process-RNG noise 内）�?|
-| **L2.6 v12 4-机制 literature-backed 替换 v10/v11 临时调参�?026-05-23 凌晨，commit 422847f + d41a0ff�?* | **用户的核心反馈：v10/v11 反复"调参 / �?task"是错的方向，�?AI 先查文献再说**。文献调研后定位�?4 个真名症�?+ 4 个对应正解：(1) **Lazy Agent Problem** (Sunehag et al.) �?protagonist 学会"躺平"�?2) **Negative Transfer / Gradient Conflict** (Yu PCGrad, Cho SMT 2024) �?6 �?task_template 互相干扰�?3) **Multi-task averaging** (Schaul Ray-interference 2019) �?跨任务平均推向保守；(4) **Sparse Long-horizon Reward** �?worksite/craft 链条 outcome 信号�?drive penalty 压扁�?*4 �?literature-grounded 修复**全部 commit�?1) Step 1 = **Context-conditioned policy** (Rakelly PEARL 2019, Duan RL² 2016) �?`TaskContextPerception` 新增 8-onehot 输入，让单一神经网络�?task-specific 行为而非"�?task"�?2) Step 2 = **Decoupled intrinsic motivation** (Cuccu/Schmidhuber 2011 "Intrinsically Motivated NeuroEvolution") �?`intrinsic_weight × novelty_reward` 不再�?`outcome_weight` 缩到 0.05× 而是直接乘；(3) Step 3 = **ACCEL regret-based weighting** (Parker-Holder NeurIPS 2022) �?每代 EMA 更新 `(best - avg) / (\|avg\|+1)` 作为 template_regret，高 regret = "agent ALMOST solves it" �?自动 upweight�?4) Step 4 = **SMT Hard-Tasks-First** (Cho ICML 2024) �?早期 N 代用声明 difficulty 加权（线�?taper），强迫网络先碰难任务避免简单任�?掩盖"复杂任务。改 8 文件 +314/-10 行（新增 `TaskContextPerception.{h,cpp}` + `Agent::task_template_idx_` 字段 + Runtime `computeEffectiveTemplateWeights` + `selectTaskTemplateDynamic` + EMA update）�?*166/166 tests 全过**�?*v12 60-gen 验证 (seed=91，与 v10/v11 同配�?**：alive 1.9�?.8 (+100%)、worksite 0.1�?.5 (+400%)、chops 7�?8.6 (+166%)、craft 0.1�?.7 (+600%)、hunts 19�?1 (+61%)；best_fitness CV v10 327% �?v11 103% �?**v12 88%**�?*v12 起步 +216 vs v11 起步 -107**（context cue + decoupled novelty 让网络从一开始就有方向）。仅 co_presence 反�?-49%（hard-tasks-first 早期�?mixed_ecology 8-protag 推到前台，是参数调而非机制问题）。仍未追�?v9 的长链条 build/craft 数字 �?那是 60 代不�?+ 需�?hierarchical RL extension（不在本 commit 范围）�?*结论�? 机制是后续涌现任务的稳定底座**�?|
-| **v2 物种差异�?L2.1-L2.4 全部落地�?026-05-22 夜，4 commits�?* | �?SPECIES_DIFFERENTIATION_SPEC.md �?4 层架构执行，�?v1 "30 �?reward 标签" 完全转向 v2 "机制压出�?，符合用户原�?奖励太直�?�?反涌�?�?*L2.1 物质条件分化** (commit 200ea1a)：Agent �?6 字段 (damage_threshold / threat_damage_window / stealth_state / digest_satiety / scavenge_efficiency / is_in_cave) + 4 方法（accumulateThreatDamage / clearThreatDamageWindow 等）；PredatorHuntCapability 实现 1s 滑动窗口 prey-side 累积器（**单狼 dmg 4 永远过不�?LargeHerbivore threshold 12，必�?4 狼同时打才解�?kill burst**�? �?stealth 第一�?×2 伤害 + apex �?prey kill �?60s digest_satiety + scavenger 食腐 ×3 / 鲜肉 ×0.33；新�?StealthCapability�?s 静止入隐�? CaveHideCapability（terrain 查询）；AgentSocialPerception �?stealth + cave 隐身过滤�? 物种 capability 数值差异化（狼 dmg 10�?、scavenger �?PredatorHuntCapability output_dim 6�?）�?4 个新单测全过�?*L2.2 drive state 系统** (commit 3896e90)：Agent �?5 �?drive (hunger/thirst/fatigue/fear/loneliness) + DriveSetpoints；DriveTickCapability 自动更新 4 �?drive，thirst �?runtime �?SurvivalStatusLayer 读；reward = drive_weight × driveSetpointPenalty() + outcome_weight × �?v9 reward�? �?toml gate (`reward.drive_weight`, `reward.outcome_weight`, `reward.drive_thirst_from_hydration`)；setpoints �?spec § 2.1 物种特化（apex/leopard loneliness=0.6 / pack=0）�? 个新单测全过。Smoke 5 �?protagonist avg fitness -1455 �?-46（drives 自动恢复�?setpoint）�?*L2.3 资源 niche** (commit 06daaf0)：ResourceLayer �?ResourceKind 枚举 (Grass/Browse/Fruit/Meat) + PlantSpawnWeights ctor + sampleKind() 抽样；Agent �?EatEfficiencyByKind (4 floats)；EatCapability �?kind 缩放 energy_gain�? 物种各自 efficiency �?(LargeHerbivore grass=1/browse=0.5/fruit=0.3/meat=0; Scavenger meat=1/fruit=0.5; Omnivore fruit=1/grass=0.6/browse=0.6/meat=0.4)；toml `[world.resources.plant_weights]` 暴露三个权重�? 个新单测全过�?*L2.4 task template 自适应课程** (commit 7d978b6)：ProtagonistEcologyConfig �?TaskTemplate 结构 + `[[evolution.task_templates]]` toml 解析；selectTaskTemplate (gen, ep, seed) 决定性加权采样；applyTaskTemplate �?episode bootstrap �?mutate route + episode_params�? �?spec § 4.2 模板 (solo_hunt_easy / solo_hunt_predator / group_vs_pack / proactive_build / wave_attack / mixed_ecology) 完整实例 toml �?tmp/l2_2_smoke/l2_4_curriculum.toml�?66/166 测试全过�?*整体小结**：v2 全套 L2.1-L2.4 �?+2740 �?/ -32 行。每个阶段都�?toml gate 默认 off，老训练（v9 / a3 / memory ablation）行为完全保留。下一�?L2.5 = 长训验证 + 文档收口�?|
+| 朄1�7后更�?| 2026-05-30 上午晚些 (UTC)�?*第四�?run s63810 �?gen 79 PURPOSEFUL 第三次同 seed 复现�?5/25 streak**：按 §0 铁律 6"丄1�7直跑"接的�?4 跑（seed 63810，gen79-only tail）跑完，gen 79 headless_score **0.244 �?PURPOSEFUL**，和 s81527(0.245)/s92641(0.285) 同型。dominant_goal_frac **0.729**（四轮最高）、predator_push **0.701**（四轮最强）、food_pull 0.482、velocity_autocorr 0.770、goal_switches 7.58（低）�1�7�`MainWorldHost end-of-run sim_time=800s tick_calls=800`，stage 4c snapshot 219 alive�?*harmony 7/7 �?25/25 streak**（C5 total=139、C6 qd=50994、C3 peak=1954.5s、C7 无灭绝）�?*�?seed gen79 汇�1�7?0.245/0.285/0.244（三个干凄1�7 run �?PURPOSEFUL�? 0.354（跨 seed 唯一 MIXED）→ 3/4 干净 run PURPOSEFUL，结论加固：PURPOSEFUL 不是无头苍蝇**。注：本会话期间 Devin VM 系统重启，run �?WMI 脱离 SSH 照常跑完。trace 已删，产�?traj_s63810_gen79.json。commit 待写�?*接上丄1�7�?* 第二 seed 交叉验证 �?gen 79 PURPOSEFUL 复现，�? #1 trajectory honesty 彻底闭环：用全新 seed 92641 同样�?gen 0/3/79，headless 0.149�?.232�?*0.285 三代�?PURPOSEFUL**，与 s81527 同型（dom_goal_frac 0.64�?.69、predator_push 0.39�?.65、explore 53%�?5% / emit_signal 18%�?9%）�1�7�harmony 7/7 �?**24/24 streak**（C6 qd=67154）�1�7�三 seed gen79 汇�1�7?0.245/0.285/0.354（仅�?seed 那条 MIXED 且刚过线），**2/3 干净 run PURPOSEFUL，结论稳健：PURPOSEFUL 不是无头苍蝇**；唯丄1�7 seed 敏感�?goal_switches。food_eaten s92641 gen79 2/24 吃到非恒零，确认�?bug，未�?reward。trace 已删 D free ~231 GB，产�?traj_3seed_verdict.md。commit 待写�?*接上丄1�7�?* �?seed gen 0/3/79 复核 �?gen 79 改判 PURPOSEFUL�?.245），food_eaten 疑点决起：用同一 seed 81527 丄1�7次抓 gen 0/3/79（`trace.max_generations=4` + `tail_generations=1`），做干凄1�7�?run 对比替掉上一条的�?seed 弱对比�1�7�harmony 7/7 �?**23/23 streak**（C5=152、C6 qd=54101、C3=3131.5s）�1�7�同 seed headless_score 0.181�?.195�?*0.245 三代�?PURPOSEFUL**（都 < 0.35）；上条 MIXED(0.354) 是跨 seed artifact。dominant_goal_frac 0.62�?.69（越来越专注主目标）、predator_push 0.42�?.66（天敌规避变强）、velocity_autocorr 0.90�?.79（从死直线变反应�?好事）�1�7?*food_eaten 疑点决起**：同 seed food_eaten sum gen0=1.8/gen3=10.2/gen79=3.6（非恒零�?/24 agent 吃到），上次�?seed gen79=0 是单 episode 采样 artifact �?bug，未�?reward。trace 已删，产�?tmp/traj_s81527_*。commit 待写�?*接上丄1�7�?* gen 79 trajectory verdict 拿到 �?MIXED �?purposeful�?无头苍蝇"被证伪：80-gen tail-mode run s71359 跑完（gen 79，`MainWorldHost end-of-run sim_time=800s tick_calls=800`，harmony 7/7 ALL PASS �?22/22 streak；C5 worksites 151、C6 me_cov peak 0.440 qd 83887、C3 coop peak 3337s）�1�7�trajectory_analyze gen 79 ep0�?4 brained）：headless_score=0.354 �?verdict **MIXED**（刚�?0.35 阈�1�7�），但反应性指标强：food_pull=0.54 / predator_push=0.69 / dominant_goal_frac=0.61。跨 seed 趋势（gen0 s58193→gen79 s71359，仅趋势参�1�7�）：explore 43%�?2%、emit_signal 29%�?0%、bbox 缩到 1/4、velocity_autocorr 0.94�?.66 = 从乱逛转向信号协调�1�7�诚实保留：gen79 ep0 food_eaten_final=0。trace 已删�?56 MB），分析产物�?tmp/traj_gen79_ep0.json + tmp/traj_compare_0_79.md + tmp/traj_compare_3_79.md�?*接上丄1�7�?* Trajectory-analysis pivot：从"再跑丄1�7�?切到"看看脑子到底在干�?：用户在 stage 4b/4c 21/21 streak 之后明确叫停继续�?seed 累积，要求做轨迹层面的诚实评估�1�7��1�7?我敢打包票它们的轨迹画出来肯定是无头苍蝇，你完全给我调好了再让我�?。本会话围绕这条做了三件事：(1) **TraceRecorder.tail_generations** (`d081fd0`) �?新增配置字段 `trace.tail_generations`，让 TraceRecorder 可以专门捕获朄1�7�?N 代（而非�?N 代），配合磁盘纪律只留训练完成后�?gen 79 真实脑况�?2) **Python 轨迹分析工具�?* (`scripts/protagonist_trajectory_analyze.py` + `protagonist_trajectory_compare.py` + `inspect_trace.py`) �?读取 `agent_trace.csv`（每 tick �?agent 的位�?目标/社交/衄1�7�?经验事件），�?20+ 维度�?per-agent 指标：velocity_autocorr（方向一致�1�7�）、direction_persistence（目标追随度）�1�7�dominant_goal_frac（目标承诺度）�1�7�goal_switches（行为切换率）�1�7�visited_cells（空间探索）、path_length（累积位移）、radius_of_gyration（空间分布），并新增 **reactive purposefulness** 双指标（food_pull_fraction = 食物在感知范围内时朝食物移动的比例，predator_push_fraction = 棄1�7测到捕食者时加�1�7��1�7��1�7�的比例）�1�7��1�7?不只�?动得有规�?还看"动得有反�?。聚合输�?headless_score �?[0,1] + 三档 verdict (PURPOSEFUL / MIXED / HEADLESS_FLIES)�?3) **gen 0 vs gen 3 已分析�1�7�gen 79 没拿�?* �?�?Run 10 (s58193) 数据上跑出：gen 0 mean velocity_autocorr=0.943 / direction_persistence=0.947 / dominant_goal_frac=0.581 / goal_switches=5.5；gen 3 同维度变�?0.824 / 0.816 / 0.631 / 5.9。headless_score gen 0=0.164、gen 3=0.236�?*两代都判 PURPOSEFUL**（虽然这只是必要条件不充分）�?*反直觉发�?*：用户预�?无头苍蝇"�?gen 3 阶段已被初步证伪—�1�7�agent 不是越练越乱，是 vel_autocorr 主动�?0.94 降到 0.82 = 不再走死板直线开始响应环境，dominant_goal_frac 涨了说明对单丄1�7目标承诺度增加，path_length 633�?78 说明实际位移变多。但 gen 79�?0 代训完后）数据没拿到—�1�7�s71359 tail-mode run 跑到 gen 38 时被用户叫停（他要玩游戏�?GPU）�1�7?*下一会话首要任务**：补丄1�7�?80-gen tail-mode run �?gen 79 trace，跑 trajectory_analyze �?gen 0/3/79 三点曲线是上升�1�7�平台还是下降，下个 verdict�?*磁盘纪律**：执�?"只留上一�?，删�?s58193 �?1.5 GB trace dir �?60gen_2d_curriculum (149 MB)；s71359 tail run 输出删除（partial）；�?routes/protagonist_ecology/data/runs 只有 6 �?stage4b run（每�?~40 MB CSV+snapshot，s58193 因留 checkpoint 略大�?trace 删完），D �?free ~250 GB�?*Run 10 (s58193) 7/7 PASS �?commit** `1f4ce28` �?21/21 streak（live-agent 时代第十次独立验证）。本会话 commit 链：`1f4ce28` (Run 10) + `d081fd0` (trajectory pivot)�?*未达�?*�?2/22 streak（s71359 没跑完）、gen 79 trajectory verdict、Layer 7 viewer 不动（用户明�?先不要可视化"）�1�7?|
+| 上一更新 | 2026-05-29 凌晨 (UTC)�?*Layer 6 R3 stage 4b 实装 + 第十二跑 80-gen 7/7 PASS �?12/12 不败 streak 进入 live-agent 时代**：本会话新增 `protagonist_ecology: Layer 6 R3 stage 4b live agent seeding (borderland->main_world)` (`f1ad366`) �?MainWorldHost 新增 `seedAgent(archetype, genome, lineage_id, config)`，在 ProtagonistEcologyRuntime �?`promoteBorderlandToMain` 之后自动把每丄1�7批新�?genome 实体化成�?Agent 注入永不 reset �?World2D。用 `BootstrapPopulation` typed 工厂 + `stampLifecycleAndLineage` + AgentLayer::addAgent 链路，宿主自�?`mt19937` (seeded from `random_seed + 0x4D575F31`) 保证�?run 可复�?spawn 抖动�?*第十二跑 (seed=19283, baseline-v3 + stage 4b on, 22:30�?0:41 UTC, 131 min)**：`MainWorldHost end-of-run: cumulative sim_time=800.000s tick_calls=800` 第五次实证永�?reset 800 tick �?本次额外验证 **永不 reset 主世界容�?213 个并发活 agent**（最�?alive_now=213/320 seeded = 67% 存活）�1�7?*8 �?b2m promote 全部 seed 成功** (gen 9/19/29/39/49/59/69/79，每�?8 protag + 32 bg = 40 agent)，累计死亡曲�?0% �?0% �?4% �?12% �?15% �?22% �?28% �?33% �?LifecycleLayer 老化 + 物种互动的健康生态动力学（不�?bug）�1�7�gen 79 protagonist avg=3213 / best=12309，gen profile 显示 world_non_brain 主导 95% �?runtime 随活体数线�1�7?scale，没崩没 OOM。harmony 7/7 ALL PASS：C5 worksites total=134、C6 me_cov peak=0.400 qd=60025、C3 coop peak=2533.8s（介�?seed=7777 �?3073s �?seed=13579 �?2164s 之间，跨 seed 在合�?band 内）、C7 无灭绝�1�7�第十三�?(PID 55268, seed=37241, baseline-v3 + stage 4b, 00:47 UTC 起跑) 进行中，预计 ~02:30 UTC 跑完。前 11 跑战果完整保留�1�7��1�7�第十一�?baseline-v2 seed=24680 (70/60678/1739s)、第十轮 structural seed=13579 (142/62362/2164s)、第九跑 curriculum seed=8888 (149/55381/2493s)、第八跑 curriculum seed=7777 (148/88450/3073s)，加本次 stage 4b seed=19283 (134/60025/2533s) 形成�?5 �?toml/seed × 800 tick 永不 reset × 5 次独立验证�1�7?*关键设计澄清**（用户与 AI 对答）：MainWorldHost 是�1�7?*训练�?* 的持久生态�1�7��1�7�非「训练完后的部署目标」�1�7��1�7�spec invariant #1 设计本意就是主世界从 gen 0 弄1�7跑�1�7�跨整个训练永不 reset、agent 通过 borderland→main promote �?10 代滚动进来，模拟生�1�7�演替�1�7�非 train-then-deploy。�1�7�训练后冻结快照」这丄1�7直觉将�1�7�过 Layer 6 R3 stage 4c (end-of-training main_world 冻结快照) 单独实现，作�?viewer/replay 的载体�1�7�test_core 225/225 PASS 维持（test_main_world_host �?seedCount 初始 0 断言）�1�7?*下一会话候�1�7?*�?a) stage 4c snapshot 实装�?b) MainWorld 性能护栏 (population cap if alive > 280)�?c) NSGA-II Pareto 替换 sandbox→borderland top-K 选拔�?d) Layer 7 Godot viewer MVP（消�?stage 4c snapshot）�1�7�） |
+| 当前阶段 | **Layer 1-5 完整 + Layer 6 R2 stage 3 + Layer 6 R3 stage 3 commit A-O + Stone bootstrap commit 1/2/3/4 �?done + TraceRecorder disk-budget cap (`243054b`) + 六轮 60-gen 全部 7/7 PASS**�?*六轮 AB 对照** (toml / 时长 / C5 / C6 / gen59-fit)：curriculum-v1 (190min, 88, 0.480, -) / structural-v1 (179min, 110, 0.440, -) / structural-v2 +cap (75min, **113**, 0.400, -) / curriculum-v2 +cap (84min, 109, 0.400, 1786) / throw-v2 +cap+penalty (**42min**, **34�?*, **0.320�?*, 2352) / **baseline-v2 clean+cap** (**44min**, 40, **0.440**, **3223**)�?*关键发现**�?1) cap 跑快 2.4 倍；(2) **6 轮全 7/7 PASS** �?5 �?config (clean baseline / curriculum / structural / structural+mut / throw_penalty)�?3) throw_penalty 修后呈现 "PASS 但低�? 而非 fix �?worksites=0 全崩，证�?**Stone Bootstrap commit 4 fix �?NurseryProgression 普遍根因修复，reward shaping 是另外独立的优化空间**�?4) clean baseline gen 59 protagonist avg=**3223** 是六轮最�?�?�?curriculum 压力�?protagonist 自由发展 fitness 更强�?5) graduate pipeline �?me_cov / fitness �?worksite 完成度（trade-off 健康）�1�7�Stone Bootstrap commit 4 (`fb2c9c5`) + cap (`243054b`)。Layer 7 R3 step 1 trace 完整 stage 2 viewer 待决策�1�7�Layer 8 R1 Lamarckian 落地�?|
+| 当前项目优先�?| **Stone bootstrap commit 1-4 �?done + 六轮 60-gen 7/7 PASS (curriculum-v1/v2 + structural-v1/v2 + throw-v2 + baseline-v2) + disk-budget cap `243054b` + fix 通用�?5 config 全验�?*。下丄1�7步：(a) **�?#3 main world continuous tick** (FINAL_BLUEPRINT 朄1�7大遗留模�? �?主世界永�?+ 自己 reproduce 的核心机制，预计 TripleWorldRuntime �?mainWorldTick() + 持久化保�?+ 主世�?reproduction loop 多个 commit�?b) **Layer 7 R3 stage 2 Godot viewer** �?trace 流已经完整，差一个能可视化展示的前端�?c) 若有 throw_penalty 优化想法 �?单独立项（不再混�?graduate 实验）�1�7�用户路线图"1�?�?�?�?"�?*#1+#2 完整闭环且六轮验�?*，正式进�?#3 main world 节点�?|
+| 朄1�7新用户新增问�?| 用户要求 "跑a3实验看看效果 �?重训 �?看着�?�?*Phase 1 (commit 0119e78)**：v8 retrain（seed 137�?20 gen、emitter 周期 15s、jitter 16m、dense_reward 1.5、训�?12 min、peak best=229k�? 5×7 ablation sweep。`comm_scout_worker` 强证�?fitness 58.3�?.95 �?3%、responders 1.5�? �?00%；`comm_danger_warning` survived �?8/8（task pressure 不足）；`comm_build_request` worksite=0（logistics 链断）�1�7?*Phase 2 (�?commit)**：修两个有问题的 task 设计—�1�7�`comm_danger_warning` �?safe-rallying 语义�?0×60 地图�?2 predators、emitter �?nest、dense_reward +0.6）让 baseline 出现 4.5 死亡/episode + fitness �?8%；`comm_build_request` required_sticks 2�?, stones 1�? �?worksite_completion �?0（visibility=false �?v8 看不到方向），fitness �?7%。结论：fitness drop 链路�?4 个�1�7�信 task 上多重成立，A3 主线判定多重通过；survived / worksite_completion 这两�?primary metric �?v8 当前能力上限，需要在 protagonist 训练阶段就接触这两个 task（推�?B 阶段）�1�7�完整对照见 `supporting/COMMUNICATION_SEMANTICS_EVIDENCE.md § 3-9`�?|
+| 朄1�7新本体论决议 | 用户提出"如果出问题要回流训练，活体是不是会集体消失？"—�1�7�已固化�?`supporting/PRODUCTION_WORLD_LIFECYCLE_SPEC.md`。核心三句话：主世界永不 reset / 训练永远在别处做 / 新血脉只能�1�7�过出生或迁徙进入主世界。这�?spec �?R-002 / R-006 / R-007 / 3D viewer 四条线的共同地基�?|
+| Phase 3 收口�?026-05-22 晚） | 三处真实修复 + 丄1�7�?hack 占位 + MI 分析�?*真实修复**�?1) `worksite.preactivate` �?eval 任务�?worksite 丄1�7弄1�7屄1�7就激活，`comm_build_request` �?`worksite_completion_events` 从全 0 拉到 baseline 0.75-1.0，`spatial / goal` ablation 仍降�?0.5（链路解耦正确）�?2) `GoalActionAssistCapability` carrying 时把"朄1�7�?peer_signal_heard"作为 active worksite �?fallback 返航 cue（实测主路径未触发，�?spatial-blind 的合�?fallback，单测正负例都锁了）�?3) **TraceRecorder �?3 �?env-state 输入** (`nearest_food_dist / predator_nearby_count / worksite_distance`)，配�?`scripts/protagonist_communication_mi.py` 跑出**第一份定量语义涌现证�?*—�1�7�`comm_danger_warning / baseline` �?channel-0 active �?`predator_nearby` MI = **0.36 bits**，是 `food_nearby (0.14)` �?2.6 倍，�?`comm_scout_worker / comm_build_request` 同组�?9-15 倍；信号关闭�?MI 全部归零�?|
+| **B 阶段 L1 落地 + v9 retrain�?026-05-22 夜）** | **替换�?Phase 3 �?`nest_predator_damage` hack**。机制底座：(1) `WorksiteLayer::enforcePredatorObstacles()` —�1�7?完工 worksite 形成 collidable 圆，predator 走进去被推回边缘、protagonist 不阻挡（FINAL_STATE_VISION § 3.7 L1）；(2) `BaseLayer.nest_predator_damage_per_second` 字段/配置/tick/Factory/MemoryAblationEval 全清�?3) `AgentSocialPerception` kDim 8�?0，新�?`peer_count` (out[8]) + `predator_count` (out[9]) �?brain 自己决策 fight-back / flee�?4) `ProtagonistHuntCapability` 删除 `target->isPredator() continue`，主角现在能打狼（NN 自己决策）；(5) `TrainingParams.shelter_camp_reward` 0.06 + `shelter_camp_predator_radius` 12.0 —�1�7?主角站在完工 worksite �?+ 12m 内有 predator 才给 reward（防 idle camping）；6 �?EmergentShelterL1 unit tests 全过 (135/135 total)�?*v9 retrain 完成**�?20 代，seed 137，peak fitness 265k @ gen 46�?*�?6% over v8**）；v9 ablation eval 关键数据：comm_danger_warning baseline survived **5.0�?.5 �?0%**（hack 撤了反�1�7�更高），protagonist_attack **0�?52.5 / episode**（反击行为涌现），但 completed_worksites=0（v9 学到的是直接打�1�7�非"建墙挡狼"，因 eval `worksite.count=0`）；memory ablation 链路保持（no_episodic 6.5�?.25 �?.25, no_spatial 6.5�?.0, no_social 6.5�?.0）；Peak fitness 265k vs v8 229k�?*还没到的**：v9 没学�?"防微杜渐建墙再用" 的曲线流程；下一�?B 阶段 L2 = �?comm_danger_warning eval �?worksite preactivate + 训练 task 设计专门�?predator 浪涌�?protagonist 先建墙�1�7?|
+| **L2 G1 batched brain forward + GPU 验证�?026-05-22 夜，commit 69ea2fa�?* | **三阶�?brain forward + per-frame batched dense matmul**。改 8 个文件，�?5 个新文件（含 1 �?.cu kernel），�?+1366 �?/ -1 行�1�7�`IBrain.h` �?`IBatchableBrain` 可�1�7�接口（prepareInputs / denseSlot / finalizeOutputs），`Agent` �?`decideUntilDense / decideAfterDense`，`AgentLayer` �?`BatchedDecisionHook` + 4 阶段 tick；`ProtagonistBrain` 实现 batchable 三段（memory bank tick / encoder / DNC step �?per-agent，只�?dense matmul 抽出�?batch）；`BatchedDenseGpu.cu` 是新�?batched kernel（blockIdx.y = agent，blockIdx.x = unit，CPU `forwardCpu` 作为 fallback + 测试参�1�7�）；`ProtagonistBatchedDenseRunner` �?N �?brain �?slot 收成 agent-major flat buffer 走单�?GPU forward；`ProtagonistEcologyRuntime` �?3 �?createBootstrapWorld 点装 hook（init / memory ablation / 训练 episode pool）�1�7�Config: `compute.protagonist_batched_dense_enabled` (默认 off) + `protagonist_batched_dense_force_cpu` (test 弄1�7�?�? 个新数�1�7�对�?unit test（CPU batched vs per-agent forward ε<1e-5�? 138/138 全过�?*端到�?GPU 验证通过**（RTX 5060，CUDA 12.8）：单线�?10 �?baseline gen_total~30s brain%=60% �?GPU batched gen_total~26s brain%=52%�?*brain time 30%↓，总训�?15%�?*；fitness 丄1�7致（GPU avg best 62804 vs CPU batched 61576，process-RNG noise 内）�?|
+| **L2.6 v12 4-机制 literature-backed 替换 v10/v11 临时调参�?026-05-23 凌晨，commit 422847f + d41a0ff�?* | **用户的核心反馈：v10/v11 反复"调参 / �?task"是错的方向，�?AI 先查文献再说**。文献调研后定位�?4 个真名症�?+ 4 个对应正解：(1) **Lazy Agent Problem** (Sunehag et al.) �?protagonist 学会"躺平"�?2) **Negative Transfer / Gradient Conflict** (Yu PCGrad, Cho SMT 2024) �?6 �?task_template 互相干扰�?3) **Multi-task averaging** (Schaul Ray-interference 2019) �?跨任务平均推向保守；(4) **Sparse Long-horizon Reward** �?worksite/craft 链条 outcome 信号�?drive penalty 压扁�?*4 �?literature-grounded 修复**全部 commit�?1) Step 1 = **Context-conditioned policy** (Rakelly PEARL 2019, Duan RL² 2016) �?`TaskContextPerception` 新增 8-onehot 输入，让单一神经网络�?task-specific 行为而非"�?task"�?2) Step 2 = **Decoupled intrinsic motivation** (Cuccu/Schmidhuber 2011 "Intrinsically Motivated NeuroEvolution") �?`intrinsic_weight × novelty_reward` 不再�?`outcome_weight` 缩到 0.05× 而是直接乘；(3) Step 3 = **ACCEL regret-based weighting** (Parker-Holder NeurIPS 2022) �?每代 EMA 更新 `(best - avg) / (\|avg\|+1)` 作为 template_regret，高 regret = "agent ALMOST solves it" �?自动 upweight�?4) Step 4 = **SMT Hard-Tasks-First** (Cho ICML 2024) �?早期 N 代用声明 difficulty 加权（线�?taper），强迫网络先碰难任务避免简单任�?掩盖"复杂任务。改 8 文件 +314/-10 行（新增 `TaskContextPerception.{h,cpp}` + `Agent::task_template_idx_` 字段 + Runtime `computeEffectiveTemplateWeights` + `selectTaskTemplateDynamic` + EMA update）�1�7?*166/166 tests 全过**�?*v12 60-gen 验证 (seed=91，与 v10/v11 同配�?**：alive 1.9�?.8 (+100%)、worksite 0.1�?.5 (+400%)、chops 7�?8.6 (+166%)、craft 0.1�?.7 (+600%)、hunts 19�?1 (+61%)；best_fitness CV v10 327% �?v11 103% �?**v12 88%**�?*v12 起步 +216 vs v11 起步 -107**（context cue + decoupled novelty 让网络从丄1�7弄1�7始就有方向）。仅 co_presence 反�1�7?-49%（hard-tasks-first 早期�?mixed_ecology 8-protag 推到前台，是参数调�1�7�非机制问题）�1�7�仍未追�?v9 的长链条 build/craft 数字 �?那是 60 代不�?+ 霄1�7�?hierarchical RL extension（不在本 commit 范围）�1�7?*结论�? 机制是后续涌现任务的稳定底座**�?|
+| **v2 物种差异�?L2.1-L2.4 全部落地�?026-05-22 夜，4 commits�?* | �?SPECIES_DIFFERENTIATION_SPEC.md �?4 层架构执行，�?v1 "30 �?reward 标签" 完全转向 v2 "机制压出�?，符合用户原�?奖励太直�?�?反涌�?�?*L2.1 物质条件分化** (commit 200ea1a)：Agent �?6 字段 (damage_threshold / threat_damage_window / stealth_state / digest_satiety / scavenge_efficiency / is_in_cave) + 4 方法（accumulateThreatDamage / clearThreatDamageWindow 等）；PredatorHuntCapability 实现 1s 滑动窗口 prey-side 累积器（**单狼 dmg 4 永远过不�?LargeHerbivore threshold 12，必�?4 狼同时打才解�?kill burst**�? �?stealth 第一�?×2 伤害 + apex �?prey kill �?60s digest_satiety + scavenger 食腐 ×3 / 鲜肉 ×0.33；新�?StealthCapability�?s 静止入隐�? CaveHideCapability（terrain 查询）；AgentSocialPerception �?stealth + cave 隐身过滤�? 物种 capability 数�1�7�差异化（狼 dmg 10�?、scavenger �?PredatorHuntCapability output_dim 6�?）�1�7?4 个新单测全过�?*L2.2 drive state 系统** (commit 3896e90)：Agent �?5 �?drive (hunger/thirst/fatigue/fear/loneliness) + DriveSetpoints；DriveTickCapability 自动更新 4 �?drive，thirst �?runtime �?SurvivalStatusLayer 读；reward = drive_weight × driveSetpointPenalty() + outcome_weight × �?v9 reward�? �?toml gate (`reward.drive_weight`, `reward.outcome_weight`, `reward.drive_thirst_from_hydration`)；setpoints �?spec § 2.1 物种特化（apex/leopard loneliness=0.6 / pack=0）�1�7? 个新单测全过。Smoke 5 �?protagonist avg fitness -1455 �?-46（drives 自动恢复�?setpoint）�1�7?*L2.3 资源 niche** (commit 06daaf0)：ResourceLayer �?ResourceKind 枚举 (Grass/Browse/Fruit/Meat) + PlantSpawnWeights ctor + sampleKind() 抽样；Agent �?EatEfficiencyByKind (4 floats)；EatCapability �?kind 缩放 energy_gain�? 物种各自 efficiency �?(LargeHerbivore grass=1/browse=0.5/fruit=0.3/meat=0; Scavenger meat=1/fruit=0.5; Omnivore fruit=1/grass=0.6/browse=0.6/meat=0.4)；toml `[world.resources.plant_weights]` 暴露三个权重�? 个新单测全过�?*L2.4 task template 自�1�7�应课程** (commit 7d978b6)：ProtagonistEcologyConfig �?TaskTemplate 结构 + `[[evolution.task_templates]]` toml 解析；selectTaskTemplate (gen, ep, seed) 决定性加权采样；applyTaskTemplate �?episode bootstrap �?mutate route + episode_params�? �?spec § 4.2 模板 (solo_hunt_easy / solo_hunt_predator / group_vs_pack / proactive_build / wave_attack / mixed_ecology) 完整实例 toml �?tmp/l2_2_smoke/l2_4_curriculum.toml�?66/166 测试全过�?*整体小结**：v2 全套 L2.1-L2.4 �?+2740 �?/ -32 行�1�7�每个阶段都�?toml gate 默认 off，�1�7�训练（v9 / a3 / memory ablation）行为完全保留�1�7�下丄1�7�?L2.5 = 长训验证 + 文档收口�?|
 
 ---
 
@@ -66,7 +112,7 @@
 |---|---|---|---|
 | 1 | 体温 R-001 + 600x600 + Hunger threshold | alive 0.45�?.79 | a0669f6, 7a098a6 |
 | 2 | WeatherLayer 6 type Markov + �?�?�?集成 | avg_fit 990�?972 | 202186b |
-| 3 | Rabbit 物种 + 9 物种生态闭�?| avg_fit 1972�?685 (gen 25 best 12390) | e3d2b8b |
+| 3 | Rabbit 物种 + 9 物种生�1�7�闭�?| avg_fit 1972�?685 (gen 25 best 12390) | e3d2b8b |
 | 4 | LifecycleStage + DeathCause + lineage_id + PopulationLayer | OldAge/Disease 路径 + 4 in-world births 验证 | 148b6d8 |
 
 **Layer 4 核心设计**�?
@@ -75,18 +121,18 @@
 - `makeChildFromParents`: clone better-fit parent NeatGenome �?noise weight �?makeNeatSpeciesAgent
 - 性能：每�?in-world birth ~100ms（NeatBrain reconstruction），Layer 8 优化
 
-### 1. protagonist 当前项目最终愿�?
+### 1. protagonist 当前项目朄1�7终愿�?
 
 - 已写：`supporting/FINAL_STATE_VISION.md`
 - 目标：原始聚落沙盒世界，不是随机点生态箱�?
-- 关键观感：采集、搬运、堆放、回巢、围火、建造、围猎、通信、代际进步�?
+- 关键观感：采集�1�7�搬运�1�7�堆放�1�7�回巢�1�7�围火�1�7�建造�1�7�围猎�1�7��1�7�信、代际进步�1�7?
 
-### 2. protagonist 开发执行与任务计划
+### 2. protagonist 弄1�7发执行与任务计划
 
 - 已写：`DEVELOPMENT_EXECUTION_GUIDE.md`
 - 已写：`DEVELOPMENT_TASK_PLAN.md`
-- 目标：把长蓝图、用户需求和真实代码揉成一条默认执行路线，并把任务与设计分离�?
-- 当前文档地位：`archive/MODULE_DEVELOPMENT_PLAN.md` 降级�?*历史参�?*，不再作为默认主导航�?
+- 目标：把长蓝图�1�7�用户需求和真实代码揉成丄1�7条默认执行路线，并把任务与设计分离�1�7?
+- 当前文档地位：`archive/MODULE_DEVELOPMENT_PLAN.md` 降级�?*历史参�1�7?*，不再作为默认主导航�?
 
 ### 3. 世界理解与复杂行为长期研究工程方�?
 
@@ -97,7 +143,7 @@
   - reward 偏行为计�?
   - 合作信用分配�?
   - 通信没有稳定语义
-  - 课程不够开放式
+  - 课程不够弄1�7放式
   - �?replay / trace
   - 缺完�?checkpoint resume
   - 缺层级目�?
@@ -108,7 +154,7 @@
   3. EventLineage / ContributionLedger
   4. 通信语义任务
   5. Quality Diversity / MAP-Elites
-  6. POET-like 开放式课程
+  6. POET-like 弄1�7放式课程
   7. World Model
   8. Hierarchical Goal System
   9. 长训 + 3D replay panel
@@ -120,14 +166,14 @@
 - 已完成对当前 protagonist Memory V2 的实况审计：
   - `MemoryBank` 是真闭环，但仍是无结构短期记�?
   - `SpatialMemoryBank` 已拆�?`water / food / tree / stone / stick / danger / base / fire / worksite` 9 个独立语义槽，runtime 写入已覆盖这些主要对象类�?
-  - `EpisodicMemoryBank` 已接入结构化 `chopped_tree / built_worksite / deposited_* / signal_emitted / drank_water / saw_predator` 等事件，并通过 `MemoryCognitionPerception` 做基础 readback；但 query 深度仍浅
-  - `SocialMemoryBank` 已不只是 sighting：cooperation / communication / hostility 已有真实写入�?readback，但还没有通信语义任务与专门指�?
+  - `EpisodicMemoryBank` 已接入结构化 `chopped_tree / built_worksite / deposited_* / signal_emitted / drank_water / saw_predator` 等事件，并�1�7�过 `MemoryCognitionPerception` 做基硄1�7 readback；但 query 深度仍浅
+  - `SocialMemoryBank` 已不只是 sighting：cooperation / communication / hostility 已有真实写入�?readback，但还没有�1�7�信语义任务与专门指�?
   - `GoalMemory` 已由 runtime 里的 rule-based 选择逻辑持续刷新，不再长期停在默�?`Explore`；但还不�?Manager/Worker 层级系统
   - `MemoryCognitionPerception` 已扩�?44 维，并纳�?DNC 摘要
 - 已形成路线级结论�?
   - 不能只把 memory 做大，主行为控制脑也必须同步变大
   - 先把现有 Memory V2 真接活，再做 `ProtagonistBrainV3`
-  - 后续 protagonist dense brain �?mixed GPU，世界逻辑和事件系统继续深�?CPU 并行
+  - 后续 protagonist dense brain �?mixed GPU，世界�1�7�辑和事件系统继续深�?CPU 并行
 - 已写：`supporting/COMPUTE_SCALING_GPU_CPU_PLAN.md`
 - 已明确后续算力承接顺序：
   - 先做记忆系统真闭环与主角脑结构化扩容
@@ -136,7 +182,7 @@
 - 已把 Phase A 实施顺序固定为：
   1. `SpatialMemoryBank` 语义拆槽
   2. `MemoryCognitionPerception` 扩维
-  3. 最�?`GoalManager` 闭环
+  3. 朄1�7�?`GoalManager` 闭环
   4. `EpisodicMemory` 扩事件与查询
   5. `SocialMemory` �?cooperation / hostility / communication
   6. `memory ablation eval`
@@ -165,14 +211,14 @@
 - 已完�?smoke trace 输出验证
 - 已完�?smoke resume 验证
 - 已完�?single-thread full-vs-resume 对照验证：`checkpoint_gen1` 恢复后只�?`generation=2`，且 `fitness.csv` 与完整直跑结果一�?
-- 当前已知边界：route 多线程训练本身仍不是�?run 严格确定性的，所以“精确轨迹对照”以单线�?smoke 为准；这不再�?checkpoint 缺口，而是训练并行确定性问�?
+- 当前已知边界：route 多线程训练本身仍不是�?run 严格确定性的，所以�1�7�精确轨迹对照�1�7�以单线�?smoke 为准；这不再�?checkpoint 缺口，�1�7�是训练并行确定性问�?
 
 ### 5. 连续时间世界前置规划
 
 - 已写：`supporting/CONTINUOUS_TIME_WORLD_DESIGN.md`
 - 已完成一次面向工程落地的外部资料调研，重点覆盖：
   - 固定上限子步�?/ semi-fixed timestep
-  - CTRNN 连续状态积�?
+  - CTRNN 连续状�1�7�积�?
   - event-driven multi-agent decision process
   - SMDP / temporally extended action
 - 已明确后续采�?**hybrid continuous-time** 路线�?
@@ -202,7 +248,7 @@
 
 - core EventType 新增 6 �?protagonist route 事件：`ChopStarted` / `ChopCompleted` / `ChopAbandoned` / `BuildStarted` / `BuildCompleted` / `WorksiteMaterialDeposited`，含 EventType.h + EventType.cpp + EventPayloads.h
 - `TreeLayer::chopNearest` 改返�?`ChopHitResult{tree_id, tree_pos, remaining_integrity, felled, wood_yield}`，让 capability 不必二次查询就能获得归因
-- `ChopTreeCapability` 改成有状态的 per-agent session 状态机：start / continue-same-tree / target-switch (abandon-old + start-new) / abandon (output drop / out-of-range / now-carrying) / complete；每�?agent 自己一份实例，串行 apply 无需�?
+- `ChopTreeCapability` 改成有状态的 per-agent session 状�1�7�机：start / continue-same-tree / target-switch (abandon-old + start-new) / abandon (output drop / out-of-range / now-carrying) / complete；每�?agent 自己丄1�7份实例，串行 apply 无需�?
 - `WorksiteLayer` 增加三个 CT 字段：`build_started_at_seconds` / `per_agent_contribution_seconds` (map) / `active_builders` (set)；`progressConstruction` 现在做：首次进入�?BuildStarted、每 dt 累积 per-agent 贡献时间、完成时按贡献时长降序生�?contributors 列表�?BuildCompleted
 - `absorbCarriedMaterials` 每次实际入库�?`WorksiteMaterialDeposited`，带 depositor + material_type
 - `TraceRecorder` 已为全部 6 个事件接�?payload 序列化，`event_trace.jsonl` 可看到完整字段（�?`{"chopper":8,"tree_id":5,"started_at_seconds":2.5,"duration_seconds":2.5,"wood_yield":3}`�?
@@ -212,15 +258,15 @@
 
 - Release 构建通过（`neural-eco-protagonist` + `test_core`�?
 - 73/73 单测通过
-- protagonist smoke 跑通，event_trace.jsonl 显示 ChopStarted=8 / ChopCompleted=6 / ChopAbandoned=2 完整闭合，payload 字段齐全
+- protagonist smoke 跑�1�7�，event_trace.jsonl 显示 ChopStarted=8 / ChopCompleted=6 / ChopAbandoned=2 完整闭合，payload 字段齐全
 
 **意义**�?
 
-- 之前�?chop/build 只能体现为离散计数（"chop_attempts/successes 加一"）。现在每一个完�?chop 都是一个带起止时间 + 时长 + 树木归因的结构化事件，Memory Phase A �?EpisodicMemoryBank 可以直接 push 这种事件
-- Worksite �?`per_agent_contribution_seconds` �?P3 ContributionLedger 的现成数据源——以前是"在场就分"，现在是"按陪伴时长分"，路过者天然吃不到�?
+- 之前�?chop/build 只能体现为离散计数（"chop_attempts/successes 加一"）�1�7�现在每丄1�7个完�?chop 都是丄1�7个带起止时间 + 时长 + 树木归因的结构化事件，Memory Phase A �?EpisodicMemoryBank 可以直接 push 这种事件
+- Worksite �?`per_agent_contribution_seconds` �?P3 ContributionLedger 的现成数据源—�1�7�以前是"在场就分"，现在是"按陪伴时长分"，路过�1�7�天然吃不到�?
 - BuildCompleted 已经按贡献时长降序排�?contributors 列表，下游消�?0 成本
 
-**已主动延�?*：CT-Step 4（EventQueue / DueAction）当前没有真实消费者，决定推到 Stage 1（Memory Phase A �?goal expiry / episodic decay 会真正需要它），避免过度工程
+**已主动延�?*：CT-Step 4（EventQueue / DueAction）当前没有真实消费�1�7�，决定推到 Stage 1（Memory Phase A �?goal expiry / episodic decay 会真正需要它），避免过度工程
 
 ### 8. Stage 1 · Memory Phase A 收口�?026-05-21�?
 
@@ -230,24 +276,24 @@
 
 - �?Stage 0 �?6 个结构化事件接进 EpisodicMemoryBank：在 runtime 评估循环新增 3 �?tick 收集器（`tick_chop_completed` / `tick_build_completed` / `tick_deposits`），通过 EventBus 订阅在每�?substep 收集，然后在已有�?per-agent memory 写入循环里转写成 `chopped_tree / built_worksite / deposited_stick / deposited_stone / signal_emitted` �?5 �?episodic 事件，含 salience 模型（chop 按时长，build 按贡献排名）
 - 增加 TraceRecorder 对全�?6 个新事件�?payload 序列化，�?`event_trace.jsonl` 字段完整（之前只能看�?`{"type":"ChopCompleted"}` 没有 chopper / duration / wood_yield�?
-- 新增 memory ablation smoke harness：`scripts/protagonist_memory_ablation.py` 一次跑�?baseline + 4 �?ablation（spatial/episodic/social/goal），自动生成对照表并保留各自 trace 目录，验�?4 �?`population.protagonist.*_enabled` 开关都可读、可执行、可观测
-- �?`supporting/MEMORY_ABLATION_SMOKE_RESULT.md` 诚实记录首轮结果�? 开关都�?fitness 和行为指标显著移动（基础设施验收 PASS），�?ablation 反�?fitness 更高的反直觉现象需要长训才能反转，**不能当成"记忆有害"的科学结�?*
+- 新增 memory ablation smoke harness：`scripts/protagonist_memory_ablation.py` 丄1�7次跑�?baseline + 4 �?ablation（spatial/episodic/social/goal），自动生成对照表并保留各自 trace 目录，验�?4 �?`population.protagonist.*_enabled` 弄1�7关都可读、可执行、可观测
+- �?`supporting/MEMORY_ABLATION_SMOKE_RESULT.md` 诚实记录首轮结果�? 弄1�7关都�?fitness 和行为指标显著移动（基础设施验收 PASS），�?ablation 反�1�7?fitness 更高的反直觉现象霄1�7要长训才能反转，**不能当成"记忆有害"的科学结�?*
 
 **Phase A 验收清单（全 PASS�?*�?
 
-| 验收�?| 状�?| 证据 |
+| 验收�?| 状�1�7?| 证据 |
 |---|---|---|
 | Spatial / Episodic / Social / Goal 都进入真实决策闭�?| �?| `MemoryCognitionPerception` 44 维全部从 4 �?banks 读出 |
 | `MemoryCognitionPerception` 扩到能承�?Memory V2 | �?| 9 �?spatial �?16 �?+ episodic 6 �?+ social 8 �?+ goal 4 �?+ DNC 8 �?|
 | goal 不再是默�?`Explore` 常驻 | �?| rule-based GoalManager: Flee/FindWater/BuildWorksite/RestNearFire/FindFood/Explore |
 | social 分数不再长期�?0 | �?| smoke trace: social_best_coop 1595/9000 行非零；comm 1597 行；hostility 162 �?|
 | spatial 通道不再混槽 | �?| 9 个独�?cell 字段（water/food/tree/stone/stick/danger/base/fire/worksite）独立写入与查询 |
-| 一组最�?memory ablation 对照结果 | �?| 5 变体 smoke �?+ smoke 结果文档 |
+| 丄1�7组最�?memory ablation 对照结果 | �?| 5 变体 smoke �?+ smoke 结果文档 |
 | smoke / train continues to work | �?| 73/73 tests + protagonist smoke 全程�?|
 
 **已主动延后到 Phase B**（不�?Phase A 必需）：
 
-- DNC-forcing micro-task（设计一个只有用 DNC 检索才能拿 reward 的环境）
+- DNC-forcing micro-task（设计一个只有用 DNC 棄1�7索才能拿 reward 的环境）
 - `WorkingMemoryBank` 多时间尺度化
 - `ProtagonistGenomeV2` 编码更大脑结�?
 
@@ -259,13 +305,13 @@
 - 已新�?route �?compute 配置�?
   - `compute.protagonist_dense_gpu_enabled`
   - `compute.agent_decision_threads`
-- 已给 `ProtagonistBrain` 接入可�?`ProtagonistDenseGpu` backend，并�?CMake 中加入可�?CUDA `.cu` 编译路径
-- 已修�?route runtime �?protagonist brain probe 输入维度统计，统一复用 `protagonistSensoryDim()`，避免参数量低报
+- 已给 `ProtagonistBrain` 接入可�1�7?`ProtagonistDenseGpu` backend，并�?CMake 中加入可�?CUDA `.cu` 编译路径
+- 已修�?route runtime �?protagonist brain probe 输入维度统计，统丄1�7复用 `protagonistSensoryDim()`，避免参数量低报
 - 已完�?`neural-eco-protagonist` / `neural-eco` Release 重编�?`protagonist_ecology_bootstrap.toml` 非训�?preview 验证
 - 当前环境结论（已按最新基准重标定）：
-  - 普�?`build/` 仍是 CPU fallback，`CMAKE_CUDA_COMPILER=NOTFOUND`
+  - 普�1�7?`build/` 仍是 CPU fallback，`CMAKE_CUDA_COMPILER=NOTFOUND`
   - `build_cuda/` �?`D:\NVIDIA\CUDA\v12.8\bin\nvcc.exe` 构建，可执行文件在补�?CUDA bin �?PATH 后可运行
-  - �?camp-building 1 generation 基准里，当前 CUDA build **没有带来训练总耗时优势**，所以现阶段只能说“CUDA build 路径可运行”，不能说“GPU 已经显著加速训练�?
+  - �?camp-building 1 generation 基准里，当前 CUDA build **没有带来训练总�1�7�时优势**，所以现阶段只能说�1�7�CUDA build 路径可运行�1�7�，不能说�1�7�GPU 已经显著加�1�7�训练�1�7?
 
 ### 10. fixed-task memory ablation runtime 已修好并完成 full run�?026-05-21�?
 
@@ -276,17 +322,17 @@
 - 第一�?traceprobe 发现�?
   - `water_return` 已修�?
   - `worksite_return` 仍为 0
-- 根因不是 `WorksiteLayer` 本体坏掉，而是�?
+- 根因不是 `WorksiteLayer` 本体坏掉，�1�7�是�?
   - `GoalActionAssistCapability` �?agent 直接 pickup stick/stone
   - �?`DropCapability` 还能在同 tick 把刚拿到的材料立刻丢�?
   - `ThrowCarriedObjectCapability` 也会打断 stone logistics
   - `WorksiteReturn` 任务还允�?nursery logistics 干扰材料流向
 - 已落地修法：
-  - `GoalActionAssistCapability` �?`GatherStick / GatherStone / BuildWorksite` 下携带材料时优先�?remembered worksite，没�?worksite 再退�?remembered base
+  - `GoalActionAssistCapability` �?`GatherStick / GatherStone / BuildWorksite` 下携带材料时优先�?remembered worksite，没�?worksite 再�1�7�1�7�?remembered base
   - 新增 `GoalAwareDropCapability`，在 logistics/build goal 下不让普�?drop 路径�?stick/stone 立刻放掉
   - `ThrowCarriedObjectCapability` �?logistics/build goal 下抑�?stone throw
   - `MemoryAblationEval.cpp` �?`WorksiteReturn` 关闭 `nursery.enabled`
-- 已完�?focused 回归测试、重新编译、traceprobe �?full run 验证
+- 已完�?focused 回归测试、重新编译�1�7�traceprobe �?full run 验证
 - 4-episode full run 关键结果（`data/runs/protagonist_memory_ablation_fixed/20260521-212657`）：
   - `water_return`：baseline / `no_episodic` / `no_social` = `162`，`no_spatial` = `67.5`，`no_goal` = `0`
   - `worksite_return`：baseline / `no_episodic` / `no_social` = `0.5`，`no_spatial` / `no_goal` = `0`
@@ -294,13 +340,13 @@
   - `danger_avoidance`：`no_episodic` 明显变差（`survived 8 -> 6.25`�?
 - 当前判断�?
   - recent worksite bug 已真实修�?
-  - `no_goal` 仍是最稳定的强 ablation
+  - `no_goal` 仍是朄1�7稳定的强 ablation
   - `no_spatial` �?`worksite_return` 上很干净，但�?`water_return` / `signal_response` 上还不够�?
-  - 后续重点应转向解释与任务 tightening，而不是再证明入口能不能跑
+  - 后续重点应转向解释与任务 tightening，�1�7�不是再证明入口能不能跑
 
 ### 11. 指标说明单页已补齐（2026-05-21�?
 
-- 已逐个核对当前真实存在的指标输出与口径�?
+- 已�1�7�个核对当前真实存在的指标输出与口径�?
   - `fitness.csv`
   - `evolution.csv`
   - `protagonist_behaviors.csv`
@@ -314,7 +360,7 @@
   - 训练主指�?
   - 主角行为指标
   - 记忆 / DNC / Ablation
-  - 生态模块指�?
+  - 生�1�7�模块指�?
   - 研究型统�?
   - 关键参数与实战判读模�?
 - 这次特别澄清了几类最容易误读的字段：
@@ -324,17 +370,17 @@
 
 ### 12. memory ablation 任务 tightening + peer_signal_nearby bug�?026-05-21�?
 
-commit `02d5a08`，针对前一�?full run 留下的两个分离弱�?
+commit `02d5a08`，针对前丄1�7�?full run 留下的两个分离弱�?
 
-- **water_return**：旧 `spawn_radius=26` �?`kWaterSenseRadius=36` 内永远可�?+ `hydration_decay` 单位�?absolute/s 不是 ratio/s。改 spawn=42、initial=0.65、decay=0.6 �?baseline drank=207.5 / no_spatial=90.25（~56% drop, 7/8 干涸）。SpatialMemory 因果证据干净�?
-- **signal_response**：改 emit 间隔 6s�?0s、emitter 拉近�?nest 边缘、response 半径 10�? / window 30s�?5s。同时修了一个真 bug �?`peer_signal_nearby` 只看�?tick emit�?0s 间隔�?GoalManager 几乎永远错过，listener 不会�?RespondSignal goal。改成扫 `last_signal_emit` + window 过滤�?events 从全 0 �?baseline 1.5 / no_spatial 1.75。fitness 维度 baseline 7.95 / no_spatial 4.37（~55% 残余）�?
-- **遗留**：signal_response events 维度仍弱�?*根因不是任务，是 fixed genome 训练时没�?signal_response 奖励 �?policy OOD**。water spatial 分离干净是因�?worksite_return 训练里用�?spatial，能力部分泛化；signal 能力 task-specific，无法泛化�?
+- **water_return**：旧 `spawn_radius=26` �?`kWaterSenseRadius=36` 内永远可�?+ `hydration_decay` 单位�?absolute/s 不是 ratio/s。改 spawn=42、initial=0.65、decay=0.6 �?baseline drank=207.5 / no_spatial=90.25（~56% drop, 7/8 干涸）�1�7�SpatialMemory 因果证据干净�?
+- **signal_response**：改 emit 间隔 6s�?0s、emitter 拉近�?nest 边缘、response 半径 10�? / window 30s�?5s。同时修了一个真 bug �?`peer_signal_nearby` 只看�?tick emit�?0s 间隔�?GoalManager 几乎永远错过，listener 不会�?RespondSignal goal。改成扫 `last_signal_emit` + window 过滤�?events 从全 0 �?baseline 1.5 / no_spatial 1.75。fitness 维度 baseline 7.95 / no_spatial 4.37（~55% 残余）�1�7?
+- **遗留**：signal_response events 维度仍弱�?*根因不是任务，是 fixed genome 训练时没�?signal_response 奖励 �?policy OOD**。water spatial 分离干净是因�?worksite_return 训练里用�?spatial，能力部分泛化；signal 能力 task-specific，无法泛化�1�7?
 
 下一步：要么重训�?signal_response 奖励�?genome，要么在 ablation summary �?signal_response 标记�?"OOD evaluation, fitness-level separation only"�?
 
 ### 13. Production World Lifecycle Spec 落地�?026-05-22�?
 
-用户提出关键的本体论质疑：如果主世界要支�?R-007 自动晋升闭环，那"出问�?是不是会导致活体集体消失、训练完再集体回来？这与 R-002 持续运行 + R-006 个体级生命周期天然冲突�?
+用户提出关键的本体论质疑：如果主世界要支�?R-007 自动晋升闭环，那"出问�?是不是会导致活体集体消失、训练完再集体回来？这与 R-002 持续运行 + R-006 个体级生命周期天然冲突�1�7?
 
 **结论已固化为 spec**：`supporting/PRODUCTION_WORLD_LIFECYCLE_SPEC.md`
 
@@ -342,26 +388,26 @@ commit `02d5a08`，针对前一�?full run 留下的两个分离弱�?
 
 - **主世界永�?reset**
 - **训练永远在别处做**
-- **新血脉只能通过出生或迁徙进入主世界**
+- **新血脉只能�1�7�过出生或迁徙进入主世界**
 
 物理图景�?
 
-- 三层世界并存：训练沙盒（用户不可见、episode 化）/ 边境试运行世界（次要可见、连续运行）/ 主生产世界（主要可见、永�?reset�?
-- 个体进入主世界只有两条合法路径：父母在主世界繁殖（主路径�?+ 从边境迁徙过来（辅路径，单次 1-3 个、地图边缘出现）
+- 三层世界并存：训练沙盒（用户不可见�1�7�episode 化）/ 边境试运行世界（次要可见、连续运行）/ 主生产世界（主要可见、永�?reset�?
+- 个体进入主世界只有两条合法路径：父母在主世界繁殖（主路径�?+ 从边境迁徙过来（辅路径，单次 1-3 个�1�7�地图边缘出现）
 - 个体离开主世界只有四条合法路径：老死 / 病死 / 战死 / 长期生理压力�?
 - incident �?challenge �?训练 �?边境 �?迁徙 �?主世界路�?A 复用，构成完整闭�?
 - 任何"集体消失 / 集体出现 / 主世�?reset"都是被工程上禁止的非法路�?
 
 工程意义�?
 
-- 这份 spec �?R-002 / R-006 / R-007 / 3D viewer 四条需求的共同地基
+- 这份 spec �?R-002 / R-006 / R-007 / 3D viewer 四条霄1�7求的共同地基
 - 任何与本 spec 不变量冲突的设计不允许进入实现阶�?
-- 当前代码距离 spec 目标态很远，主世�?/ 边境世界 / 迁徙入口 / incident 录制 / 谱系持久化都还没开�?
+- 当前代码距离 spec 目标态很远，主世�?/ 边境世界 / 迁徙入口 / incident 录制 / 谱系持久化都还没弄1�7�?
 - 已在 spec § 11 写出后续 W1~W6 工作顺序，对�?`DEVELOPMENT_EXECUTION_GUIDE.md` Stage C / D / E
 
-**灭绝边界补丁（同日扩展）**：用户追�?种群没来得及繁衍就灭绝怎么�?，已�?spec 新增 § 4.4 灭绝场景处理 + § 7 新增 7 条灭绝相关不变量（共 17 条）。覆盖：
+**灭绝边界补丁（同日扩展）**：用户追�?种群没来得及繁衍就灭绝�1�7�么�?，已�?spec 新增 § 4.4 灭绝场景处理 + § 7 新增 7 条灭绝相关不变量（共 17 条）。覆盖：
 
-- 4.4.1 迁徙者灭绝（最常见，设计上接受，可重试，连�?N 次失败升�?incident�?
+- 4.4.1 迁徙者灭绝（朄1�7常见，设计上接受，可重试，连�?N 次失败升�?incident�?
 - 4.4.2 主世界某 lineage 灭绝（真实事件，可从 archive fork 重训，但重训版是�?`ancestral_archive_id` 的新 lineage，必须走 frontier �?migration 重新引入�?
 - 4.4.3 整个物种灭绝（关�?incident，主世界不立即填空，留一�?day-night + 季节窗口的生态反应时间）
 - 4.4.4 主角物种全灭绝（戏剧高光，主世界仍然连续运行，不黑屏，不"训练中请等待"，archive 里的�?protagonist 通过 frontier 重新孵化�?
@@ -378,15 +424,15 @@ commit `02d5a08`，针对前一�?full run 留下的两个分离弱�?
 
 - L0 参数微调 / L1 结构生长 / L2 策略组合：默认可达，不算"自长"
 - L3 策略涌现（hide-and-seek 6 阶段那种）：可达，最低门�?真自�?
-- L4 技能分化（DIAYN / Option-Critic）：需 brain 架构�?modular 空间
-- L5 通信协议涌现（emergent communication）：需通信任务立起�?
-- L6 组合性能力（Voyager / Sims）：需 capability 改原子化
+- L4 抄1�7能分化（DIAYN / Option-Critic）：霄1�7 brain 架构�?modular 空间
+- L5 通信协议涌现（emergent communication）：霄1�7通信任务立起�?
+- L6 组合性能力（Voyager / Sims）：霄1�7 capability 改原子化
 - L7 凭空�?capability / 新物理：**物理不可�?*，必须人�?
 
 R-008 期待逐项落层�?
 
 - "自己长出新技�? �?L3 + L4，可�?
-- "行为分化 / 局部模块化" �?L4，可�?
+- "行为分化 / 屄1�7部模块化" �?L4，可�?
 - "通信 / 协作模式" �?L5，可�?
 - 隐含期待"自己长出�?capability" �?L7�?*不可�?*
 
@@ -398,7 +444,7 @@ R-008 期待逐项落层�?
 
 三条路线�?
 
-- A · capability 通用化（�?1-2 个改原子，L6 实验候选）�?推荐
+- A · capability 通用化（�?1-2 个改原子，L6 实验候�1�7�）�?推荐
 - B · LLM-as-author（Voyager 风格）❌ 违背神经进化主线
 - C · 修正 R-008 期待写进 spec �?必须�?
 
@@ -406,13 +452,13 @@ R-008 期待逐项落层�?
 
 ## 进行�?
 
-### Phase 2 · Memory V2（基础接线已恢复，先冻结）
+### Phase 2 · Memory V2（基硄1�7接线已恢复，先冻结）
 
 - 已实现：`SpatialMemoryBank` / `EpisodicMemoryBank` / `SocialMemoryBank` / `GoalMemory`
 - 已接入：`MemoryCognitionPerception`
 - 已完成当前编译错误修复，`neural-eco-protagonist` 重新可编�?
 - 已重新跑�?protagonist smoke
-- 当前决策已更新：先不直接跳到完整 `ProtagonistBrainV3`，而是�?`supporting/MEMORY_PHASE_A_EXECUTION_PLAN.md` 先把现有 Memory V2 接活，再向更大脑结构推进
+- 当前决策已更新：先不直接跳到完整 `ProtagonistBrainV3`，�1�7�是�?`supporting/MEMORY_PHASE_A_EXECUTION_PLAN.md` 先把现有 Memory V2 接活，再向更大脑结构推进
 
 ### Phase CT · 连续时间世界底座（当前项目重点）
 
@@ -421,32 +467,32 @@ R-008 期待逐项落层�?
 - CT-0：时间类型与兼容层（已完成）
 - CT-1：runtime �?`episode_ticks` 迁到 `episode_duration_seconds`（已完成�?
 - CT-2：首�?capability 连续持续时间化（进行中）
-  - 已完成：`move / drink / signal` �?`dt` 乘法语义接�?
+  - 已完成：`move / drink / signal` �?`dt` 乘法语义接�1�7?
   - 已完成：`EatCapability + ResourceLayer` 改为�?`eat_rate_per_second * dt` 的部分消�?持续摄食
   - 已完成：`SurvivalStatusLayer / InterventionDirectorLayer` 残留 `per_tick` 口径切到 `per_second`，并保留 legacy 配置兼容读取
   - 待继续：`chop / build / worksite credit / event queue` 的更强连续化表达
 
-### Phase B · DNC-forcing micro-task（已完成最小验证，2026-05-21�?
+### Phase B · DNC-forcing micro-task（已完成朄1�7小验证，2026-05-21�?
 
-- 已新�?route-local `MemoryTrialLayer`：episode 开头短暂给�?one-hot cue，随后把 protagonist 送到 choice hub，必须记�?cue 才能�?left/right 两个对称 target 中选对并拿�?fitness bonus
+- 已新�?route-local `MemoryTrialLayer`：episode 弄1�7头短暂给�?one-hot cue，随后把 protagonist 送到 choice hub，必须记�?cue 才能�?left/right 两个对称 target 中�1�7�对并拿�?fitness bonus
 - 已新�?`MemoryTrialPerception`：只�?cue phase 暴露 2 维提示，不复�?`SignalLayer`，避�?agent 自己发信号把任务污染
 - 已新增训练配置：`configs/protagonist_ecology_train_dnc_cue_choice.toml`
 - 已新增最小单测：`tests/route_protagonist/test_memory_trial_layer.cpp`
 - 已补 route config 回归测试：`tests/route_protagonist/test_protagonist_ecology_config.cpp`
 - 当前刻意保持：`memory_cognition_enabled = false`、background = 0、其它生态层基本关闭，先把任务收敛成“DNC 记住瞬时 cue �?延迟选边”的纯记忆基�?
-- 已完成最小验证：Release �?`test_core` / `neural-eco-protagonist` 重编通过；`MemoryTrialLayer.*` 3 个单测通过；短 smoke�? �?× 1 episode）可运行并产�?`fitness.csv / evolution.csv`
-- 验证中顺手修复一处真实接�?bug：`ProtagonistEcologyConfig::fromConfig()` 之前漏读 `world.signal.*`，导�?`world.signal.enabled = false` 不生效、micro-task 配置会在 runtime 里触�?`action_dim` mismatch；现已补 parser 并加回归测试
-- 当前结果：短 smoke �?`best_fitness = 24`、`min_fitness = -6`，与 `MemoryTrialLayer` �?success/failure reward 对上，说明任�?reward 路径已真正接通；但这还不是“DNC 已学会任务”的结论
+- 已完成最小验证：Release �?`test_core` / `neural-eco-protagonist` 重编通过；`MemoryTrialLayer.*` 3 个单测�1�7�过；短 smoke�? �?× 1 episode）可运行并产�?`fitness.csv / evolution.csv`
+- 验证中顺手修复一处真实接�?bug：`ProtagonistEcologyConfig::fromConfig()` 之前漏读 `world.signal.*`，导�?`world.signal.enabled = false` 不生效�1�7�micro-task 配置会在 runtime 里触�?`action_dim` mismatch；现已补 parser 并加回归测试
+- 当前结果：短 smoke �?`best_fitness = 24`、`min_fitness = -6`，与 `MemoryTrialLayer` �?success/failure reward 对上，说明任�?reward 路径已真正接通；但这还不是�1�7�DNC 已学会任务�1�7�的结论
 - 尚未做：trace 指标专项解读，以及更长训�?ablation 去确�?DNC 是否真的在被�?
 
-### Phase B+ · `ProtagonistBrainV3` 最小壳层（进行中，2026-05-21�?
+### Phase B+ · `ProtagonistBrainV3` 朄1�7小壳层（进行中，2026-05-21�?
 
-当前约束已经明确：`total_input_dim_`、现�?6 组参�?buffer、`ProtagonistDenseGpu` 的矩阵布局、`ProtagonistEvolution` 的显�?crossover/mutate 接线，暂时都属于 **load-bearing compatibility surface**，所以这一步先�?*结构拆壳**，不�?`GenomeV2/V3` 升级�?
+当前约束已经明确：`total_input_dim_`、现�?6 组参�?buffer、`ProtagonistDenseGpu` 的矩阵布屄1�7、`ProtagonistEvolution` 的显�?crossover/mutate 接线，暂时都属于 **load-bearing compatibility surface**，所以这丄1�7步先�?*结构拆壳**，不�?`GenomeV2/V3` 升级�?
 
 **已落�?*�?
 
 - 新增 `brain/ProtagonistBrainV3Components.h` / `brain/ProtagonistBrainV3Components.cpp`
-- `ProtagonistBrain` 现在开始持有并经由这些组件组织前向�?
+- `ProtagonistBrain` 现在弄1�7始持有并经由这些组件组织前向�?
   - `ObservationEncoder`
   - `MemoryQueryEncoder`
   - `BodyStateMemory`
@@ -463,12 +509,12 @@ R-008 期待逐项落层�?
 - 已开始把壳层记忆折叠回现�?learnable path�?
   - `BodyStateMemory.summary()` 现在会加�?observation slice
   - `WorkingMemoryBank.summary()` 现在会加�?memory-query slice
-  - 因此两者已经能通过�?`in_hidden_weights_` 影响 controller 前向，而不需要先升级 genome buffer
-- 已继续把 working memory 往下游 action path 再接一层：
+  - 因此两�1�7�已经能通过�?`in_hidden_weights_` 影响 controller 前向，�1�7�不霄1�7要先升级 genome buffer
+- 已继续把 working memory 径1�7下游 action path 再接丄1�7层：
   - `WorkingMemoryBank.summary()` 现在还会调制 `motor_target`
   - 因此 working memory 不只影响 trunk input，也会继续影�?`MotorCore -> ActionHeads / InterfaceHead`
 - `routes/protagonist_ecology/CMakeLists.txt` 已把 `ProtagonistBrainV3Components.cpp` 接入 route �?
-- 已补最小壳层测试：`tests/route_protagonist/test_protagonist_brain_v3_shell.cpp`
+- 已补朄1�7小壳层测试：`tests/route_protagonist/test_protagonist_brain_v3_shell.cpp`
   - 只验�?`forward()` 能产出动作，并且 `WorkingMemoryBank / BodyStateMemory` 壳层对象存在
   - 不对学习效果或行为结论做任何判断
 - 已补 learnable path 护栏测试�?
@@ -477,29 +523,29 @@ R-008 期待逐项落层�?
   - `ProtagonistBrain.FeedsWorkingMemoryIntoLearnablePath`
   - 只预�?working memory，要求动作输出也发生变化
 
-**当前状�?*�?
+**当前状�1�7?*�?
 
-- 这批 BrainV3 改动已完�?*最�?build/test 验证**�?
+- 这批 BrainV3 改动已完�?*朄1�7�?build/test 验证**�?
   - Release �?`test_core` / `neural-eco-protagonist` 重编通过
   - `ProtagonistBrain.ExposesMinimalBrainV3ShellState` 通过
   - `ProtagonistBrain.FeedsBodyAndWorkingMemoryIntoLearnablePath` 通过
   - `ProtagonistBrain.FeedsWorkingMemoryIntoLearnablePath` 通过
   - `MemoryTrialLayer.*` �?`ProtagonistEcologyConfig.ParsesSignalSection` 关键回归保持通过
-- 此外已补一�?**DNC cue-choice �?smoke**�?
+- 此外已补丄1�7�?**DNC cue-choice �?smoke**�?
   - 使用裁短后的 `protagonist_ecology_train_dnc_cue_choice_brainv3_smoke.toml`
   - �?repo 根启动，产物落在 `data/runs/protagonist_dnc_cue_choice_brainv3_smoke/20260521-110925`
   - `fitness.csv` 继续得到 `best_fitness = 24`、`min_fitness = -6`
   - `protagonist_behaviors.csv` �?DNC 指标继续非零
-- 在接�?learnable path 后又补跑一轮同配置�?smoke�?
+- 在接�?learnable path 后又补跑丄1�7轮同配置�?smoke�?
   - 产物：`data/runs/protagonist_dnc_cue_choice_brainv3_smoke/20260521-111856`
   - `Gen 1` 再次出现 `best_fitness = 24`
-  - `fitness.csv` 这次�?`gen0=-6, gen1 best=24`，说明短 smoke 仍通，�?route 当前并非严格�?run 确定�?
-- 在继续把 working memory 接到 `motor_target` 之后，又重跑一轮同配置�?smoke�?
+  - `fitness.csv` 这次�?`gen0=-6, gen1 best=24`，说明短 smoke 仍�1�7�，�?route 当前并非严格�?run 确定�?
+- 在继续把 working memory 接到 `motor_target` 之后，又重跑丄1�7轮同配置�?smoke�?
   - 产物：`data/runs/protagonist_dnc_cue_choice_brainv3_smoke/20260521-113010`
   - 结果仍是 `gen0=-6, gen1 best=24`
-  - 说明更深一层的兼容接线没有把任务链跑崩
+  - 说明更深丄1�7层的兼容接线没有把任务链跑崩
 - 现阶�?`BodyStateMemory / WorkingMemoryBank` 虽已进入现有 learnable path，但仍不是独立参数化的新主路�?
-- 当前可以认为“结构拆壳成立”，但还**不能**认为 `BrainV3` 已完成更深层行为升级
+- 当前可以认为“结构拆壳成立�1�7�，但还**不能**认为 `BrainV3` 已完成更深层行为升级
 
 ---
 
@@ -522,7 +568,7 @@ R-008 期待逐项落层�?
 
 - [x] 记忆系统总设计文档：`supporting/MEMORY_SYSTEM_MASTERPLAN.md`
 - [x] Memory Phase A 接线计划：`supporting/MEMORY_PHASE_A_EXECUTION_PLAN.md`
-- [~] WorkingMemoryBank（BrainV3 壳层与最小验证已完成，且已通过输入折叠方式进入现有 learnable path；仍未独立参数化�?
+- [~] WorkingMemoryBank（BrainV3 壳层与最小验证已完成，且已�1�7�过输入折叠方式进入现有 learnable path；仍未独立参数化�?
 - [x] SpatialMemoryBank
 - [x] EpisodicMemoryBank
 - [x] SocialMemoryBank
@@ -531,9 +577,9 @@ R-008 期待逐项落层�?
 - [ ] ProtagonistGenomeV2
 - [x] Spatial 语义拆槽与写入补�?
 - [x] MemoryCognitionPerception 扩维�?Phase A 版本
-- [x] GoalMemory 最小闭环（runtime rule-based goal refresh�?
-- [~] episodic/social query 真接�?brain（已通过 `MemoryCognitionPerception` 做基础 readback，但 query 深度和专项任务仍弱）
-- [~] memory ablation eval（smoke harness、fixed-task C++ runtime�?-episode traceprobe �?4-episode full run 都已完成，并确认 recent `worksite_return` fix 生效；当前剩余的是更强解释、trace 证据与任务分离收口）
+- [x] GoalMemory 朄1�7小闭环（runtime rule-based goal refresh�?
+- [~] episodic/social query 真接�?brain（已通过 `MemoryCognitionPerception` 做基硄1�7 readback，但 query 深度和专项任务仍弱）
+- [~] memory ablation eval（smoke harness、fixed-task C++ runtime�?-episode traceprobe �?4-episode full run 都已完成，并确认 recent `worksite_return` fix 生效；当前剩余的是更强解释�1�7�trace 证据与任务分离收口）
 
 ### P3 · 因果奖励与合作信�?
 
@@ -552,7 +598,7 @@ R-008 期待逐项落层�?
 - [ ] signal mutual information metrics
 - [ ] signal ablation eval
 
-### P5 · 开放式训练
+### P5 · 弄1�7放式训练
 
 - [~] BehaviorDescriptor（现�?`BehaviorCharacterization` 形式存在�?
 - [x] NoveltyArchive
@@ -578,7 +624,7 @@ R-008 期待逐项落层�?
 
 用户�?2026-05-20 提出：当前世界是 tick-by-tick 调度，agent 每固�?tick 做一次响应，看起来不像现实世界的连续时间过程�?
 
-后续需要专门研究并设计�?
+后续霄1�7要专门研究并设计�?
 
 - [x] 连续时间世界设计文档：`supporting/CONTINUOUS_TIME_WORLD_DESIGN.md`
 - [ ] `Tick currentTick()` �?`double currentTimeSeconds()` 的关�?
@@ -599,7 +645,7 @@ R-008 期待逐项落层�?
 - [x] `Agent` decision / apply 两相拆分
 - [x] `AgentLayer` per-world agent decision 并行
 - [x] protagonist route outer episode pool �?inner decision threads 联动调度
-- [x] `ProtagonistBrain` 可�?dense GPU backend + route �?CUDA CMake 接线
+- [x] `ProtagonistBrain` 可�1�7?dense GPU backend + route �?CUDA CMake 接线
 - [x] 本机完整 CUDA toolkit / `nvcc` 可用性接通（portable 路径�?`D:\NVIDIA\CUDA\v12.8\`�?
 - [~] protagonist dense GPU 路径真正编入并完�?smoke profiling（CUDA build 可运行，�?camp-building benchmark 未显示训练侧收益�?
 - [~] CPU/GPU dense forward 对照 profile 与日志（已有 1-generation wall-clock 基准；仍缺更细粒�?dense-forward profiling�?
@@ -608,28 +654,28 @@ R-008 期待逐项落层�?
 
 ## 下一�?
 
-1. `signal_response` 收口下一轮（如重启）：按 audit § 7.5 列出的方向之一推进——大幅放�?listener reward 量级（`signal_response_dense_reward 1�?` + `signal_response_reward 1.5�?`）、或�?SignalResponse ablation task 内把 `food_weight 4�?.5` �?food 不再霸占 fitness、或�?food spawn near emitter 让进 halo 与活下来不冲突、或软化 halo 12�?6m + window 15�?5s。当�?5 �?v3→v7 数据强烈指向：不�?perception/reward channel 缺口，是 task 全局比例失衡 + NEAT 30/60 代探索效率不足�?
-2. �?`Build / Hunt / Signal` 三条 credit 统一成一�?route-local `EventLineage / Contribution` 口径，避�?communication 继续缺因果归因�?
-3. 基于新的 communication 指标�?ablation，优先完成一条真的成立的通信任务（`scout-worker` / `danger warning` / `build request` 三选一先收口）�?
+1. `signal_response` 收口下一轮（如重启）：按 audit § 7.5 列出的方向之丄1�7推进—�1�7�大幅放�?listener reward 量级（`signal_response_dense_reward 1�?` + `signal_response_reward 1.5�?`）�1�7�或�?SignalResponse ablation task 内把 `food_weight 4�?.5` �?food 不再霸占 fitness、或�?food spawn near emitter 让进 halo 与活下来不冲突�1�7�或软化 halo 12�?6m + window 15�?5s。当�?5 �?v3→v7 数据强烈指向：不�?perception/reward channel 缺口，是 task 全局比例失衡 + NEAT 30/60 代探索效率不足�1�7?
+2. �?`Build / Hunt / Signal` 三条 credit 统一成一�?route-local `EventLineage / Contribution` 口径，避�?communication 继续缺因果归因�1�7?
+3. 基于新的 communication 指标�?ablation，优先完成一条真的成立的通信任务（`scout-worker` / `danger warning` / `build request` 三�1�7�一先收口）�?
 4. �?`supporting/METRICS_FIELD_GUIDE.html` 继续作为解释层基座维护，后续 communication / lineage / lifecycle 字段都要同步进去�?
-5. �?cognition-social 主线没有收口前，不默认继续扩 `BrainV3`、GPU profiling、正式长训�?D replay �?live world�?
+5. �?cognition-social 主线没有收口前，不默认继续扩 `BrainV3`、GPU profiling、正式长训�1�7?D replay �?live world�?
 
 
-## 2026-05-30/31 拟真验证：env-perc 因果（OFF 对照 + 确定性多 seed 矩阵）
+## 2026-05-30/31 拟真验证：env-perc 因果（OFF 对照 + 确定性多 seed 矩阵＄1�7
 
-任务（拟真主线，非提速）：验证"环境感知 protagonist_environment_perception 在生存压力下是否被进化因果选择"。北极星=拟真度；A/B 必须零科学改动。inbox/outbox 协同：结论写 inbox，决策者回 outbox。
+任务（拟真主线，非提速）：验评1�7"环境感知 protagonist_environment_perception 在生存压力下是否被进化因果�1�7�择"。北极星=拟真度；A/B 必须零科学改动�1�7�inbox/outbox 协同：结论写 inbox，决策�1�7�回 outbox〄1�7
 
-**Round 2（单 seed OFF 对照）**：与已完成 ON（seed50001 / dmg0.25 / cold30 / epg2 / 80代）逐行同配、仅关 env-perc 跑 OFF（data/runs/realism_pressure_long_off/20260531-015823）。结果：ON/OFF 双双 harmony 7/7；ON avg_fitness 末值 +74%、best +25%，但趋火(active_fires)/工地/造具无差异 → 诚实判"弱/弥散支持"。
+**Round 2（单 seed OFF 对照＄1�7**：与已完戄1�7 ON（seed50001 / dmg0.25 / cold30 / epg2 / 80代）逐行同配、仅兄1�7 env-perc 跄1�7 OFF（data/runs/realism_pressure_long_off/20260531-015823）�1�7�结果：ON/OFF 双双 harmony 7/7；ON avg_fitness 末�1�7�1�7 +74%、best +25%，但趋火(active_fires)/工地/造具无差弄1�7 ↄ1�7 诚实刄1�7"弄1�7/弥散支持"〄1�7
 
-**线程裁决（实测，回应"数学等价提速"建议）**：episode pool(num_threads) 数学等价（同 seed gen0 位元一致）但被 epg 封顶（epg=2→pool=2）；in-world agent_decision_threads>1 **非**数学等价（同 seed gen0 偏离 58%）→ 科学混淆量，禁入 A/B。源码 src/core/world/layers/AgentLayer.cpp:167-208 写回串行且按 agent index 有序，分歧来自并行 decide() 阶段的共享 scratch / beginTick 竞态（潜在正确性 bug）。
+**线程裁决（实测，回应"数学等价提�1�7�1�7"建议＄1�7**：episode pool(num_threads) 数学等价（同 seed gen0 位元丄1�7致）但被 epg 封顶（epg=2→pool=2）；in-world agent_decision_threads>1 **靄1�7**数学等价（同 seed gen0 偏离 58%）→ 科学混淆量，禁入 A/B。源砄1�7 src/core/world/layers/AgentLayer.cpp:167-208 写回串行且按 agent index 有序，分歧来自并衄1�7 decide() 阶段的共亄1�7 scratch / beginTick 竞�1�7�（潜在正确怄1�7 bug）�1�7�1�7
 
-**Round 3（确定性多 seed 矩阵，推翻 round_2 假阳性）**：用确定性配置（agent_decision_threads=1 去竞态 + num_threads=2 pool 数学等价）跑 seed 50001/50002/50003 × ON/OFF 共 6 run（data/runs/realism_det_*）。结果：全 6 harmony 7/7；但 ON>OFF 跨 seed **不一致**——avg_fitness AUC 仅 1/3 seed ON 胜、me_coverage gen79 仅 1/3、存活 OFF 全 3 seed ≥ ON、趋火/工地/造具无 ON 优势。→ **判决：当前压力(dmg0.25/cold30)下 env-perc 未被因果选择**；round_2 的 +74% 是单 seed 噪声 + auto 非确定配置的假阳性，确定性多 seed 一跑即蒸发（方法论胜利，诚实>达标）。唯一弱信号：ON best_fitness 峰值在 50002/50003 显著更高(~13-14k vs ~7.6k)，但未扩散到种群级 avg/存活。
+**Round 3（确定�1�7�多 seed 矩阵，推翄1�7 round_2 假阳性）**：用确定性配置（agent_decision_threads=1 去竞怄1�7 + num_threads=2 pool 数学等价）跑 seed 50001/50002/50003 × ON/OFF 兄1�7 6 run（data/runs/realism_det_*）�1�7�结果：兄1�7 6 harmony 7/7；但 ON>OFF 跄1�7 seed **不一臄1�7**—�1�7�avg_fitness AUC 仄1�7 1/3 seed ON 胜�1�7�me_coverage gen79 仄1�7 1/3、存洄1�7 OFF 兄1�7 3 seed ≄1�7 ON、趋灄1�7/工地/造具旄1�7 ON 优势。→ **判决：当前压劄1�7(dmg0.25/cold30)丄1�7 env-perc 未被因果选择**；round_2 的1�7 +74% 是单 seed 噪声 + auto 非确定配置的假阳性，确定性多 seed 丄1�7跑即蒸发（方法论胜利，诚宄1�7>达标）�1�7�唯丄1�7弱信号：ON best_fitness 峰�1�7�在 50002/50003 显著更高(~13-14k vs ~7.6k)，但未扩散到种群纄1�7 avg/存活〄1�7
 
-**CPU 吃满（用户第一优先级）= 实验级并发解决**：单 run 受 epg 封顶 + in-world 非等价双限只能 ~2 核；6 个独立进程并发 = ~10-11 核（单 run 5.5×）、VRAM 峰值 2.5/8.1GB 无 OOM、整矩阵 wall≈单 run。这是"32 核吃满"的正解（进程隔离、数学零风险），非 run 内线程。
+**CPU 吃满（用户第丄1�7优先级）= 实验级并发解冄1�7**：单 run 叄1�7 epg 封顶 + in-world 非等价双限只胄1�7 ~2 核；6 个独立进程并叄1�7 = ~10-11 核（卄1�7 run 5.5×）�1�7�VRAM 峰�1�7�1�7 2.5/8.1GB 旄1�7 OOM、整矩阵 wall≈单 run。这昄1�7"32 核吃滄1�7"的正解（进程隔离、数学零风险），靄1�7 run 内线程�1�7�1�7
 
-**Round 4（进行中）**：决策门"ON≈OFF→加压"分支。单变量 thermal_damage_per_second 0.25→0.5、其余全冻结，同确定性多 seed 矩阵（data/runs/realism_detP2_*），保 harmony 7/7（C7 不灭绝为硬天花板）。用于判别根因"压力不足(b)"vs"编码太粗(a)"，二者都通向 Phase C。
+**Round 4（进行中＄1�7**：决策门"ON≈OFF→加厄1�7"分支。单变量 thermal_damage_per_second 0.25ↄ1�70.5、其余全冻结，同确定性多 seed 矩阵（data/runs/realism_detP2_*），俄1�7 harmony 7/7（C7 不灭绝为硬天花板）�1�7�用于判别根囄1�7"压力不足(b)"vs"编码太粗(a)"，二者都通向 Phase C〄1�7
 
-**红线遵守**：未动 reward/HRL 权重、未动 epg、未碰 deep_protagonist；所有科学 run 一律 adt=1。配置：tmp/layer1/det_{seed}_{on,off}.toml、tmp/layer1/detP2_{seed}_{on,off}.toml。decide() 竞态修复列为 Phase C 工程项（非阻塞、低优先）。
+**红线遵守**：未劄1�7 reward/HRL 权重、未劄1�7 epg、未碄1�7 deep_protagonist；所有科孄1�7 run 丄1�7径1�7 adt=1。配置：tmp/layer1/det_{seed}_{on,off}.toml、tmp/layer1/detP2_{seed}_{on,off}.toml。decide() 竞�1�7�修复列丄1�7 Phase C 工程项（非阻塞�1�7�低优先）�1�7�1�7
 
 ---
 
@@ -653,8 +699,180 @@ R-008 期待逐项落层�?
 **Round 7 EOD ��β��2026-05-31 UTC 07:35��**���������� outbox д EOD handoff��������β�����ٿ��³��ܡ����½����ĵ�����candidate 3��gen��160 rise/plateau ��ϣ���������С�δ���꣺6 run��3 seed �� ON/OFF��th22/dmg0.3��adt=1 ȷ���ԣ�realism_detP2c_th22_*��ȫ� gen 24-25/160������ = Ĭ�Ϻ�̨�����ܣ�WMI �ѹ������� SSH �Ự������������ִ����ֱ���������ȣ����ػ�/ͣ�磬adt=1 ȷ���Ա�֤�� gen0 �ȳ�������λ���֡���������ʧ��checkpoint �򱳾���������ƥ�䲻�ɱ��������ܣ���R2/phase-lead ���ߴ� gen140-159 trace ��ɺ��� build_aggs_p2c.ps1 + phase_harmonic.py ȡ��round_7 ������д inbox���Թ鵵��δ�� decision_round_7�������� note �Ѹ��µ� v6���´ε�һ�� = gen159 ȡ���� R2 ������ rise�����빻�á�����ѡ��/ plateau�������컨�塢����Ѫ�� cand1+2�������߲��䣨���� reward �ƽ��ɡ�������ά=��Ѫ����C7 �ذ塢harmony 7/7��adt=1 ȷ���ԡ�fitness ����¼����
 
 ---
-## [Phase C 前置任务] 同步批量 eval（GPU 提速）— 见 docx/SYNC_BATCHED_EVAL_PHASE_C_PREREQ.md
-- 决定（John 2026-05-31）：Phase C 开始前落实"eval 切同步更新 + GPU 批量前向"换单 run 提速；做成 route 私有、对共享 AgentLayer 只附加式 flag-gated、flag 关时 deep_protagonist 逐字节不变。
-- 现状：batched 脑前向已逐位修好（commit 5958f25，单测 MultiTick worst diff=0）；但 batched=同步更新 != 异步串行 eval，无法逐位一致，需一次性重立 baseline（bc_v9/v12+det 矩阵）+ 重验 harmony7/7+趋火预判节律。
-- 前提：CUDA 先跑通（nvcc 实体在 G:\ai\nvidia\bin\nvcc.exe，现 configure 未启用）。
+## [Phase C 前置任务] 同步批量 eval（GPU 提�1�7�） 1�7 规1�7 docx/SYNC_BATCHED_EVAL_PHASE_C_PREREQ.md
+- 决定（John 2026-05-31）：Phase C 弄1�7始前落实"eval 切同步更斄1�7 + GPU 批量前向"换单 run 提�1�7�；做成 route 私有、对共享 AgentLayer 只附加式 flag-gated、flag 关时 deep_protagonist 逐字节不变�1�7�1�7
+- 现状：batched 脑前向已逐位修好（commit 5958f25，单浄1�7 MultiTick worst diff=0）；佄1�7 batched=同步更新 != 异步串行 eval，无法�1�7�位丄1�7致，霄1�7丄1�7次�1�7�重竄1�7 baseline（bc_v9/v12+det 矩阵＄1�7+ 重验 harmony7/7+趋火预判节律〄1�7
+- 前提：CUDA 先跑通（nvcc 实体圄1�7 G:\ai\nvidia\bin\nvcc.exe，现 configure 未启用）〄1�7
 
+
+
+---
+
+## 2026-12-06 CTM-lite 生�1�7�整合线（devin-3039571b）�1�7�1�7 建设+灄1�7+多物种共孄1�7
+
+**主线成果（本分支 devin/1796482847-ctm-lite-recurrent-memory，PR #11 未合并）**＄1�7
+
+- strict 建设链已稳定：库存塑彄1�7 lineage 30 仄1�7 316 送料/52 建成，最各1�7 5 仄1�7 10/10 episode 有�1�7�料＄1�74stick+2stone 霄1�7求下 8 主角同时 assembly、建成即转向下一工地〄1�7
+- 混合建筑类型投票有因果证据：52/52 次工地激活有主角投票、无 fallback；四类建筑（Wall/Shelter/Storage/Lookout）均真实建成过�1�7�1�7
+- 火维护与建设可共存但不稳：seed143/144 低奖励下中段连续 18-28 送料 + 11-13 次火维护，末尾仍有波动�1�7�1�7
+- 生�1�7�整合：mate-seek/公平繁殖/packseek/cave-refuge/juvenile-provisioning/饥饿觅食/混合植物生�1�7�位/食腐寻尸/同种攻击排除已并入�1�7�群体防御（半径10/每盟叄1�70.15/上限0.6，近戄1�7+捕猎双�1�7�道）是朄1�7大单步突破：seed155 刄1�7 183 送料/33 建成纪录，清道夫在高密度下复活，pack 空间熄1�7 0.46ↄ1�70.88〄1�7
+- 物种迁移机制（c02e5894+f46fc1c）：checkpoint 续训可引入新物种为移民种群（fresh NEAT），缺失槽位若磁盘有基因组则拒绝静默替换。seed157 实机验证：rabbit 作为笄1�7 8 物种注入 gen771 checkpoint，gen778 已全图分散（entropy 0.90/spread 93）�1�7�1�7
+- 边缘暴露荒原＄1�7556601c+18365ea）：margin15/drain0.05 已启用；edge push 后同步刷新洞穴状态�1�7�1�7
+
+**当前运行**：seed157 ecorabbit1（rabbit 移民+边缘暴露），gen772-795。建设在迁移初期偏弱＄1�74/1/0 送料）待观察是否恢复〄1�7
+
+**已知未解**＄1�7
+- 捕食耄1�7 corner_fraction 仍高（apex 0.62/ambush 0.54），边缘流失未�1�7�散；apex 样本仄1�7 800（接近灭绝边缘？＄1�7
+- 建设行为对环境扰动敏感，生�1�7�整合每加一层都有�1�7�应朄1�7
+- 小型物种镄1�7 episode 持续性仍是短杄1�7
+
+
+**seed157/158/159 续记＄1�72026-12-06 12:55＄1�7**＄1�7
+- seed157（rabbit移民+边缘暴露drain）：24仄1�7 153送料/30建成/382灄1�7/419存活；rabbit汄1�731ↄ1�747繁荣＄1�78物种共存〄1�7
+- seed158（同世界延续gen791-820）：29仄1�7 199送料/36建成；gen818 ep1 单episode建成3工地〄1�79类生牄1�7144个体同场（回攄1�7 pe_gen818_rabbit_replay.html 已发用户）�1�7�1�7
+- seed159（ecoedge1＄1�7 inward_push=2.0 弄1�7启）：测试中，目标�1�7�散边缘捕食者，gen819 checkpoint 续到 845。run目录 data/runs/protagonist_ctm_h256_ecoedge1〄1�7
+- 关键遗留：捕食�1�7�corner聚集、apex汄1�7=1近灭绝�1�7�建设仍有波动（gen819曄1�70/0）�1�7�1�7
+- 留言板本机桥不可用（local工具调用异常+用户机器断连）�1�7�1�7
+
+
+**seed159/160 续记＄1�72026-12-06 13:10＄1�7**＄1�7
+- seed159 ecoedge1（inward_push=2.0）：25仄1�7 238送料/45建成/350灄1�7/509存活—�1�7�历史新纪录。但内推未治好捕食�1�7�corner聚集（pack 0.59/ambush 0.57），原因：边缘猎物被削能，捕食�1�7�在边缘打猎是理性行为，物理推力无效。omnivore corner升至0.58待观察�1�7�rabbit仍最健康（ent0.95/汄1�740）�1�7�1�7
+- seed160 ecoedge2 运行中：gen843 checkpoint续到880，纯稳定性测试无新变量�1�7�run目录 data/runs/protagonist_ctm_h256_ecoedge2，日忄1�7 logs/ctm_h256_ecoedge2_seed160.log〄1�7
+- 注意教训：生成续训配置时甄1�7 runs_dir 名做全局文本替换会误伄1�7 resume_checkpoint_path（路径含同名目录），已犯三次；应整行正则替换各1�7 realpath 验证〄1�7
+- review 处理：BUG_cb43319dd_0001（seed159路径错误）已圄1�7 18b1693 修复〄1�7
+
+
+**seed161/162 续记＄1�72026-12-06 13:50＄1�7**＄1�7
+- seed161 econedge1（边缘暴露全关）＄1�725仄1�7 218送料/38建成/350火，建设保持纪录级�1�7�捕食�1�7�角落假设检验结果复杂：omnivore corner 0.58ↄ1�70.22-0.45 明显散开、pack entropy 升至0.77-0.78，但 ambush corner 反�1�7�升刄1�70.64-0.74—�1�7�伏击�1�7�的边缘/角落偏好可能本身就是生�1�7�位（守株待兔策略）而非病�1�7��1�7�结论：边缘自助餐假说部分成立，捕食者聚集是混合因素〄1�7
+- seed162 ecoscale1 运行中：世界仄1�7200m扩到260m＄1�71.7x面积），同checkpoint续到gen940，测试生态在更大世界是否保持。run目录 data/runs/protagonist_ctm_h256_ecoscale1〄1�7
+
+
+**seed162/163 续记＄1�72026-12-06 14:20＄1�7**＄1�7
+- seed162 ecoscale1＄1�7260m大世界，1.7x面积）：36仄1�7 245送料/36建成/508灄1�7/710存活—�1�7�生态成功迁移到大世界且建设速度未降。物种空间分散改善（apex corner 0.07/食草0.17/小采雄1�70.21/兄1�70.30）；拥挤主要是小世界artifact。回攄1�7 pe_gen938_bigworld_replay.html 已发用户〄1�7
+- seed163 ecoapex1 运行中：apex count 1->2/max_living 2->5，测试顶级捕食�1�7�能否恢复基因多样�1�7�（汄1�7=1无交叉多样�1�7�，NEAT失效）�1�7�run目录 data/runs/protagonist_ctm_h256_ecoapex1，目标gen975〄1�7
+- 注意＄1�7260m世界GPU利用率降臄1�782%左右（世界sim CPU瓶颈加剧）�1�7�1�7
+
+
+**seed163/164 续记＄1�72026-12-06 14:55）APEX 死亡螺旋破解**＄1�7
+- apex 灭绝根因是四层叠劄1�7 bug＄1�7(1)捕食者无 mate-seek＄1�7(2)威胁扫描未跳过自躄1�7/同种导致死代码；(3)apex 停止距离9>繁殖半径8＄1�7(4)朄1�7根本—�1�7�续训投攄1�7=min(汄1�7,上限)，池=1永远只刷1只，单身无法有�1�7�繁殄1�7=死亡螺旋〄1�7
+- 修复：捕食�1�7�1�7 mate-seek（apex半径180＄1�7+ 扫描排除自身同种 + local_radius 6.5 + 克隆补底机制（池<创始数时克隆补足，后代变异再多样化）+ fitness 按化身数平均（防克隆刷分）�1�7�1�7
+- seed163 结果：apex 汄1�7 1ↄ1�79 历史新高且持续增长；建设 258送料/45建成/521灄1�7/635存活=平历史纪录�1�7�1�735代�1�7�1�7
+- seed164 ecofoodweb1 运行中：gen971 续到 1010，观察完整食物网（含顶级捕食者）的长期调节效应�1�7�run目录 data/runs/protagonist_ctm_h256_ecofoodweb1〄1�7
+
+## 2026-12-06 ����ӿ���о�ת�� ���� ͨѶ���Խ�� + Χ��ѹ������
+
+### seed166��ecosignal1, gen1069��1094���������źż�˵�����
+
+- ʵ�鴦����signal_emit_reward 0.04��0��emit_energy_cost 0.01��0.02�����಻�䡣
+- �������������ȫ���䣨ÿ episode 7.4-9 ������12 ����ÿ tick ˫ͨ�����ͷ��䣩���� seed165 ���߳�ƽ��
+- ���ۣ�����+�ɱ���ǳ����ضԱ��������Ч�����ɱ�ռ�������벻�� 5% ѡ��ѹ�о���������Լ�����������Ư�Ƶ����͡�ͨѶӿ����Ҫ����������ṹ�����н����߽�������������������壩�����ɱ�·������·��
+- �����ջ񣺽��� 25 �� 212 ����/36 ���ɣ�ʷ����ǿ���ࡣ�����źŽ���ũ���رպ�ѡ��ѹ�����С�
+
+### Χ��ѹ�����ƣ�pack-hunt pressure��commit d5606af + b19c248��
+
+- ��ƣ�����ʳ�ݶ���Ե����˺����� 0.15����Ƥ�����ܺ�����Χ 8m ��ÿ��һֻ��ʳ�� +0.35������ 1.2����������ͬ�˱��ʣ����� solo �׳���ѹ��ʧЧ��review ©���޸�����
+- ��ѧ����������������ֻ�ò������ͳԲ�����
+- Ԥ���ѡһ������ֻ���(a) pack hunter ��������£Χ�ԣ�(b) ����������ĳ�С���
+- seed167��ecopackhunt1, gen1091��1125���ѿ��ܡ�
+
+### seed167��ecopackhunt1, gen1091��1124, 33 �����о����ռ��£�ɹ���ʱ��ͬ��δ��
+
+- ���Ϲ���ͬ���� vs ��ģ�ͣ�0.34-0.71������ 0.54��������������ʱ��Эͬδ����������
+- ���ռ����������仯���ܺ��� 8m ���� 2+ ֻ��ʳ�ߵĹ���ռ�� 20.8%��33.5%��3+ ֻ�Ĵ� 6.3%��18.9%����������Ⱥ���߾�Ⱥָ�� 0.57��0.38������ʳ�� 0.81��0.75������Ҳ��ʼ����Ӧ�ԣ���
+- ����δ�ܸ��ţ�279 ����/49 ���ɣ������¸ߡ�
+- �о����ۣ�ӿ����������ܣ���(1) ��֪ͨ��������ʳ���޷���֪"ͬ�����ڹ���������"��(2) �����ݶȡ����ѵ�λ��(3) ǰ�ÿռ�ṹ�����Ѿ�λ�������·���������н�ͬ�����ܺ������ܷ�Ӧ��Ϊ�����̼�����
+- 33 ��̫�̡�seed168��ecopackhunt2, gen1123��1200, 77 �����ܣ����������ܣ�����������ƽ���ᡣ���Բ�������һ�����ܺ���Χ��״̬��֪ͨ�������ۣ���ʳ�߻�������ã���
+
+### seed168��ecopackhunt2+3, gen1123��1199, 77 �����ܣ��о����ռ������̬������
+
+- β������ episode��2+ ��ʳ�����ܺ��� 8m �ڵĹ���ռ�� 15%��37%��49%��65% �������������� 21%����3+ Χ����� 33%������ 6%����
+- Ⱥ���߾�Ⱥָ�� 0.57�����գ���0.38��33������0.27/0.08��77�����������������ж���
+- ʱ��ͬ���� 0.54��0.67��������ȷ���Ǿ����ԡ���λ��ԭʼ�������ռ�����+������ͬ�������޷ֹ�/�л�֤�ݡ�
+- ����ʳ�ݾ�Ⱥ 0.81��0.71-0.81���������Ӧ���ڲ�ʳ�߲ࡣ
+- �����޸��ţ�packhunt ���ۼ� 600+ ����/120+ ���ɡ�
+- ���ߣ�����������seed169��ecopackhunt4, gen1199��1300, 101 �������ܹ۲��������Ǽ���������
+- ���̷��֣��üܹ�ѵ��Ϊ CPU ���أ�CTM ǰ���� CPU����GPU ���ٽ��� CfC batched �ߣ�VM 2 ������ƿ����
+
+### seed169-173��Χ���о�����л����뷽����������2026-12-06 ��ҹ��
+
+- seed169���ٴ�����֮ǰ�����������������������ͬ���� episode �ǲ�����������ʱ�����У�����ʵ���ۣ�210 ��ѹ����ʱ��Эͬδ�ȶ�������Ψһ�����ź��Ǵ���ʳ�� herd ��Ⱥ 0.81��0.67-0.74�������۽�ѵ�Ѽ�¼��
+- �ܶ�ʵ�� seed170���� max_living 6��16������� 7 �� 14��49 ��ը��
+- �ܺ��߼�л��ƣ�distress scream������������� capability������������ ch1 �ҽС�seed171 ���� 48 �����ҽ� 3000+/episode ����ʳ������Ӧ��
+- ����SignalPerception �޷����ԣ�ֻ��ǿ��+ʱ�䵼����������֪ƿ����ȷλ�á�
+- ����������ʵװ��DirectionalSignalPerception ��֪�źų��ݶȷ���׷��ʽ������������Ͽ��е� checkpoint ��״У�����أ�����Ǩ�� de novo���༭ checkpoint_state.toml �Ƴ� background_species ��Ŀ������������ƣ�ע�⣺�� checkpoint_state.toml ���� manifest.json����
+- seed173��ecodenovo1, gen1367��1420�������� lineage ���� + 8 �������ִ���������������ҡ���Χ��Э���������Ƿ��������ؼ��Ե���֤��
+
+### seed173-174������������ de novo ʵ�������о���2026-12-06 ����
+
+- ���벹����ƣ�padInputs��ʵװ����֤��append-only ��չ��Я�ϻ�������ѵ�����ÿ��� allow_checkpoint_input_padding Ĭ�Ϲرշ���λ��review �� finding ȫ�᰸��
+- seed173 de novo 52 ����8 ����ȫ�ʳ��92/Ⱥ��41/omnivore89/��49����herd �ؽ�����0.69�����ظ���+1����
+- �ҽ���Ӧ��δ���˼��� 4/4 episode �����룬������׷�Ի������ϸ��Թ��߼��飨5-20m �ų������ߣ���ЧӦ��ˮ��δ���㣺3/4 ������ֵ+0.05����1/4 ������ʵ���ۣ�΢������δ���ۡ�
+- �����۽�ѵ���ҽ���Ӧ��������ų������߱��ˣ�����׷�Է�����Ⱦ������
+- Χ���¼�����޴�һ episode 86% ������ 3+ ��ʳ���ڳ� vs ��һ 15%�����ȶ���
+- ���ǽ����� de novo ��������������10 episode 25 ���ϣ���
+- seed174��gen1419��1480����������ݶȣ���ѡ��ѹ���ڣ������Ӧ��������ǿ���������о��Լ��顣
+
+### seed174 �о� + �����ṹ������2026-12-06 ��ҹ��
+
+- �����ݶȼ������ԣ�60 �����Թ��߲ҽж��������ǿ��gen1418 ��ֵ delta +0.011 vs gen1478 +0.008����������������������������Ӧ��������ʵ����������֪��˵������
+- �ؼ��������ݣ����ｻսʱ����λ�� 1330-1890 tick����**��ս�ܳ����Թ����е���ʱ�����**��"����������"��˵�ų���
+- ��㶴�죺��������ͣ�ʳ��92/��49/С�ɼ�81������solo ���ֿɵõ�ʳ�ﵽ�����ǣ�����Χ��û�б߼ʼ�ֵ��**������ɱ����������**����С�����Ǽ���©������������solo����ʳ�߿���ֻ������/С�ɼ���
+- ���۶�Ӧ����Ȼ���������������ϡȱ��ɱ������ʱ�Ž�����
+- seed175��gen1479��1540���������ݶ���ʵ�飨base_mult 0.10��per_predator 0.50���������ⲻ���С����©�������ɾ������Ӧ��ר��ʳ�⡣��¼���������ÿ��һ�㹤�̣�"ӿ��"�͸�����š�
+
+### seed175 �����񻯣�ǿ�źŵ�δ���ۣ�2026-12-07 �賿��
+
+- gen1538-39 �Թ��߶��� delta��+0.173/+0.058/+0.191/+0.181����ǰ���־�ֵ�� +0.01��������ֵ���� 10 ������ before ֵ����Ϊ���Ƹ� delta���� gen1538 �� episode ����ֵ���㡢gen1539 ˫����������������Ҳ�����Ǹ���ѿ��
+- �ռ��ۼ��������ұ�¶�����������ҽк� 8 ����Դ 8m �ڲ�ʳ������������������ episode����������������+�����߸���ʹ��Դλ��ʧЧ����̬��Դ����������ɡ�
+- ���������ѳ�Ϊ���о���ƿ�������Ϊ׷��"�ܺ��ߵ�ǰλ��"����"�����ҽ� vs Զ���ҽ�"ͬ episode ���ա�
+- ��������ЧӦ�޷�����"��������"vs"�����仯"�����ϸ���ͬ�����޶��գ�������������
+- seed176��gen1539��1600�����飺���������/��ǿ��Ϊ�棬�������ж�������
+
+### �ҽ���Ӧ�������о������Խ����2026-12-07 �賿��
+
+- ������ʱ���������飨�ռ���ƣ��Թ��� 5-25m��׷���ܺ���ʵʱλ�á�ͬ����ǰ����գ���**ȫ�� 5 �� episode �� after-before delta ��Ϊ��**��-0.096 ~ -0.155�����ҽк��Թ��߶��ܺ��ߵĳ�����벻��������
+- ��ǰ�������Զ�����v1-v3 ���飩����֤���ǲ�������׷����Ⱦ�����������͡����λ�����**ͨѶ�����ĺ����������� 170+ ���������Խ��**��
+- �������� saga �Ľ�ѵ��(1) �����ų������� (2) ��̬��Դλ����Ч�������ƶ���(3) ��Ҫ������ǰ����� (4) �������飨Զ����/�޲ҽУ������١�v4 �Ǻϸ���ơ�
+- ʣ��δ������裺����©����С��������ͣ�pool 99-120��������ʱ��߶Ȳ��㡣ͨѶ����ʱ���ã�����û�ɱ���
+- �о������жϣ�ת�����и�ǿ����ķ���protagonist ���/�ֹ�������ר��ʳ����Ϊ���һ��ͨѶ��ʵ�顣
+
+### �������󣺼���©����Ԥ����2026-12-07��
+
+- gen1539 ��������Ⱥ���߹���Ŀ�� omnivore 22004 >> herb 13469 > smallforg 4333 > rabbit 2464��**Ⱥ��������������û��Χ�Լӳɵ���ʳ����**������������ֻ���Ǵ���ʳ�ݣ�archetype 1��������ʳ�ֶ��������������岶ʳѹ������Ŀ�ꡣ
+- С������©�����ڵ���С��rabbit 2464���������ļ���©������ʳ���
+- ����ϵ����˲飺�����������ˢ����ʵ����"�ڼ������"�����Ǵ�վλ������������>�����ԣ��� 12 �˵�һӪ�ؽṹ��ע�����˻�ˢ�������컯�ṹ��Ҫ pairwise �����¼���ܲ�����hostility ͨ���ɾ������˺���������
+- herd ���ܼ������������/��Ե���ܻ�Ƶ������Բ�һ�£�+0.198/-0.072������������δ֤ʵ��
+- ��һ������жϣ�Χ�Լӳɸ�Ϊ��������������Խ�� solo �ͷ�Խ�أ����ú�������������������ϵ�ϳ��������ǵ�һ���֡�
+
+### seed176-177��ͨѶ�߹ر� + ����©���������ԣ�2026-12-07 ���磩
+
+- seed176 ���飺v4 ����ȫ 4 episode ǿ����-0.14~-0.23�����ҽ���Ӧ����ȷ�ϲ����ڣ�ͨѶ��������ʽ�رմ浵��
+- seed177 ©�����飺��ʳ���� 22��8 ��Ⱥ�Թ����ṹ��Ԥ��ת�ƣ�omni 22004��697��herb ���� 10771 ����������**������ָ�귴���½�**��proximity exploitation 26%/13%��vs ��ǰ��ֵ 68-90%����3+ Χ�� 2-4% ���ڶ��ա�
+- ���ۣ�**����ϡȱ/ʳ��ת��Ҳ����������**��250+ ����ѹ��/����/ͨѶ/ϡȱȫ����ƣ��������Ծ�δӿ�֡�
+- ���ۺϣ����������޷� bootstrap ��������Ϊϵͳ�����ﲻ��Ч���ݡ���solo ׷���ɹ����Ѿ����ߣ�Э��û�б߼ʻر���ʣ��Ψһδ������裺**����/Χ�¶���ѧ**��solo ׷������������Ҫ������ֻ�а�Χ�ܶ½�ʱЭ��������ʵ�ر��������»���ʵ�֡�
+- seed178��gen1659��1740����ͬ��������������ϡȱѡ�� regime �Ƿ���Ҫ��������ʱ�䡣
+- ��ѡ�о����ģ����ݶ���ѧ����ʵ�֣���߼�ֵ����pairwise ������protagonist �ṹ�ֻ�����herd �����ϸ���顣
+
+### seed179������ѹ��ʵ�飨���ļ�˵���飬2026-12-07��
+
+- ��������ʽ���ݻ��ƣ����� burst��ȫ�� 0.4s���� rest������ 2.5s������84% ʱ�侲ֹ�� solo ��׷�ϵ�����ԭ��burst �������ٶ�(1.8��1.7��3.06)>��(2.0)����̫�̡�
+- �ؼ����ۣ�Χ�»ر��ڼ������Ѿ����ڣ����ܷ����ϵ����أ����� burst �������������룬solo �����ٽӴ���**������ȱ����"�����޷��������� solo ׷��"**��
+- seed179 �����ʵ�飺burst_s 0.4��1.0��rest_s 2.5��1.2��������󲿷�ʱ���ڿ�������̬��Ԥ�⣺solo ׷��ʧ����������ʳ�߼���ѹ����Э��Χ�²�����ʵ�ر������գ�����̫���ܡ���ʳ�������tightrope����
+- �о�ָ�꣺��սʱ���ֲ����� + pack proximity exploitation + ��ʳ�߳ش�
+- seed178 �� gen1719 ��ֹ��60 ��ϡȱ regime ��������Ϊ����ʵ����ߣ���
+
+### seed179 ����ѹ������ + 300���ܸ��̣�2026-12-07��
+
+- review ץ�����ü� bug������ʽ���ݴ�δ���ã�Ĭ�� false�������� seed179 ���ܣ��޸������ܡ�
+- seed179 �о���proximity exploitation 15.6%/4.9% ������������ʳ�߳� 46 �ȶ���û����ѹ������������ѹ��Ҳû�в���������
+- **300+ ����ϵ���ȫ������**��Χ��ѹ��/�ܶ�/ͨѶ+��������/������/����ϡȱ/����ѹ����"��Ҫ����ʱ��"�ǲ���֤α��ڣ��ܾ������������͡�
+- ս�Ը������жϣ�ƿ�����ܲ��ǻ�������**��֪**����NEAT ��Ӧʽ�����޷����������ƻ���ע�⣺�ܺ���-��ս��֪ͨ����ʵ��δ�Թ����ҽ��Ǳ��������źţ��뾫ȷ��ս״̬��ͬ������ padInputs ����������չ�ɱ��轵�������ǻ��������һ���ͳɱ�ʵ�顣
+- ���ѡ��ת�������ߣ�CTM ѭ�����������֪���ḻ���������������Խ��� 8.0 ��δ������һ�Ρ�����֪������õĵط�����Ҳ������Ϸ��
+- seed180��gen1779��1860�������� regime ����������������������ת��Ϊ��һ������ʵ�鱣����������ԡ�
+
+### seed181��Χ����ѧʵ�顪����ǿ���ۺ�ѡ��2026-12-07 ���磩
+
+- �ؼ����Ʒ��֣��������ݷ���ֻ��**�����в**������������Χʱ�������в�ķ������ܣ���ȱ�����ѣ�**Χ���ڼ�����û���κλر�**������ 300 ����������ܵ����ԭ��
+- �������������ʵ�֣�flee_vector_sum�������ݷ���=������в��������Ȩ����֮�ͣ�������вʸ��������**����Χ���ﾻ�����ٶ�̮��**���������β������������֪������solo ׷������Ӱ�죨2m ����вȫ�٣���
+- ����Ψһ�ܸ�Э���ṩֱ�ӱ߼ʻر��Ľṹ����Χ�½� vs solo ׷����ǰ��ϵ������Զ����ܹ�����"Χ���޻ر�ʱ����������"��
+- seed181��gen1779��1860��������������ͬ�Ļ����Ͻ������ݼ��Ρ��о�ָ�꣺Χ��ʱ����ɹ��ʡ�proximity exploitation��pack �ؽ����ȡ�

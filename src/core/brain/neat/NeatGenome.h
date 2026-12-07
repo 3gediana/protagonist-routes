@@ -45,6 +45,13 @@ public:
     bool hasConnection(NodeId from, NodeId to) const;
     const ConnectionGene* findConnection(InnovationId innovation_id) const;
 
+    // Pads the input layer for append-only perception extensions: inserts
+    // extra unconnected input nodes with contiguous ids right after the
+    // existing inputs, shifting all non-input node ids (and their connection
+    // endpoint references) up by the same amount. Uniform across a population
+    // pool, so crossover semantics are preserved.
+    void padInputs(std::size_t extra_inputs);
+
     std::vector<NodeId> inputNodeIds() const;
     std::vector<NodeId> outputNodeIds() const;
 

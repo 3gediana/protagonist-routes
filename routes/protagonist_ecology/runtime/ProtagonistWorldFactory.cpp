@@ -14,6 +14,7 @@
 #include "core/world/layers/WeatherLayer.h"
 #include "world/BaseLayer.h"
 #include "world/CampfireLayer.h"
+#include "world/EdgeExposureLayer.h"
 #include "world/TerritoryMarkLayer.h"
 #include "world/InterventionDirectorLayer.h"
 #include "world/BackgroundMemoryLayer.h"
@@ -167,6 +168,15 @@ std::unique_ptr<World2D> createBootstrapWorld(const ProtagonistEcologyConfig& co
         world->addLayer(std::make_unique<TerrainLayer>(config.world_size, config.terrain));
     }
 
+    if (config.edge_exposure.enabled) {
+        world->addLayer(std::make_unique<EdgeExposureLayer>(EdgeExposureLayer::Coefficients{
+            .margin = config.edge_exposure.margin,
+            .energy_drain_per_second = config.edge_exposure.energy_drain_per_second,
+            .inward_push_per_second = config.edge_exposure.inward_push_per_second,
+            .push_predators = config.edge_exposure.push_predators,
+        }));
+    }
+
     if (config.base.enabled) {
         world->addLayer(std::make_unique<BaseLayer>(
             config.base.center,
@@ -268,7 +278,8 @@ std::unique_ptr<World2D> createBootstrapWorld(const ProtagonistEcologyConfig& co
             config.worksite.required_stones,
             config.worksite.assembly_rate,
             config.worksite.shelter_energy_bonus,
-            config.random_seed + 903);
+            config.random_seed + 903,
+            config.protagonist.building_type_choice_enabled);
         // L5 R2: building type distribution (default: all Wall).
         worksite_layer->setBuildingTypeWeights(
             config.worksite.type_dist_wall,

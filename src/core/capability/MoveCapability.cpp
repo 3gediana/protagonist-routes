@@ -151,6 +151,9 @@ void MoveCapability::apply(IAgent& agent, IWorld& world, std::span<const float> 
                                            world.currentTimeSeconds()});
 
     if (auto* concrete = dynamic_cast<Agent*>(&agent)) {
+        concrete->setAerial(aerial_);
+        concrete->setInCave(terrain != nullptr && !aerial_
+                            && terrain->inCave(next_position.x, next_position.y));
         const float cell_width = world_size.x / static_cast<float>(exploration_grid_size_);
         const float cell_height = world_size.y / static_cast<float>(exploration_grid_size_);
         const std::size_t cell_x = std::min(exploration_grid_size_ - 1,

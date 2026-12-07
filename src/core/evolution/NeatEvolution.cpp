@@ -176,7 +176,9 @@ std::vector<std::unique_ptr<IGenome>> NeatEvolution::reproduce(
         return *best;
     };
 
-    for (auto& species_state : species_states) {
+    std::vector<std::size_t> species_produced(species_states.size(), 0);
+    for (std::size_t species_index = 0; species_index < species_states.size(); ++species_index) {
+        auto& species_state = species_states[species_index];
         if (species_state.spawn_count == 0 || species_state.members.empty()) {
             continue;
         }
@@ -216,6 +218,7 @@ std::vector<std::unique_ptr<IGenome>> NeatEvolution::reproduce(
             validateGenomeStructure(child, "post_mutation");
             next_generation.push_back(std::make_unique<NeatGenome>(std::move(child)));
         }
+        species_produced[species_index] = species_state.spawn_count;
     }
 
     if (next_generation.size() > evaluated.size()) {
@@ -223,10 +226,38 @@ std::vector<std::unique_ptr<IGenome>> NeatEvolution::reproduce(
     }
 
     while (next_generation.size() < evaluated.size()) {
-        const auto best_it = std::max_element(evaluated.begin(), evaluated.end(), [](const auto& lhs, const auto& rhs) {
-            return betterIndividual(rhs, lhs);
-        });
-        const auto* genome = findGenome(current_genomes, best_it->genome_id);
+        // Cap-aware backfill: cloning the global best would bypass the spawn
+        // quota, so prefer the best species still below its cap.
+        const IGenome* genome = nullptr;
+        if (max_species_spawn_fraction_ < 1.0 && species_states.size() > 1) {
+            const std::size_t min_feasible_cap =
+                (evaluated.size() + species_states.size() - 1) / species_states.size();
+            const std::size_t cap = std::max<std::size_t>(
+                min_feasible_cap,
+                static_cast<std::size_t>(std::floor(evaluated.size() * max_species_spawn_fraction_)));
+            std::vector<std::size_t> order(species_states.size());
+            std::iota(order.begin(), order.end(), 0);
+            std::sort(order.begin(), order.end(), [&](std::size_t lhs, std::size_t rhs) {
+                return species_states[lhs].adjusted_total_fitness > species_states[rhs].adjusted_total_fitness;
+            });
+            for (const auto index : order) {
+                const auto& state = species_states[index];
+                if (state.members.empty() || species_produced[index] >= cap) {
+                    continue;
+                }
+                genome = findGenome(current_genomes, state.members.front().genome_id);
+                if (genome != nullptr) {
+                    species_produced[index] += 1;
+                    break;
+                }
+            }
+        }
+        if (genome == nullptr) {
+            const auto best_it = std::max_element(evaluated.begin(), evaluated.end(), [](const auto& lhs, const auto& rhs) {
+                return betterIndividual(rhs, lhs);
+            });
+            genome = findGenome(current_genomes, best_it->genome_id);
+        }
         if (genome == nullptr) {
             throw std::runtime_error("Best genome not found while backfilling population");
         }
@@ -365,6 +396,10 @@ std::vector<NeatEvolution::SpeciesState> NeatEvolution::buildSpeciesStates(
     return states;
 }
 
+void NeatEvolution::setMaxSpeciesSpawnFraction(double fraction) {
+    max_species_spawn_fraction_ = std::clamp(fraction, 0.0, 1.0);
+}
+
 std::vector<std::size_t> NeatEvolution::allocateSpawnCounts(const std::vector<SpeciesState>& species,
                                                             std::size_t population_size) const {
     std::vector<std::size_t> counts(species.size(), 0);
@@ -435,6 +470,62 @@ std::vector<std::size_t> NeatEvolution::allocateSpawnCounts(const std::vector<Sp
         }
         --count;
         --allocated;
+    }
+
+    if (max_species_spawn_fraction_ < 1.0 && species.size() > 1) {
+        // The cap must stay feasible: with S species the smallest cap that can
+        // still fill the population is ceil(population_size / S). Otherwise the
+        // shortfall would be backfilled by elite cloning, bypassing the quota.
+        const std::size_t min_feasible_cap =
+            (population_size + species.size() - 1) / species.size();
+        const std::size_t cap = std::max<std::size_t>(
+            min_feasible_cap,
+            static_cast<std::size_t>(std::floor(population_size * max_species_spawn_fraction_)));
+        for (int pass = 0; pass < 8; ++pass) {
+            std::size_t excess = 0;
+            for (auto& count : counts) {
+                if (count > cap) {
+                    excess += count - cap;
+                    count = cap;
+                }
+            }
+            if (excess == 0) {
+                break;
+            }
+            // Round-robin redistribution over species below the cap, sorted by
+            // adjusted fitness descending so fitter species are served first but
+            // no species receives the entire rounding remainder.
+            std::vector<std::size_t> receivers;
+            for (std::size_t i = 0; i < counts.size(); ++i) {
+                if (counts[i] < cap) {
+                    receivers.push_back(i);
+                }
+            }
+            if (receivers.empty()) {
+                break;
+            }
+            std::sort(receivers.begin(), receivers.end(), [&](std::size_t lhs, std::size_t rhs) {
+                return species[lhs].adjusted_total_fitness > species[rhs].adjusted_total_fitness;
+            });
+            std::size_t redistributed = 0;
+            bool progress = true;
+            while (redistributed < excess && progress) {
+                progress = false;
+                for (const auto i : receivers) {
+                    if (redistributed >= excess) {
+                        break;
+                    }
+                    if (counts[i] < cap) {
+                        ++counts[i];
+                        ++redistributed;
+                        progress = true;
+                    }
+                }
+            }
+            if (!progress && redistributed == 0) {
+                break;
+            }
+        }
     }
 
     return counts;
