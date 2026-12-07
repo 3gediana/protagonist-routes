@@ -420,27 +420,29 @@ std::vector<std::unique_ptr<IGenome>> ProtagonistEvolution::reproduceFromArchive
     // lineage from immediately erasing migration-derived variation.
     const bool in_init_phase = current_generation < init_generations;
     if (!in_init_phase && genetic_novelty_quota_ > 0.0) {
-        std::vector<const ProtagonistGenome*> current;
+        std::vector<const ProtagonistGenome*> all_current;
+        std::vector<const ProtagonistGenome*> candidates;
         for (IGenome* genome : current_genomes) {
             const auto* protagonist = dynamic_cast<const ProtagonistGenome*>(genome);
             if (protagonist == nullptr) continue;
+            all_current.push_back(protagonist);
             const bool already_archive_elite = std::any_of(
                 valid_archive_elites.begin(), valid_archive_elites.end(),
                 [&](const ProtagonistGenome* elite) { return elite->id() == protagonist->id(); });
             if (!already_archive_elite) {
-                current.push_back(protagonist);
+                candidates.push_back(protagonist);
             }
         }
         std::vector<std::pair<double, const ProtagonistGenome*>> novelty;
-        for (std::size_t i = 0; i < current.size(); ++i) {
+        for (const ProtagonistGenome* candidate : candidates) {
             double distance = 0.0;
             std::size_t comparisons = 0;
-            for (std::size_t j = 0; j < current.size(); ++j) {
-                if (i == j) continue;
-                distance += 1.0 - decisionWeightCosine(*current[i], *current[j]);
+            for (const ProtagonistGenome* other : all_current) {
+                if (other == candidate) continue;
+                distance += 1.0 - decisionWeightCosine(*candidate, *other);
                 ++comparisons;
             }
-            novelty.push_back({comparisons == 0 ? 0.0 : distance / comparisons, current[i]});
+            novelty.push_back({comparisons == 0 ? 0.0 : distance / comparisons, candidate});
         }
         std::sort(novelty.begin(), novelty.end(), [](const auto& lhs, const auto& rhs) {
             return lhs.first > rhs.first;
