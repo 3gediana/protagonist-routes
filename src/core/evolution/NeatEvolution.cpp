@@ -442,8 +442,14 @@ std::vector<std::size_t> NeatEvolution::allocateSpawnCounts(const std::vector<Sp
     }
 
     if (max_species_spawn_fraction_ < 1.0 && species.size() > 1) {
+        // The cap must stay feasible: with S species the smallest cap that can
+        // still fill the population is ceil(population_size / S). Otherwise the
+        // shortfall would be backfilled by elite cloning, bypassing the quota.
+        const std::size_t min_feasible_cap =
+            (population_size + species.size() - 1) / species.size();
         const std::size_t cap = std::max<std::size_t>(
-            1, static_cast<std::size_t>(std::floor(population_size * max_species_spawn_fraction_)));
+            min_feasible_cap,
+            static_cast<std::size_t>(std::floor(population_size * max_species_spawn_fraction_)));
         for (int pass = 0; pass < 8; ++pass) {
             std::size_t excess = 0;
             for (auto& count : counts) {
@@ -455,41 +461,37 @@ std::vector<std::size_t> NeatEvolution::allocateSpawnCounts(const std::vector<Sp
             if (excess == 0) {
                 break;
             }
+            // Round-robin redistribution over species below the cap, sorted by
+            // adjusted fitness descending so fitter species are served first but
+            // no species receives the entire rounding remainder.
             std::vector<std::size_t> receivers;
             for (std::size_t i = 0; i < counts.size(); ++i) {
-                if (counts[i] < cap && species[i].adjusted_total_fitness > 0.0) {
+                if (counts[i] < cap) {
                     receivers.push_back(i);
-                }
-            }
-            if (receivers.empty()) {
-                for (std::size_t i = 0; i < counts.size(); ++i) {
-                    if (counts[i] < cap) {
-                        receivers.push_back(i);
-                    }
                 }
             }
             if (receivers.empty()) {
                 break;
             }
-            double total_receiver_fitness = 0.0;
-            for (const auto i : receivers) {
-                total_receiver_fitness += species[i].adjusted_total_fitness;
-            }
+            std::sort(receivers.begin(), receivers.end(), [&](std::size_t lhs, std::size_t rhs) {
+                return species[lhs].adjusted_total_fitness > species[rhs].adjusted_total_fitness;
+            });
             std::size_t redistributed = 0;
-            for (std::size_t r = 0; r < receivers.size() && redistributed < excess; ++r) {
-                const auto i = receivers[r];
-                double share = total_receiver_fitness > 0.0
-                    ? species[i].adjusted_total_fitness / total_receiver_fitness
-                    : 1.0 / static_cast<double>(receivers.size());
-                std::size_t grant = static_cast<std::size_t>(std::floor(excess * share));
-                if (r == receivers.size() - 1) {
-                    grant = excess - redistributed;
+            bool progress = true;
+            while (redistributed < excess && progress) {
+                progress = false;
+                for (const auto i : receivers) {
+                    if (redistributed >= excess) {
+                        break;
+                    }
+                    if (counts[i] < cap) {
+                        ++counts[i];
+                        ++redistributed;
+                        progress = true;
+                    }
                 }
-                grant = std::min(grant, cap - counts[i]);
-                counts[i] += grant;
-                redistributed += grant;
             }
-            if (redistributed == 0) {
+            if (!progress && redistributed == 0) {
                 break;
             }
         }
