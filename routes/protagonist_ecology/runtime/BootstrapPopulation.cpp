@@ -1576,8 +1576,12 @@ std::unique_ptr<Agent> makeChildFromParents(const Agent& parent_a,
     if (archetype == SpeciesArchetype::Protagonist) {
         if (!config.population.protagonist_inworld_reproduction_enabled) return nullptr;
 
-        const Agent& src = (parent_a.fitness() >= parent_b.fitness()) ? parent_a : parent_b;
-        const IGenome* src_genome = src.genomeArchive();
+        const Agent* src = &(parent_a.fitness() >= parent_b.fitness() ? parent_a : parent_b);
+        if (config.population.protagonist_inworld_inheritance_mode == "random_parent_clone") {
+            std::uniform_int_distribution<int> parent_pick(0, 1);
+            src = parent_pick(rng) == 0 ? &parent_a : &parent_b;
+        }
+        const IGenome* src_genome = src->genomeArchive();
         if (src_genome == nullptr) return nullptr;
 
         auto child_genome_base = src_genome->clone();

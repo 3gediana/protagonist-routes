@@ -304,6 +304,11 @@ struct DiseaseConfig {
 struct PopulationConfig {
     bool enabled{true};
     bool protagonist_inworld_reproduction_enabled{false};
+    // In-world protagonist inheritance semantics. "fitter_clone" is the
+    // legacy bridge (clone the fitter parent); "random_parent_clone" keeps
+    // the same clonal mutation bridge but chooses the genetic parent uniformly,
+    // so both parents paying reproduction cost have nonzero expected genetic return.
+    std::string protagonist_inworld_inheritance_mode{"fitter_clone"};
     SimTimeSeconds reproduction_check_interval{5.0};
     float reproduction_radius{8.0f};
     float reproduction_min_energy{60.0f};
