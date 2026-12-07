@@ -58,7 +58,9 @@ struct TerrainModified    { AgentId id; Vec2 pos; float dig; float build; };
 struct AgentEmittedSignal { AgentId id; Vec2 pos; std::uint8_t channel; float intensity; };
 
 // ---- F-FIGHT ----
-struct AgentAttacked      { AgentId attacker; AgentId victim; float damage; };
+// AgentAttacked source_kind: 0=legacy/unknown, 1=direct melee,
+// 2=predator threshold hunt, 3=protagonist threshold hunt, 4=thrown projectile.
+struct AgentAttacked      { AgentId attacker; AgentId victim; float damage; Vec2 attacker_pos; Vec2 victim_pos; bool has_positions{false}; std::uint8_t source_kind{0}; };
 struct AgentFled          { AgentId id; Vec2 from; Vec2 to; float intensity; };
 
 // ---- F-TOOL ----
@@ -101,5 +103,8 @@ struct WorksiteMaterialDeposited { AgentId depositor; std::size_t worksite_id; s
 // (already weighted by cooperation_weight). Lets trace analyzers
 // reconstruct who got credited for what without re-running the simulation.
 struct CreditAssigned     { AgentId recipient; std::uint8_t source_kind; std::uint64_t source_id; float share; float reward; };
+// AgentSocialAction: action 0=feed-kin, 1=mark-territory, 2=evict-intruder.
+// target is zero for mark-territory or failed attempts with no valid target.
+struct AgentSocialAction { AgentId actor; AgentId target; std::uint8_t action; bool success; float amount; float relatedness; Vec2 actor_pos; Vec2 target_pos; float actor_energy_before; float target_energy_before; };
 
 }  // namespace neuro::events

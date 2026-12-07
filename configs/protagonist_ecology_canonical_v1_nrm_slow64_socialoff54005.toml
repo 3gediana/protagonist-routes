@@ -1,0 +1,405 @@
+# Provisional CANONICAL_CORE_V1 substrate for board review.
+# Fixed-world candidate assembled from round-3 convergence values. The only
+# intentional difference between the socialon/socialoff experiment arms is
+# population.protagonist.social_memory_writes_enabled.
+
+[runtime]
+random_seed = 54005
+resume_checkpoint_path = ""
+log_level = "info"
+preview_ticks = 1
+world_role = "train"
+scenario_name = "canonical_v1_nrm_slow64_socialoff54005"
+
+[output]
+runs_dir = "runs/canonical_v1_nrm_slow64_socialoff54005"
+
+[world]
+size = [220.0, 220.0]
+density_auto_scale = false
+density_reference_size = [220.0, 220.0]
+
+[world.terrain]
+enabled = true
+height_scale = 30.0
+slope_resistance = 0.38
+cave_density = 0.04
+cave_shelter_factor = 0.50
+min_velocity_factor = 0.18
+seed = 91
+grid_resolution = 128
+perlin_frequency = 3.8
+perlin_persistence = 0.48
+perlin_octaves = 4
+
+[world.resources]
+count = 145
+amount = 18.0
+respawn_ticks = 14
+dynamic = true
+regen_rate = 0.20
+terrain_adjustment_enabled = true
+spatial_niches_enabled = true
+
+[world.resources.plant_weights]
+grass = 0.45
+browse = 0.35
+fruit = 0.20
+
+[world.signal]
+enabled = true
+protagonist_emit_cost = 0.03
+channels = 2
+grid_resolution = 64
+decay_rate = 0.05
+diffusion_rate = 0.08
+
+[world.objects]
+enabled = true
+count = 62
+damping = 0.9
+initial_stone_count = 20
+pickup_energy_cost = 0.25
+drop_energy_cost = 0.10
+action_cooldown_seconds = 0.5
+
+[world.base]
+enabled = true
+center_x = 60.0
+center_y = 100.0
+radius = 18.0
+stockpile_radius = 12.0
+nest_radius = 10.0
+stockpile_offset = 14.0
+nest_offset = -12.0
+
+[world.nursery]
+enabled = true
+deposit_energy_bonus = 0.0
+deposit_fitness_bonus = 2.0
+stockpile_snap_radius = 6.0
+
+# Canonical-core excludes scaffolded supply/progression resource events.
+[world.nursery_supply]
+enabled = false
+
+[world.campfire]
+enabled = true
+count = 3
+spawn_radius = 24.0
+warmth_radius = 11.0
+danger_radius = 3.5
+warmth_energy_bonus = 0.05
+danger_damage = 0.40
+
+[world.water]
+enabled = true
+source_count = 3
+spawn_radius_min = 18.0
+spawn_radius_max = 45.0
+source_radius = 5.0
+drink_radius = 3.5
+drink_rate = 26.0
+
+[world.survival]
+enabled = true
+max_health = 100.0
+max_hydration = 100.0
+initial_health_ratio = 1.0
+initial_hydration_ratio = 0.75
+hydration_decay_per_tick = 0.045
+dehydration_threshold_ratio = 0.32
+dehydration_damage_per_tick = 0.12
+fire_health_damage_per_tick = 0.40
+warmth_recovery_per_tick = 0.06
+nest_recovery_per_tick = 0.10
+injured_threshold_ratio = 0.45
+
+[world.tree]
+enabled = true
+count = 42
+spawn_radius_min = 16.0
+spawn_radius_max = 55.0
+trunk_radius = 2.5
+max_integrity = 16.0
+wood_yield = 3
+regrow_ticks = 220
+
+[world.worksite]
+enabled = true
+count = 10
+spawn_radius = 90.0
+interaction_radius = 6.0
+required_sticks = 2
+required_stones = 1
+assembly_rate = 0.20
+passive_absorption_enabled = false
+preactivate = true
+type_dist_wall = 0.30
+type_dist_shelter = 0.20
+type_dist_storage = 0.30
+type_dist_lookout = 0.20
+shelter_energy_bonus = 0.03
+direction_cue_duration_seconds = 0.0
+
+# No synchronized intervention spawning or progression unlock events in canonical-core.
+[world.intervention]
+enabled = false
+
+[world.progression]
+enabled = false
+
+# Edge pressure is exponential inward repulsion, with no hard cutoff and no
+# energy-drain badlands term. Strength/scale are provisional pending board signoff.
+[world.edge_exposure]
+enabled = true
+margin = 20.0
+energy_drain_per_second = 0.0
+inward_push_per_second = 2.0
+push_decay_scale = 8.0
+push_predators = true
+
+[world.prey]
+large_herbivore_damage_threshold = 20.0
+two_stage_flee = true
+multi_threat_flee = true
+burst_s = 1.0
+rest_s = 1.2
+
+[world.population]
+enabled = true
+protagonist_inworld_reproduction_enabled = true
+protagonist_inworld_inheritance_mode = "uniform_recombination"
+reproduction_check_interval = 10.0
+reproduction_radius = 8.0
+reproduction_min_energy = 40.0
+reproduction_energy_cost = 12.0
+juvenile_initial_energy = 45.0
+reproduction_cooldown_sec = 45.0
+juvenile_initial_cooldown_sec = 90.0
+elder_extra_mortality_per_sec = 0.0005
+max_living_agents = 230
+species_carrying_capacity_multiplier = 3.0
+max_spawns_per_tick = 6
+max_age_protagonist     = 2400.0
+max_age_large_herbivore = 1800.0
+max_age_small_forager   = 900.0
+max_age_apex_predator   = 2400.0
+max_age_pack_hunter     = 1500.0
+max_age_ambush_predator = 1500.0
+max_age_scavenger       = 1200.0
+max_age_omnivore        = 1500.0
+group_defense_radius = 10.0
+group_defense_per_ally = 0.15
+group_defense_max_reduction = 0.60
+pack_hunt_radius = 8.0
+pack_hunt_base_mult = 0.10
+pack_hunt_per_predator = 0.50
+pack_hunt_max_mult = 1.2
+
+[population.protagonist]
+memory_cognition_enabled = true
+social_memory_writes_enabled = false
+social_memory_perception_enabled = false
+count = 24
+hidden_dim = 512
+memory_cells = 48
+action_dim = 17
+hunt_radius = 8.0
+hunt_damage = 10.0
+hunt_energy_gain = 6.0
+hunt_cost = 0.02
+hunt_toughness_energy_gain_coefficient = 1.0
+hunt_share_threshold_energy = true
+hunt_threshold_wound_payoff = true
+throw_skip_protagonist_targets = true
+throw_skip_large_herbivore_targets = true
+hunger_forage_seek_enabled = true
+hunger_forage_sense_radius = 55.0
+hunger_forage_seek_speed = 0.75
+hunger_forage_energy_threshold = 45.0
+mate_seek_enabled = true
+chop_progress_reward = 0.0
+goal_manager_enabled = false
+
+[population.background]
+kind_aware_food_perception_enabled = true
+border_perception_enabled = true
+cave_refuge_seek_enabled = true
+mate_seek_enabled = true
+prey_seek_enabled = true
+prey_seek_sense_radius = 45.0
+juvenile_forage_seek_enabled = true
+predator_sense_radius_scale = 2.0
+hidden_dim = 32
+
+[[population.background.species]]
+archetype = "large_herbivore"
+count = 12
+max_living = 35
+
+[[population.background.species]]
+archetype = "small_forager"
+count = 10
+max_living = 30
+
+[[population.background.species]]
+archetype = "apex_predator"
+count = 1
+max_living = 3
+
+[[population.background.species]]
+archetype = "pack_hunter"
+count = 3
+max_living = 25
+
+[[population.background.species]]
+archetype = "ambush_predator"
+count = 1
+max_living = 4
+
+[[population.background.species]]
+archetype = "scavenger"
+count = 5
+max_living = 15
+
+[[population.background.species]]
+archetype = "omnivore"
+count = 8
+max_living = 30
+
+[evolution]
+generations = 40
+episode_ticks = 450
+episodes_per_generation = 2
+num_threads = 2
+checkpoint_every = 5
+protagonist_environment_perception_enabled = true
+protagonist_rhythm_perception_enabled = true
+protagonist_warmth_drive_enabled = true
+protagonist_unified_encoding_enabled = true
+protagonist_fov_enabled = true
+fov_anneal_start_gen = 0.0
+fov_anneal_end_gen = 20.0
+fov_start_half_angle_deg = 180.0
+fov_end_half_angle_deg = 90.0
+fov_occlusion_enabled = true
+task_template_dynamic_weight = false
+task_template_hard_first_generations = 0
+
+[evolution.neat]
+add_node_rate = 0.04
+add_connection_rate = 0.10
+toggle_connection_rate = 0.02
+add_modulatory_rate = 0.005
+target_species_count = 10
+compatibility_threshold_adjustment_rate = 0.1
+compatibility_threshold_min = 0.5
+compatibility_threshold_max = 10.0
+
+[evolution.selection]
+elite_ratio = 0.20
+mutate_elites = true
+genetic_novelty_quota = 0.25
+tournament_size = 3
+
+[evolution.mutation]
+self_adaptive = true
+initial_sigma = 0.10
+sigma_learning_rate = 0.05
+sigma_min = 0.001
+sigma_max = 2.0
+
+[evolution.me_neat]
+enabled = true
+chops_bin_size = 5
+workcraft_bin_size = 1
+max_bins = 5
+hunt_bin_size = 1
+hunt_max_bins = 5
+cvt_enabled = true
+cvt_num_centroids = 96
+cvt_samples_per_centroid = 100
+cvt_kmeans_iters = 32
+lifetime_archive_enabled = true
+non_elite_weight = 0.05
+archive_breeding = true
+init_generations = 4
+
+# Outcome-level reward boundary: survival/food acquired/material delivery/
+# construction completion/hunt outcomes only. Dense proximity, approach,
+# signal, cooperation, goal-process, and attack shaping are zero.
+[reward]
+approach_tree_reward = 0.0
+repertoire_bonus = 0.0
+drive_weight = 0.0
+outcome_weight = 1.0
+survival_weight = 0.3
+food_weight = 3.0
+intrinsic_weight = 0.0
+combat_weight = 1.0
+cooperation_weight = 1.0
+communication_weight = 0.0
+worksite_proximity_reward = 0.0
+worksite_material_deposit_reward = 4.0
+worksite_completion_reward = 100.0
+storage_deposit_reward = 3.0
+object_drop_penalty = 0.0
+approach_worksite_reward = 0.0
+social_proximity_reward = 0.0
+social_proximity_radius = 6.0
+signal_emit_reward = 0.0
+signal_emit_companion_radius = 12.0
+signal_co_attendance_reward = 0.0
+signal_co_attendance_radius = 8.0
+signal_co_attendance_window = 40
+signal_response_reward = 0.0
+signal_response_dense_reward = 0.0
+signal_response_share_reward = 0.0
+joint_hunt_reward = 0.0
+joint_hunt_radius = 10.0
+
+[reward.goal_completion]
+explore = 0.0
+find_water = 0.0
+find_food = 0.0
+gather_stick = 0.0
+gather_stone = 0.0
+chop_tree = 0.0
+build_worksite = 0.0
+craft_weapon = 0.0
+hunt = 0.0
+flee = 0.0
+respond_signal = 0.0
+emit_signal = 0.0
+rest_near_fire = 0.0
+throw_attempt = 0.0
+
+[combat]
+attack_reward = 0.0
+kill_bonus = 4.0
+death_penalty = 0.0
+
+[trace]
+enabled = true
+events_enabled = false
+combat_events_enabled = true
+agents_enabled = true
+world_enabled = true
+agent_interval = 20
+world_interval = 20
+max_generations = 40
+tail_generations = 4
+max_episodes_per_generation = 2
+max_bytes_per_file = 104857600
+viewer_frames_enabled = false
+
+[compute]
+agent_decision_threads = 2
+protagonist_batched_dense_enabled = false
+protagonist_dense_gpu_enabled = false
+protagonist_neuromodulated_recurrent_enabled = true
+protagonist_neuromodulated_recurrent_hidden_dim = 256
+protagonist_neuromodulated_recurrent_modulator_dim = 16
+protagonist_nrm_multiscale_modulator_enabled = true
+protagonist_nrm_multiscale_max_tau_seconds = 64.0

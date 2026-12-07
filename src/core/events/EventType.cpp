@@ -55,6 +55,7 @@ const char* toString(EventType type) {
         case EventType::BuildCompleted:            return "BuildCompleted";
         case EventType::WorksiteMaterialDeposited: return "WorksiteMaterialDeposited";
         case EventType::CreditAssigned:            return "CreditAssigned";
+        case EventType::AgentSocialAction:          return "AgentSocialAction";
 
         case EventType::Count:                  return "Count";
     }

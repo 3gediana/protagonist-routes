@@ -37,13 +37,12 @@ public:
     // PLACEHOLDER fitness function (commit D): genome complexity scaled
     // by 100. Commit E will replace this with a real borderland World2D
     // mini-tick evaluation.
-    // Commit F: optional `background_archetypes` lets the caller map
-    // archetype index N (where N >= 1) to a concrete SpeciesArchetype
-    // enum so the evaluator can call makeBackgroundAgent for that
-    // species. background_archetypes[N-1] is consulted; if nullptr or
-    // shorter than N-1, that archetype falls back to the
-    // commit-D placeholder fitness. archetype=0 (protagonist) ignores
-    // this argument and always goes through the protagonist mini-tick.
+    // Commit F: optional `background_archetypes` lists the active species
+    // in this scenario. Archetype tags are enum values, not positions in
+    // that compact list; if the requested archetype is absent the
+    // evaluator falls back to the commit-D placeholder fitness.
+    // archetype=0 (protagonist) ignores this argument and always goes
+    // through the protagonist mini-tick.
     static std::size_t evaluatePool(
         TripleWorldRuntime& triple_world,
         std::size_t archetype,

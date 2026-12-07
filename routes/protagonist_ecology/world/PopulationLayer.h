@@ -75,6 +75,11 @@ public:
         GenomeId new_genome_id)>;
 
     struct Coefficients {
+        // Protagonist in-world reproduction is opt-in because it changes the
+        // evolutionary population size and requires genome archives on agents.
+        bool protagonist_reproduction_enabled = false;
+        bool collect_born_children = false;
+
         // Pair-finding cadence. We don't need to scan every tick; sec=5
         // is fine and keeps O(N^2) cost low.
         SimTimeSeconds reproduction_check_interval = 5.0;
@@ -101,7 +106,9 @@ public:
         std::size_t max_living_agents = 600;
 
         // Optional per-archetype carrying capacity, indexed by archetypeTag.
-        // Zero means uncapped.
+        // Zero means uncapped. This prevents one successful species (for
+        // example pack hunters) from converting a temporary advantage into
+        // ecosystem-wide numerical takeover.
         std::array<std::size_t, 16> max_living_by_archetype{};
 
         // Random seed (0 => from random_device).
@@ -124,6 +131,7 @@ public:
     std::size_t totalBirths() const { return total_births_; }
     std::size_t totalDeaths() const { return total_deaths_; }
     std::size_t deathsByCause(Agent::DeathCause c) const;
+    std::size_t protagonistDeathsByCause(Agent::DeathCause c) const;
     SimTimeSeconds simTime() const { return sim_time_; }
 
     // ---- Cross-episode bridge ----
@@ -155,6 +163,16 @@ private:
     std::size_t total_births_ = 0;
     std::size_t total_deaths_ = 0;
     std::array<std::size_t, 9> deaths_by_cause_{};
+    std::array<std::size_t, 9> protagonist_deaths_by_cause_{};
+
+    // Measurement-only diagnostics for the current reproduction-freeze
+    // investigation. These count opportunities/rejections without changing
+    // world behavior and are flushed roughly once per 100 simulation seconds.
+    SimTimeSeconds last_repro_diag_time_ = 0.0;
+    std::size_t diag_prot_candidates_ = 0;
+    std::size_t diag_prot_pair_candidates_ = 0;
+    std::size_t diag_prot_spawn_null_ = 0;
+    std::size_t diag_prot_cap_skips_ = 0;
 
     // L1 #1 cross-episode reproduction bridge. Cleared on resetStatistics()
     // and drained externally via drainBornChildren().

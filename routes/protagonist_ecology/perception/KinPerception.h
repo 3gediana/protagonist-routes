@@ -25,7 +25,8 @@ class KinPerception final : public IPerception {
 public:
     static constexpr std::size_t kDim = 3;
 
-    explicit KinPerception(float sense_radius) : sense_radius_(sense_radius) {}
+    explicit KinPerception(float sense_radius, bool enabled = true)
+        : sense_radius_(sense_radius), enabled_(enabled) {}
 
     std::size_t dim() const override { return kDim; }
     void sense(const IAgent& self, const IWorld& world, std::span<float> out) const override;
@@ -33,6 +34,7 @@ public:
 
 private:
     float sense_radius_;
+    bool enabled_;
 };
 
 }  // namespace neuro::routes::protagonist

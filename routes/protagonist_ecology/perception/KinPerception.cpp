@@ -5,6 +5,7 @@
 #include "core/interfaces/IAgent.h"
 #include "core/interfaces/IWorld.h"
 #include "core/world/layers/AgentLayer.h"
+#include "core/world/layers/terrain/TerrainLayer.h"
 
 #include <algorithm>
 #include <cmath>
@@ -49,6 +50,9 @@ void KinPerception::sense(const IAgent& self, const IWorld& world, std::span<flo
         return;
     }
     std::fill(out.begin(), out.begin() + kDim, 0.0f);
+    if (!enabled_) {
+        return;
+    }
 
     // Self must be a protagonist to have a fingerprint to compare against.
     const ProtagonistBrain* self_brain = asProtagonistBrain(self.brain());
@@ -81,9 +85,16 @@ void KinPerception::sense(const IAgent& self, const IWorld& world, std::span<flo
             continue;
         }
         // Cave hide: a peer inside a cave is invisible to an observer outside
-        // (mirror of AgentSocialPerception's line-of-sight gate).
-        if (other->isInCave() && !self_in_cave) {
-            continue;
+        // (mirror of AgentSocialPerception's line-of-sight gate), and a peer
+        // in another disconnected cave region is invisible as well.
+        if (other->isInCave()) {
+            if (!self_in_cave) {
+                continue;
+            }
+            const auto* terrain = world.getLayer<TerrainLayer>();
+            if (terrain != nullptr && !terrain->sameCaveRegion(self.position(), other->position())) {
+                continue;
+            }
         }
         const float dist_sq = Vec2::distanceSquared(other->position(), self.position());
         if (dist_sq > nearest_dist_sq) {

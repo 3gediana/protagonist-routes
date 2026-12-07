@@ -2,6 +2,9 @@
 
 #include "core/interfaces/IAgentCapability.h"
 #include "core/types/Aliases.h"
+#include "core/types/Vec2.h"
+
+#include <vector>
 
 namespace neuro {
 
@@ -19,7 +22,10 @@ public:
 
     FleeCapability(float flee_radius, float flee_speed_boost, float flee_cost);
     FleeCapability(float flee_radius, float flee_speed_boost, float flee_cost,
-                   TwoStageFleeParams params);
+                   TwoStageFleeParams params,
+                   float refuge_seek_strength = 0.0f,
+                   float refuge_search_radius = 100.0f,
+                   bool multi_threat_flee = false);
 
     std::size_t consumedOutputs() const override;
     void apply(IAgent& agent, IWorld& world, std::span<const float> outputs, float dt) override;
@@ -30,6 +36,11 @@ private:
     float flee_speed_boost_;
     float flee_cost_;
     TwoStageFleeParams params_;
+    float refuge_seek_strength_;
+    float refuge_search_radius_;
+    bool multi_threat_flee_;
+    bool refuge_cache_built_ = false;
+    std::vector<Vec2> refuge_cells_;
     // Burst/rest cycle state (two-stage mode only).
     bool cycle_active_ = false;
     bool resting_ = false;

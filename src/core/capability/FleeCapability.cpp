@@ -6,8 +6,11 @@
 #include "core/interfaces/IWorld.h"
 #include "core/world/layers/AgentLayer.h"
 #include "core/world/layers/TimeOfDayLayer.h"
+#include "core/world/layers/terrain/TerrainLayer.h"
 
+#include <algorithm>
 #include <cmath>
+#include <limits>
 
 namespace neuro {
 
@@ -15,18 +18,26 @@ FleeCapability::FleeCapability(float flee_radius, float flee_speed_boost, float 
     : FleeCapability(flee_radius, flee_speed_boost, flee_cost, TwoStageFleeParams{}) {}
 
 FleeCapability::FleeCapability(float flee_radius, float flee_speed_boost, float flee_cost,
-                               TwoStageFleeParams params)
+                               TwoStageFleeParams params,
+                               float refuge_seek_strength,
+                               float refuge_search_radius,
+                               bool multi_threat_flee)
     : flee_radius_(flee_radius),
       flee_speed_boost_(flee_speed_boost),
       flee_cost_(flee_cost),
-      params_(params) {}
+      params_(params),
+      refuge_seek_strength_(refuge_seek_strength),
+      refuge_search_radius_(refuge_search_radius),
+      multi_threat_flee_(multi_threat_flee) {}
 
 std::size_t FleeCapability::consumedOutputs() const {
     return 1;  // flee intensity [0,1]
 }
 
 void FleeCapability::apply(IAgent& agent, IWorld& world, std::span<const float> outputs, float dt) {
-    if (outputs.empty() || outputs[0] < 0.3f) return;
+    if (outputs.empty()) return;
+    const bool reflexive_refuge_flee = refuge_seek_strength_ > 0.0f;
+    if (outputs[0] < 0.3f && !reflexive_refuge_flee) return;
 
     auto* concrete = dynamic_cast<Agent*>(&agent);
     if (concrete == nullptr) return;
@@ -36,6 +47,9 @@ void FleeCapability::apply(IAgent& agent, IWorld& world, std::span<const float> 
     if (agent_layer == nullptr) return;
 
     const bool two_stage = params_.enabled;
+    const auto* terrain = world.getLayer<TerrainLayer>();
+    const bool refuge_seeker = refuge_seek_strength_ > 0.0f && terrain != nullptr;
+    const bool self_in_cave = concrete->isInCave();
     const SimTimeSeconds now = world.currentTimeSeconds();
     // Two-stage mode: protagonist-like hunters (archetype tag 0) only
     // count as threats while the prey was damaged recently. Legacy mode
@@ -49,12 +63,23 @@ void FleeCapability::apply(IAgent& agent, IWorld& world, std::span<const float> 
     float nearest_dx = 0.0f;
     float nearest_dy = 0.0f;
     float nearest_dist = flee_radius_;
+    float summed_dx = 0.0f;
+    float summed_dy = 0.0f;
+    float summed_weight = 0.0f;
     bool threat_found = false;
 
     for (const auto* other : agent_layer->agents()) {
         if (other == &agent || !other->alive()) continue;
         const auto* other_concrete = dynamic_cast<const Agent*>(other);
         if (other_concrete == nullptr) continue;
+        if (refuge_seeker) {
+            const bool other_in_cave = other_concrete->isInCave();
+            if (self_in_cave != other_in_cave) continue;
+            if (self_in_cave && other_in_cave
+                && !terrain->sameCaveRegion(agent.position(), other->position())) {
+                continue;
+            }
+        }
         const bool is_predator = other_concrete->isPredator();
         if (!is_predator && !(hunters_are_threats && other_concrete->archetypeTag() == 0)) continue;
 
@@ -62,11 +87,19 @@ void FleeCapability::apply(IAgent& agent, IWorld& world, std::span<const float> 
         const float dy = agent.position().y - other->position().y;
         const float dist = std::sqrt(dx * dx + dy * dy);
 
+        if (dist < flee_radius_) {
+            threat_found = true;
+            if (dist > 0.001f) {
+                const float weight = 1.0f / std::max(dist, 1.0f);
+                summed_dx += (dx / dist) * weight;
+                summed_dy += (dy / dist) * weight;
+                summed_weight += weight;
+            }
+        }
         if (dist < nearest_dist) {
             nearest_dist = dist;
             nearest_dx = dx;
             nearest_dy = dy;
-            threat_found = true;
         }
     }
 
@@ -102,13 +135,64 @@ void FleeCapability::apply(IAgent& agent, IWorld& world, std::span<const float> 
         time_mult = 0.6f + 0.4f * light;
     }
 
-    // Flee direction: away from predator
-    const float len = std::sqrt(nearest_dx * nearest_dx + nearest_dy * nearest_dy);
+    // Flee direction: legacy mode uses the nearest threat only. Multi-threat
+    // mode integrates inverse-distance threat gradients, so attackers on one
+    // side produce a coherent escape direction while attackers on opposite
+    // sides cancel the prey's escape vector.
+    const float flee_x = multi_threat_flee_ ? summed_dx : nearest_dx;
+    const float flee_y = multi_threat_flee_ ? summed_dy : nearest_dy;
+    const float len = std::sqrt(flee_x * flee_x + flee_y * flee_y);
     if (len < 0.001f) return;
 
-    const float flee_intensity = outputs[0];
-    const float boost = flee_speed_boost_ * flee_intensity * time_mult;
-    Vec2 flee_dir{nearest_dx / len, nearest_dy / len};
+    // Refuge-seeking prey have an innate close-range panic response; the
+    // evolved output can still increase the intensity above that floor.
+    const float flee_intensity = reflexive_refuge_flee ? std::max(outputs[0], 0.75f) : outputs[0];
+    const float escape_coherence = multi_threat_flee_
+        ? std::clamp(len / std::max(summed_weight, 1.0e-6f), 0.0f, 1.0f)
+        : 1.0f;
+    const float boost = flee_speed_boost_ * flee_intensity * time_mult * escape_coherence;
+    Vec2 flee_dir{flee_x / len, flee_y / len};
+
+    if (refuge_seeker) {
+        if (!refuge_cache_built_) {
+            const auto& mask = terrain->caveMask();
+            const float cell_size = mask.cellSize();
+            const Vec2 world_size = world.size();
+            for (std::size_t gy = 0; gy < mask.height(); ++gy) {
+                for (std::size_t gx = 0; gx < mask.width(); ++gx) {
+                    if (mask.at(gx, gy)) {
+                        const Vec2 center{(static_cast<float>(gx) + 0.5f) * cell_size,
+                                          (static_cast<float>(gy) + 0.5f) * cell_size};
+                        if (center.x < world_size.x && center.y < world_size.y) {
+                            refuge_cells_.push_back(center);
+                        }
+                    }
+                }
+            }
+            refuge_cache_built_ = true;
+        }
+        const Vec2* nearest_refuge = nullptr;
+        float best_refuge_d2 = refuge_search_radius_ * refuge_search_radius_;
+        for (const auto& cell : refuge_cells_) {
+            const float d2 = Vec2::distanceSquared(cell, agent.position());
+            if (d2 < best_refuge_d2) {
+                best_refuge_d2 = d2;
+                nearest_refuge = &cell;
+            }
+        }
+        if (nearest_refuge != nullptr) {
+            const Vec2 to_refuge = *nearest_refuge - agent.position();
+            const float refuge_len = to_refuge.length();
+            if (refuge_len > 0.001f) {
+                const Vec2 refuge_dir = to_refuge / refuge_len;
+                Vec2 blended = flee_dir + refuge_dir * refuge_seek_strength_;
+                const float blended_len = blended.length();
+                if (blended_len > 0.001f) {
+                    flee_dir = blended / blended_len;
+                }
+            }
+        }
+    }
 
     // Apply flee velocity boost on top of normal movement
     Vec2 flee_velocity = flee_dir * boost;

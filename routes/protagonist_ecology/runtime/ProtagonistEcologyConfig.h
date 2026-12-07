@@ -28,6 +28,7 @@ struct ResourceConfig {
     float plant_grass_weight{1.0f};
     float plant_browse_weight{0.0f};
     float plant_fruit_weight{0.0f};
+    bool spatial_niches_enabled{false};
 };
 
 // A3.S1 communication ablation knobs. Drives the four probes against
@@ -60,6 +61,8 @@ enum class SignalAblation : std::uint8_t {
 struct SignalConfig {
     bool enabled{true};
     bool protagonist_emit_enabled{true};
+    float protagonist_emit_cost{0.01f};
+    float protagonist_emit_threshold{0.1f};
     std::size_t channels{2};
     std::size_t grid_resolution{64};
     float decay_rate{0.05f};
@@ -85,6 +88,10 @@ struct ObjectWorldConfig {
     bool enabled{true};
     std::size_t count{48};
     float damping{0.9f};
+    std::size_t initial_stone_count{0};
+    float pickup_energy_cost{0.012f};
+    float drop_energy_cost{0.004f};
+    SimTimeSeconds action_cooldown_seconds{0.0};
 };
 
 struct BaseZoneConfig {
@@ -143,6 +150,9 @@ struct PreyConfig {
     float flee_burst_seconds{0.4f};
     float flee_rest_seconds{2.5f};
     float flee_damage_memory_seconds{6.0f};
+    // Multi-threat flee: sum inverse-distance threat gradients instead of
+    // fleeing only the nearest threat. This makes surrounding prey matter.
+    bool multi_threat_flee{false};
     // G2 cooperative prey: LargeHerbivore kill-burst threshold. 0 keeps
     // the built-in 9.0; raise (e.g. 22) so a single protagonist cannot
     // break it alone and hunters must stack damage together.
@@ -297,6 +307,14 @@ struct DiseaseConfig {
 // global; each archetype has its own max_age below.
 struct PopulationConfig {
     bool enabled{true};
+    bool protagonist_inworld_reproduction_enabled{false};
+    // In-world protagonist inheritance semantics. "fitter_clone" is the
+    // legacy bridge (clone the fitter parent); "random_parent_clone" keeps
+    // the same clonal mutation bridge but chooses the genetic parent uniformly,
+    // so both parents paying reproduction cost have nonzero expected genetic return.
+    // "uniform_recombination" instead draws each decision weight from either parent,
+    // making in-world pair bonds a real gene-flow mechanism rather than one-sided cloning.
+    std::string protagonist_inworld_inheritance_mode{"fitter_clone"};
     SimTimeSeconds reproduction_check_interval{5.0};
     float reproduction_radius{8.0f};
     float reproduction_min_energy{60.0f};
@@ -304,8 +322,21 @@ struct PopulationConfig {
     float juvenile_initial_energy{30.0f};
     float reproduction_cooldown_sec{90.0f};
     float juvenile_initial_cooldown_sec{200.0f};
+    float small_prey_juvenile_dispersal_radius{1.5f};
     float elder_extra_mortality_per_sec{0.0005f};
     std::size_t max_living_agents{600};
+    // Nearby same-archetype prey reduce predator damage/energy gain.
+    // radius <= 0 disables the mechanism.
+    float group_defense_radius{0.0f};
+    float group_defense_per_ally{0.0f};
+    float group_defense_max_reduction{0.0f};
+    // Large-prey pack pressure: solo predator damage is scaled down, nearby
+    // predators engaging the same victim restore it up to a cap.
+    float pack_hunt_radius{0.0f};
+    float pack_hunt_base_mult{1.0f};
+    float pack_hunt_per_predator{0.0f};
+    float pack_hunt_max_mult{1.0f};
+    float species_carrying_capacity_multiplier{0.0f};
     std::uint32_t seed{0};
     // L4 perf throttle: max spawns per reproduction tick (default 1).
     std::size_t max_spawns_per_tick{1};
@@ -377,6 +408,15 @@ struct ComputeConfig {
     bool protagonist_recurrent_cfc_reset_each_tick{false};
     std::size_t protagonist_recurrent_cfc_hidden_dim{128};
     std::size_t protagonist_recurrent_cfc_backbone_dim{64};
+    // Opt-in prototype: continuous-time recurrent core whose per-neuron gain
+    // and time constant are controlled by a small evolved neuromodulator
+    // vector. External memory remains for compatibility but is not in the
+    // recurrent input path.
+    bool protagonist_neuromodulated_recurrent_enabled{false};
+    std::size_t protagonist_neuromodulated_recurrent_hidden_dim{128};
+    std::size_t protagonist_neuromodulated_recurrent_modulator_dim{8};
+    bool protagonist_nrm_multiscale_modulator_enabled{false};
+    float protagonist_nrm_multiscale_max_tau_seconds{8.0f};
     std::size_t agent_decision_threads{0};
 };
 
@@ -393,12 +433,37 @@ struct ProtagonistBrainConfig {
     bool social_memory_writes_enabled{true};
     bool goal_manager_enabled{true};
     bool goal_action_assist_enabled{false};
+    bool kin_perception_enabled{true};
+    bool peer_count_perception_enabled{true};
+    bool social_memory_perception_enabled{false};
     bool predator_warn_enabled{true};
     bool hunt_enabled{true};
     float hunt_radius{5.0f};
     float hunt_damage{10.0f};
     float hunt_energy_gain{6.0f};
     float hunt_cost{0.02f};
+    float hunt_toughness_energy_gain_coefficient{0.0f};
+    bool hunt_share_threshold_energy{false};
+    bool hunt_threshold_wound_payoff{false};
+    bool throw_skip_protagonist_targets{false};
+    bool throw_skip_large_herbivore_targets{false};
+    bool hunger_forage_seek_enabled{false};
+    float hunger_forage_sense_radius{140.0f};
+    float hunger_forage_stop_distance{4.5f};
+    float hunger_forage_seek_speed{1.5f};
+    float hunger_forage_cost{0.0008f};
+    float hunger_forage_energy_threshold{60.0f};
+    bool mate_seek_enabled{false};
+    bool social_action_enabled{true};
+    bool social_feed_enabled{true};
+    bool social_mark_enabled{true};
+    bool social_evict_enabled{true};
+    float mate_seek_sense_radius{120.0f};
+    float mate_seek_local_radius{8.0f};
+    float mate_seek_speed{0.9f};
+    float mate_seek_cost{0.0008f};
+    float mate_seek_threat_abort_radius{10.0f};
+    float mate_seek_min_energy{40.0f};
     // Chop curriculum knobs. Defaults reproduce the historical hardcoded
     // values (radius 6, damage 6/s, cost 0.02/s); raising radius/damage is
     // the curriculum lever for bootstrapping chop behaviour, mirroring the
@@ -487,6 +552,16 @@ struct BackgroundMemoryConfig {
 };
 
 struct BackgroundBrainConfig {
+    bool kind_aware_food_perception_enabled{false};
+    bool border_perception_enabled{false};
+    bool cave_perception_enabled{false};
+    bool cave_refuge_seek_enabled{false};
+    bool mate_seek_enabled{false};
+    bool prey_seek_enabled{false};
+    float prey_seek_sense_radius{110.0f};
+    bool strict_diet_niches_enabled{false};
+    bool juvenile_forage_seek_enabled{false};
+    float predator_sense_radius_scale{1.0f};
     std::size_t forager_count{0};
     std::size_t predator_count{0};
     std::size_t ambient_count{0};
@@ -495,15 +570,26 @@ struct BackgroundBrainConfig {
     BackgroundMemoryConfig dnc_memory{};
 };
 
+struct EdgeExposureConfig {
+    bool enabled{false};
+    float margin{20.0f};
+    float energy_drain_per_second{0.0f};
+    float inward_push_per_second{0.0f};
+    float push_decay_scale{0.0f};
+    bool push_predators{true};
+};
+
 struct ProtagonistEcologyConfig {
     std::uint32_t random_seed{42};
     std::string world_role{"train"};
     std::string scenario_name{"bootstrap"};
     Vec2 world_size{200.0f, 200.0f};
+    float movement_velocity_inertia{0.0f};
     SimulationTimeConfig sim_time{};
     ComputeConfig compute{};
     bool terrain_enabled{true};
     TerrainParams terrain{};
+    EdgeExposureConfig edge_exposure{};
     ResourceConfig resources{};
     SignalConfig signal{};
     ObjectWorldConfig objects{};

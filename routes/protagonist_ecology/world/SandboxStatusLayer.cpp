@@ -3,6 +3,7 @@
 #include "core/agent/Agent.h"
 #include "capability/ChopTreeCapability.h"
 #include "capability/CraftSpearCapability.h"
+#include "capability/IgniteFireCapability.h"
 #include "capability/ProtagonistHuntCapability.h"
 #include "capability/ThrowCarriedObjectCapability.h"
 #include "core/interfaces/IWorld.h"
@@ -164,7 +165,7 @@ void SandboxStatusLayer::logStatus(const IWorld& world) const {
         director_ != nullptr ? director_->stress() : 0.0f,
         director_ != nullptr ? director_->pendingCount() : 0u);
     LOG_INFO(
-        "SandboxDiag: tick={} deposits={} carry={} carry_stone={} carry_spear={} carry_heavy={} near={} stones_near={} path={} stones={} heavy_loose={} heavy_ready_max={} trees={} harvested={} spears={} dehydrated={} injured={} hydration={:.2f} health={:.2f} hunt_attempts={} hunt_successes={} chop_attempts={} chop_successes={} craft_attempts={} craft_successes={} throw_attempts={} throw_hits={} site_sticks={} site_stones={} site_progress={:.2f} fires={}",
+        "SandboxDiag: tick={} deposits={} carry={} carry_stone={} carry_spear={} carry_heavy={} near={} stones_near={} path={} stones={} heavy_loose={} heavy_ready_max={} trees={} harvested={} spears={} dehydrated={} injured={} hydration={:.2f} health={:.2f} hunt_attempts={} hunt_successes={} chop_attempts={} chop_successes={} craft_attempts={} craft_successes={} throw_attempts={} throw_hits={} ignite_attempts={} ignite_successes={} site_sticks={} site_stones={} site_progress={:.2f} fires={}",
         world.currentTick(),
         logistics_ != nullptr ? logistics_->totalDeposits() : 0u,
         carrying_agents,
@@ -192,6 +193,8 @@ void SandboxStatusLayer::logStatus(const IWorld& world) const {
         CraftSpearCapability::craft_successes.load(),
         ThrowCarriedObjectCapability::throw_attempts.load(),
         ThrowCarriedObjectCapability::throw_hits.load(),
+        IgniteFireCapability::ignite_attempts.load(),
+        IgniteFireCapability::ignite_successes.load(),
         active_worksite_sticks,
         active_worksite_stones,
         active_worksite_progress,

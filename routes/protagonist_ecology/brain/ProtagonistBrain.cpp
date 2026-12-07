@@ -257,7 +257,7 @@ ProtagonistBrain::ProtagonistBrain(std::size_t input_dim,
 ProtagonistBrain::ProtagonistBrain(const ProtagonistGenome& genome, bool enable_gpu_dense)
     : external_input_dim_(genome.inputDim()),
       total_input_dim_(genome.inputDim()
-          + (genome.architecture() == ProtagonistBrainArchitecture::BottleneckCfc ? 0 : genome.memoryCells() * genome.readHeads())),
+          + (genome.architecture() == ProtagonistBrainArchitecture::DenseDnc ? genome.memoryCells() * genome.readHeads() : 0)),
       hidden_dim_(genome.hiddenDim()),
       memory_cells_(genome.memoryCells()),
       memory_slots_(genome.memorySlots()),
@@ -280,6 +280,20 @@ ProtagonistBrain::ProtagonistBrain(const ProtagonistGenome& genome, bool enable_
       cfc_hidden_state_(genome.hiddenDim(), 0.0f),
       cfc_backbone_state_(genome.cfcBackboneDim(), 0.0f),
       cfc_gate_state_(4 * genome.hiddenDim(), 0.0f),
+      neuromodulated_recurrent_enabled_(genome.architecture() == ProtagonistBrainArchitecture::NeuromodulatedRecurrent),
+      neuromod_dim_(genome.neuromodDim()),
+      nrm_recurrent_weights_(genome.nrmRecurrentWeights()),
+      nrm_recurrent_bias_(genome.nrmRecurrentBias()),
+      nrm_modulator_weights_(genome.nrmModulatorWeights()),
+      nrm_modulator_bias_(genome.nrmModulatorBias()),
+      nrm_gain_weights_(genome.nrmGainWeights()),
+      nrm_tau_weights_(genome.nrmTauWeights()),
+      nrm_tau_bias_(genome.nrmTauBias()),
+      nrm_action_weights_(genome.nrmActionWeights()),
+      nrm_action_bias_(genome.nrmActionBias()),
+      nrm_hidden_state_(genome.hiddenDim(), 0.0f),
+      nrm_preactivation_state_(genome.hiddenDim(), 0.0f),
+      nrm_modulator_state_(genome.neuromodDim(), 0.5f),
       observation_encoder_(external_input_dim_),
       memory_query_encoder_(memory_cells_ * read_heads_),
       body_state_memory_(external_input_dim_),
@@ -293,7 +307,7 @@ ProtagonistBrain::ProtagonistBrain(const ProtagonistGenome& genome, bool enable_
       episodic_memory_(32),
       social_memory_(32),
       goal_memory_() {
-    if (enable_gpu_dense && !recurrent_cfc_enabled_) {
+    if (enable_gpu_dense && !recurrent_cfc_enabled_ && !neuromodulated_recurrent_enabled_) {
         dense_gpu_ = std::make_unique<ProtagonistDenseGpu>(total_input_dim_,
                                                            hidden_dim_,
                                                            action_dim_,
@@ -321,7 +335,11 @@ void ProtagonistBrain::computeGeneticFingerprint() {
     constexpr std::size_t kMaxSamples = 4096;
     genetic_fingerprint_.assign(kGeneticFingerprintDim, 0.0f);
 
-    const std::vector<float>& w = recurrent_cfc_enabled_ ? cfc_backbone_weights_ : in_hidden_weights_;
+    const std::vector<float>& w = recurrent_cfc_enabled_
+        ? cfc_backbone_weights_
+        : neuromodulated_recurrent_enabled_
+            ? nrm_recurrent_weights_
+            : in_hidden_weights_;
     if (w.empty()) {
         return;
     }
@@ -357,6 +375,25 @@ std::size_t ProtagonistBrain::inputDim() const {
 
 std::size_t ProtagonistBrain::outputDim() const {
     return action_dim_;
+}
+
+NRMStateSummary ProtagonistBrain::nrmSummary() const {
+    NRMStateSummary summary;
+    if (!nrm_modulator_state_.empty()) {
+        float sum = 0.0f;
+        for (const float v : nrm_modulator_state_) sum += v;
+        summary.modulator_mean = sum / static_cast<float>(nrm_modulator_state_.size());
+        float var = 0.0f;
+        for (const float v : nrm_modulator_state_) {
+            const float d = v - summary.modulator_mean;
+            var += d * d;
+        }
+        summary.modulator_std = std::sqrt(var / static_cast<float>(nrm_modulator_state_.size()));
+    }
+    summary.modulator_delta_mean = nrm_modulator_delta_mean_;
+    summary.modulator_fast_delta_mean = nrm_modulator_fast_delta_mean_;
+    summary.modulator_slow_delta_mean = nrm_modulator_slow_delta_mean_;
+    return summary;
 }
 
 DNCStateSummary ProtagonistBrain::dncSummary() const {
@@ -433,6 +470,88 @@ std::span<const float> ProtagonistBrain::forward(std::span<const float> inputs, 
         return action_heads_.forward(cfc_hidden_state_, cfc_action_weights_, cfc_action_bias_, dt);
     }
 
+    if (neuromodulated_recurrent_enabled_) {
+        std::vector<float> full_input(external_input_dim_, 0.0f);
+        std::copy(encoded_observation.begin(), encoded_observation.end(), full_input.begin());
+        addWrapped(std::span<float>(full_input), body_state_memory_.summary(), 0.25f);
+        addWrapped(std::span<float>(full_input), working_memory_.summary(), 0.20f);
+
+        for (std::size_t h = 0; h < hidden_dim_; ++h) {
+            float sum = nrm_recurrent_bias_[h];
+            for (std::size_t i = 0; i < external_input_dim_; ++i) {
+                sum += full_input[i] * nrm_recurrent_weights_[i * hidden_dim_ + h];
+            }
+            const std::size_t recurrent_offset = external_input_dim_ * hidden_dim_;
+            for (std::size_t j = 0; j < hidden_dim_; ++j) {
+                sum += nrm_hidden_state_[j] * nrm_recurrent_weights_[recurrent_offset + j * hidden_dim_ + h];
+            }
+            nrm_preactivation_state_[h] = sum;
+        }
+
+        float modulator_delta_sum = 0.0f;
+        float modulator_fast_delta_sum = 0.0f;
+        float modulator_slow_delta_sum = 0.0f;
+        std::size_t modulator_fast_count = 0;
+        std::size_t modulator_slow_count = 0;
+        for (std::size_t m = 0; m < neuromod_dim_; ++m) {
+            float sum = nrm_modulator_bias_[m];
+            for (std::size_t i = 0; i < external_input_dim_; ++i) {
+                sum += full_input[i] * nrm_modulator_weights_[i * neuromod_dim_ + m];
+            }
+            const std::size_t recurrent_offset = external_input_dim_ * neuromod_dim_;
+            for (std::size_t j = 0; j < hidden_dim_; ++j) {
+                sum += nrm_hidden_state_[j] * nrm_modulator_weights_[recurrent_offset + j * neuromod_dim_ + m];
+            }
+            const float target = sigmoid(sum);
+            const float previous = nrm_modulator_state_[m];
+            if (nrm_multiscale_modulator_enabled_) {
+                const float fraction = neuromod_dim_ <= 1
+                    ? 0.0f
+                    : static_cast<float>(m) / static_cast<float>(neuromod_dim_ - 1);
+                const float tau = 0.5f * std::pow(std::max(nrm_multiscale_max_tau_seconds_, 0.5f) / 0.5f, fraction);
+                const float mod_dt = std::max(dt, 1.0e-4f);
+                const float alpha = std::clamp(mod_dt / (tau + mod_dt), 0.0f, 1.0f);
+                nrm_modulator_state_[m] += alpha * (target - nrm_modulator_state_[m]);
+            } else {
+                nrm_modulator_state_[m] = target;
+            }
+            const float delta = std::abs(nrm_modulator_state_[m] - previous);
+            modulator_delta_sum += delta;
+            if (m * 2 < neuromod_dim_) {
+                modulator_fast_delta_sum += delta;
+                ++modulator_fast_count;
+            } else {
+                modulator_slow_delta_sum += delta;
+                ++modulator_slow_count;
+            }
+        }
+        if (neuromod_dim_ > 0) {
+            nrm_modulator_delta_mean_ = modulator_delta_sum / static_cast<float>(neuromod_dim_);
+            nrm_modulator_fast_delta_mean_ = modulator_fast_count > 0
+                ? modulator_fast_delta_sum / static_cast<float>(modulator_fast_count) : 0.0f;
+            nrm_modulator_slow_delta_mean_ = modulator_slow_count > 0
+                ? modulator_slow_delta_sum / static_cast<float>(modulator_slow_count) : 0.0f;
+        }
+
+        const float safe_dt = std::max(dt, 1.0e-4f);
+        for (std::size_t h = 0; h < hidden_dim_; ++h) {
+            float gain_logit = 0.0f;
+            float tau_logit = nrm_tau_bias_[h];
+            for (std::size_t m = 0; m < neuromod_dim_; ++m) {
+                gain_logit += nrm_modulator_state_[m] * nrm_gain_weights_[h * neuromod_dim_ + m];
+                tau_logit += nrm_modulator_state_[m] * nrm_tau_weights_[h * neuromod_dim_ + m];
+            }
+            const float gain = 0.25f + 1.75f * sigmoid(gain_logit);
+            const float tau = 0.02f + softplus(tau_logit);
+            const float alpha = std::clamp(safe_dt / (tau + safe_dt), 0.0f, 1.0f);
+            const float candidate = std::tanh(gain * nrm_preactivation_state_[h]);
+            nrm_hidden_state_[h] += alpha * (candidate - nrm_hidden_state_[h]);
+        }
+
+        working_memory_.observe(nrm_hidden_state_, dt);
+        return action_heads_.forward(nrm_hidden_state_, nrm_action_weights_, nrm_action_bias_, dt);
+    }
+
     const auto encoded_queries = memory_query_encoder_.encode(dnc_memory_.readVectors());
 
     std::vector<float> full_input(total_input_dim_, 0.0f);
@@ -481,6 +600,9 @@ std::span<const float> ProtagonistBrain::forward(std::span<const float> inputs, 
 // here because they must happen exactly once per decision tick, regardless
 // of whether the dense matmul is batched.
 void ProtagonistBrain::prepareInputs(std::span<const float> external_inputs, float dt) {
+    if (neuromodulated_recurrent_enabled_) {
+        throw std::logic_error("Neuromodulated recurrent brains do not support the dense batching interface");
+    }
     TrainingProfiler::Scope profile_scope(TrainingProfiler::Phase::kBrainForward);
     if (external_inputs.size() != external_input_dim_) {
         throw std::invalid_argument("ProtagonistBrain input dim mismatch (prepareInputs)");
@@ -536,8 +658,8 @@ void ProtagonistBrain::prepareInputs(std::span<const float> external_inputs, flo
 // action / interface mutable spans. After the runner returns, finalizeOutputs()
 // is called.
 BatchedDenseSlot ProtagonistBrain::denseSlot() {
-    if (recurrent_cfc_enabled_) {
-        throw std::logic_error("Bottleneck-CfC brains do not expose a dense batching slot");
+    if (recurrent_cfc_enabled_ || neuromodulated_recurrent_enabled_) {
+        throw std::logic_error("Recurrent protagonist brains do not expose a dense batching slot");
     }
     BatchedDenseSlot slot;
     slot.total_input_dim = total_input_dim_;
@@ -590,6 +712,9 @@ BatchedCfcSlot ProtagonistBrain::cfcSlot() {
 // Run the same epilogue as the GPU branch in forward(): working memory observe,
 // DNC step, return action span.
 std::span<const float> ProtagonistBrain::finalizeOutputs(float dt) {
+    if (neuromodulated_recurrent_enabled_) {
+        throw std::logic_error("Neuromodulated recurrent brains do not support the dense batching interface");
+    }
     TrainingProfiler::Scope profile_scope(TrainingProfiler::Phase::kBrainForward);
     if (recurrent_cfc_enabled_) {
         return action_heads_.outputs();
@@ -611,6 +736,9 @@ void ProtagonistBrain::reset() {
     std::fill(cfc_hidden_state_.begin(), cfc_hidden_state_.end(), 0.0f);
     std::fill(cfc_backbone_state_.begin(), cfc_backbone_state_.end(), 0.0f);
     std::fill(cfc_gate_state_.begin(), cfc_gate_state_.end(), 0.0f);
+    std::fill(nrm_hidden_state_.begin(), nrm_hidden_state_.end(), 0.0f);
+    std::fill(nrm_preactivation_state_.begin(), nrm_preactivation_state_.end(), 0.0f);
+    std::fill(nrm_modulator_state_.begin(), nrm_modulator_state_.end(), 0.5f);
     if (dense_gpu_ != nullptr) {
         dense_gpu_->reset();
     }
@@ -622,6 +750,17 @@ void ProtagonistBrain::reset() {
 }
 
 std::size_t ProtagonistBrain::parameterCount() const {
+    if (neuromodulated_recurrent_enabled_) {
+        return nrm_recurrent_weights_.size()
+             + nrm_recurrent_bias_.size()
+             + nrm_modulator_weights_.size()
+             + nrm_modulator_bias_.size()
+             + nrm_gain_weights_.size()
+             + nrm_tau_weights_.size()
+             + nrm_tau_bias_.size()
+             + nrm_action_weights_.size()
+             + nrm_action_bias_.size();
+    }
     if (recurrent_cfc_enabled_) {
         return cfc_backbone_weights_.size()
              + cfc_backbone_bias_.size()

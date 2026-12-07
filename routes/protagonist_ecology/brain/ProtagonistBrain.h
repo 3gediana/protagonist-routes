@@ -26,6 +26,14 @@ struct DNCStateSummary {
     float read_focus_slot{0.0f};
 };
 
+struct NRMStateSummary {
+    float modulator_mean{0.0f};
+    float modulator_std{0.0f};
+    float modulator_delta_mean{0.0f};
+    float modulator_fast_delta_mean{0.0f};
+    float modulator_slow_delta_mean{0.0f};
+};
+
 class ProtagonistGenome;
 class ProtagonistDenseGpu;
 
@@ -47,7 +55,7 @@ public:
     std::span<const float> forward(std::span<const float> inputs, float dt) override;
     void reset() override;
     std::size_t parameterCount() const override;
-    IBatchableBrain* asBatchable() override { return batchable_enabled_ ? this : nullptr; }
+    IBatchableBrain* asBatchable() override { return (batchable_enabled_ && !neuromodulated_recurrent_enabled_) ? this : nullptr; }
     void setBatchableEnabled(bool enabled) { batchable_enabled_ = enabled; }
     bool batchableEnabled() const { return batchable_enabled_; }
 
@@ -58,6 +66,8 @@ public:
 
     bool recurrentCfcEnabled() const { return recurrent_cfc_enabled_; }
     void setCfcResetEachTick(bool enabled) { cfc_reset_each_tick_ = enabled; }
+    void setNrmMultiscaleModulatorEnabled(bool enabled) { nrm_multiscale_modulator_enabled_ = enabled; }
+    void setNrmMultiscaleMaxTauSeconds(float seconds) { nrm_multiscale_max_tau_seconds_ = seconds; }
     BatchedCfcSlot cfcSlot();
     // -------------------------------------------------------------------------
 
@@ -74,6 +84,7 @@ public:
     std::span<const float> geneticFingerprint() const { return genetic_fingerprint_; }
 
     DNCStateSummary dncSummary() const;
+    NRMStateSummary nrmSummary() const;
 
     DNCMemory& dncMemory() { return dnc_memory_; }
     const DNCMemory& dncMemory() const { return dnc_memory_; }
@@ -125,6 +136,26 @@ private:
     std::vector<float> cfc_hidden_state_;
     std::vector<float> cfc_backbone_state_;
     std::vector<float> cfc_gate_state_;
+
+    bool neuromodulated_recurrent_enabled_{false};
+    bool nrm_multiscale_modulator_enabled_{false};
+    float nrm_multiscale_max_tau_seconds_{8.0f};
+    std::size_t neuromod_dim_{0};
+    std::vector<float> nrm_recurrent_weights_;
+    std::vector<float> nrm_recurrent_bias_;
+    std::vector<float> nrm_modulator_weights_;
+    std::vector<float> nrm_modulator_bias_;
+    std::vector<float> nrm_gain_weights_;
+    std::vector<float> nrm_tau_weights_;
+    std::vector<float> nrm_tau_bias_;
+    std::vector<float> nrm_action_weights_;
+    std::vector<float> nrm_action_bias_;
+    std::vector<float> nrm_hidden_state_;
+    std::vector<float> nrm_preactivation_state_;
+    std::vector<float> nrm_modulator_state_;
+    float nrm_modulator_delta_mean_{0.0f};
+    float nrm_modulator_fast_delta_mean_{0.0f};
+    float nrm_modulator_slow_delta_mean_{0.0f};
 
     std::vector<float> genetic_fingerprint_;
     ObservationEncoder observation_encoder_;

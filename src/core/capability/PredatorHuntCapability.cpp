@@ -9,13 +9,28 @@
 #include "core/world/layers/TimeOfDayLayer.h"
 #include "core/world/layers/terrain/TerrainLayer.h"
 
+#include <algorithm>
 #include <cmath>
 #include <random>
 
 namespace neuro {
 
-PredatorHuntCapability::PredatorHuntCapability(float hunt_radius, float damage, float energy_gain, float cost)
-    : hunt_radius_(hunt_radius), damage_(damage), energy_gain_(energy_gain), cost_(cost) {}
+PredatorHuntCapability::PredatorHuntCapability(float hunt_radius, float damage, float energy_gain, float cost,
+                                                 float group_defense_radius,
+                                                 float group_defense_per_ally,
+                                                 float group_defense_max_reduction,
+                                                 float pack_hunt_radius,
+                                                 float pack_hunt_base_mult,
+                                                 float pack_hunt_per_predator,
+                                                 float pack_hunt_max_mult)
+    : hunt_radius_(hunt_radius), damage_(damage), energy_gain_(energy_gain), cost_(cost),
+      group_defense_radius_(group_defense_radius),
+      group_defense_per_ally_(group_defense_per_ally),
+      group_defense_max_reduction_(group_defense_max_reduction),
+      pack_hunt_radius_(pack_hunt_radius),
+      pack_hunt_base_mult_(pack_hunt_base_mult),
+      pack_hunt_per_predator_(pack_hunt_per_predator),
+      pack_hunt_max_mult_(pack_hunt_max_mult) {}
 
 std::size_t PredatorHuntCapability::consumedOutputs() const {
     return 1;
@@ -53,6 +68,10 @@ void PredatorHuntCapability::apply(IAgent& agent, IWorld& world, std::span<const
         time_damage_mult = 1.0f + 0.5f * crepuscular;
     }
 
+    const auto* terrain = world.getLayer<TerrainLayer>();
+    const bool predator_in_cave = terrain != nullptr && !concrete->isAerial()
+        && terrain->inCave(agent.position().x, agent.position().y);
+
     for (auto* other : agent_layer->agents()) {
         if (other == &agent || !other->alive()) continue;
 
@@ -60,6 +79,13 @@ void PredatorHuntCapability::apply(IAgent& agent, IWorld& world, std::span<const
         if (other_concrete == nullptr) continue;
 
         if (other_concrete->isPredator()) continue;
+
+        const bool target_in_cave = terrain != nullptr && !other_concrete->isAerial()
+            && terrain->inCave(other->position().x, other->position().y);
+        if (target_in_cave) {
+            if (!predator_in_cave) continue;
+            if (!terrain->sameCaveRegion(agent.position(), other->position())) continue;
+        }
 
         const float dx = agent.position().x - other->position().x;
         const float dy = agent.position().y - other->position().y;
@@ -72,7 +98,6 @@ void PredatorHuntCapability::apply(IAgent& agent, IWorld& world, std::span<const
 
             // Cave shelter: prey in caves take 70% less damage
             float shelter_mult = 1.0f;
-            const auto* terrain = world.getLayer<TerrainLayer>();
             if (terrain && terrain->inCave(other->position().x, other->position().y)) {
                 shelter_mult = 0.3f;
             }
@@ -84,12 +109,59 @@ void PredatorHuntCapability::apply(IAgent& agent, IWorld& world, std::span<const
             // the burst that breaks LargeHerbivore threshold solo.
             const float stealth_mult = stealth_strike ? 2.0f : 1.0f;
 
+            float group_defense_mult = 1.0f;
+            if (group_defense_radius_ > 0.0f && group_defense_per_ally_ > 0.0f
+                && group_defense_max_reduction_ > 0.0f) {
+                int defenders = 0;
+                const float radius_sq = group_defense_radius_ * group_defense_radius_;
+                for (const auto* ally : agent_layer->agents()) {
+                    if (ally == other || ally == &agent || !ally->alive()) continue;
+                    const auto* ally_concrete = dynamic_cast<const Agent*>(ally);
+                    if (ally_concrete == nullptr
+                        || ally_concrete->archetypeTag() != other_concrete->archetypeTag()) continue;
+                    const float adx = ally->position().x - other->position().x;
+                    const float ady = ally->position().y - other->position().y;
+                    if (adx * adx + ady * ady <= radius_sq) ++defenders;
+                }
+                const float reduction = std::min(group_defense_max_reduction_,
+                                                 group_defense_per_ally_ * static_cast<float>(defenders));
+                group_defense_mult = std::max(0.0f, 1.0f - reduction);
+            }
+
+            float pack_hunt_mult = 1.0f;
+            if (pack_hunt_radius_ > 0.0f && other_concrete->archetypeTag() == 1) {
+                int engaging_predators = 0;
+                const float radius_sq = pack_hunt_radius_ * pack_hunt_radius_;
+                const SimTimeSeconds engagement_cutoff = now - 1.0;
+                for (const auto* pred : agent_layer->agents()) {
+                    if (pred == &agent || !pred->alive() || !pred->isPredator()) continue;
+                    const float pdx = pred->position().x - other->position().x;
+                    const float pdy = pred->position().y - other->position().y;
+                    if (pdx * pdx + pdy * pdy > radius_sq) continue;
+                    bool recently_engaged = false;
+                    for (const auto& hit : other_concrete->combatEngagementHistory()) {
+                        if (hit.attacker == pred->id() && hit.time >= engagement_cutoff) {
+                            recently_engaged = true;
+                            break;
+                        }
+                    }
+                    if (recently_engaged) ++engaging_predators;
+                }
+                pack_hunt_mult = std::min(pack_hunt_max_mult_,
+                    pack_hunt_base_mult_ + pack_hunt_per_predator_ * static_cast<float>(engaging_predators));
+            }
+
             const float actual_damage = base_damage * time_damage_mult * shelter_mult
-                                        * stealth_mult * satiety_mult * dt;
-            float actual_gain = base_gain * time_damage_mult * satiety_mult * dt;
+                                        * stealth_mult * satiety_mult * group_defense_mult
+                                        * pack_hunt_mult * dt;
+            float actual_gain = base_gain * time_damage_mult * satiety_mult
+                                * group_defense_mult * pack_hunt_mult * dt;
             actual_gain *= 0.85f + 0.3f * concrete->dietPreference();
             // Two-stage prey flee: note last combat damage on the victim.
-            other_concrete->noteDamageReceived(now);
+            if (actual_damage > 0.0f) {
+                other_concrete->noteDamageReceived(now);
+                other_concrete->noteCombatEngagement(agent.id(), now);
+            }
 
             // L2.1 v2: scavenger bonus on low-vitality prey. Prey is
             // "low-vitality" if its energy is below 25% of its damage
@@ -133,12 +205,14 @@ void PredatorHuntCapability::apply(IAgent& agent, IWorld& world, std::span<const
             }
 
             concrete->setEnergy(concrete->energy() + actual_gain);
-            world.eventBus().publish(events::Event{
-                events::EventType::AgentAttacked,
-                events::AgentAttacked{agent.id(), other->id(), actual_damage},
-                world.currentTick(),
-                world.currentTimeSeconds()});
-            concrete->noteDamageDealt(actual_damage);
+            if (actual_damage > 0.0f) {
+                world.eventBus().publish(events::Event{
+                    events::EventType::AgentAttacked,
+                    events::AgentAttacked{agent.id(), other->id(), actual_damage, agent.position(), other->position(), true, 2},
+                    world.currentTick(),
+                    world.currentTimeSeconds()});
+                concrete->noteDamageDealt(actual_damage);
+            }
             if (actual_gain > 0.0f) {
                 concrete->noteMeatFood(actual_gain);
             }
@@ -171,6 +245,11 @@ void PredatorHuntCapability::apply(IAgent& agent, IWorld& world, std::span<const
             if (other->energy() <= 0.0f) {
                 // L4 #3: background predator hunt → Predation cause.
                 other->killWithCause(Agent::DeathCause::Predation);
+                world.eventBus().publish(events::Event{
+                    events::EventType::AgentDied,
+                    events::AgentDied{other->id(), "predation"},
+                    world.currentTick(),
+                    world.currentTimeSeconds()});
                 concrete->noteKill();
                 hunt_successes.fetch_add(1, std::memory_order_relaxed);
                 // L2.1 v2: apex digest satiety. After landing a kill on

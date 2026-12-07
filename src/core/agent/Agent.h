@@ -80,6 +80,7 @@ public:
     void noteFoodEaten(float amount);
     void notePlantFood(float amount);
     void noteMeatFood(float amount);
+    void deferMeatFood(float amount);
     void noteExplorationCell(std::size_t cell_index);
     void noteDamageDealt(float amount);
     void noteKill();
@@ -157,6 +158,13 @@ public:
     void clearThreatDamageWindow();
     const std::vector<ThreatHit>& threatDamageHistory() const { return threat_damage_window_; }
 
+    struct CombatEngagementHit {
+        AgentId attacker;
+        SimTimeSeconds time;
+    };
+    void noteCombatEngagement(AgentId attacker, SimTimeSeconds time);
+    const std::vector<CombatEngagementHit>& combatEngagementHistory() const { return combat_engagement_history_; }
+
     // Last time this agent received combat damage (sim seconds), or -1 if
     // never hit. Only read by the two-stage prey flee mode in
     // FleeCapability; writing it is behavior-neutral otherwise.
@@ -232,6 +240,11 @@ public:
     // hidden prey out for observers that are themselves outside caves.
     bool isInCave() const { return is_in_cave_; }
     void setInCave(bool v) { is_in_cave_ = v; }
+
+    // Aerial locomotion is a persistent body-plan property: flying agents may
+    // pass over cave terrain but are never inside the cave volume.
+    bool isAerial() const { return aerial_locomotion_; }
+    void setAerial(bool v) { aerial_locomotion_ = v; }
 
     // ---- L2.2 homeostatic drive state v2 (SPECIES_DIFFERENTIATION_SPEC.md § 2) ----
     // Five drives per Hull / Barto IMRL / City Univ eLife 2014 / HAL HRL 2021.
@@ -445,6 +458,7 @@ private:
     float food_eaten_this_tick_;
     float plant_food_this_tick_;
     float meat_food_this_tick_;
+    float deferred_meat_food_;
     bool discovered_new_cell_this_tick_;
     std::size_t exploration_grid_size_;
     std::unordered_set<std::size_t> visited_cells_;
@@ -465,6 +479,7 @@ private:
     float diet_pref_ = 0.5f;
     // L2.1 species differentiation
     std::vector<ThreatHit> threat_damage_window_;
+    std::vector<CombatEngagementHit> combat_engagement_history_;
     float damage_threshold_ = 0.0f;
     SimTimeSeconds last_damage_time_seconds_ = -1.0;
     bool stealth_state_ = false;
@@ -476,6 +491,7 @@ private:
     SimTimeSeconds digest_satiety_until_seconds_ = -1.0;
     float scavenge_efficiency_ = 1.0f;
     bool is_in_cave_ = false;
+    bool aerial_locomotion_ = false;
     // L2.2 homeostatic drive state
     DriveState drives_{};
     DriveSetpoints drive_setpoints_{};

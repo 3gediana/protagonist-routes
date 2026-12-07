@@ -30,7 +30,8 @@ ResourceLayer::ResourceLayer(std::size_t resource_count,
                              bool dynamic,
                              float regen_rate,
                              bool terrain_adjustment_enabled,
-                             PlantSpawnWeights plant_weights)
+                             PlantSpawnWeights plant_weights,
+                             bool spatial_niches_enabled)
     : resource_count_(resource_count),
       resource_amount_(resource_amount),
       respawn_seconds_(std::max<SimTimeSeconds>(0.0, respawn_seconds)),
@@ -38,6 +39,7 @@ ResourceLayer::ResourceLayer(std::size_t resource_count,
       regen_rate_(regen_rate),
       terrain_adjustment_enabled_(terrain_adjustment_enabled),
       plant_weights_(plant_weights),
+      spatial_niches_enabled_(spatial_niches_enabled),
       rng_(seed == 0 ? std::random_device{}() : seed),
       world_size_(0.0f, 0.0f) {
     // Sanitize weights: clamp negatives to 0; ensure at least Grass > 0.
@@ -68,7 +70,7 @@ void ResourceLayer::onAttach(IWorld& world) {
         resource.regen_rate = regen_rate_;
         resource.available = true;
         resource.respawn_seconds_remaining = 0.0;
-        resource.kind = sampleKind();
+        resource.kind = sampleKind(pos, world);
         resource.is_meat = (resource.kind == ResourceKind::Meat);
         resources_.push_back(resource);
         world.eventBus().publish(events::Event{events::EventType::ResourceSpawned,
@@ -105,11 +107,20 @@ int ResourceLayer::tickOrder() const {
 }
 
 std::optional<ResourceLayer::NearestResource> ResourceLayer::nearestAvailable(Vec2 position) const {
+    return nearestAvailableMatching(position, {});
+}
+
+std::optional<ResourceLayer::NearestResource> ResourceLayer::nearestAvailableMatching(
+    Vec2 position,
+    const std::function<bool(ResourceKind)>& kind_filter) const {
     std::optional<NearestResource> best;
     float best_distance_sq = std::numeric_limits<float>::max();
     for (std::size_t i = 0; i < resources_.size(); ++i) {
         const auto& resource = resources_[i];
         if (!resource.available) {
+            continue;
+        }
+        if (kind_filter && !kind_filter(resource.kind)) {
             continue;
         }
         const float distance_sq = Vec2::distanceSquared(position, resource.position);
@@ -126,6 +137,15 @@ float ResourceLayer::tryConsume(Vec2 position, float radius, IWorld& world, floa
 }
 
 ResourceLayer::ConsumeResult ResourceLayer::tryConsumeTyped(Vec2 position, float radius, IWorld& world, float amount_limit) {
+    return tryConsumeTypedMatching(position, radius, world, amount_limit, {});
+}
+
+ResourceLayer::ConsumeResult ResourceLayer::tryConsumeTypedMatching(
+    Vec2 position,
+    float radius,
+    IWorld& world,
+    float amount_limit,
+    const std::function<bool(ResourceKind)>& kind_filter) {
     const float radius_sq = radius * radius;
     std::size_t best_index = resources_.size();
     float best_distance_sq = radius_sq;
@@ -133,6 +153,9 @@ ResourceLayer::ConsumeResult ResourceLayer::tryConsumeTyped(Vec2 position, float
     for (std::size_t i = 0; i < resources_.size(); ++i) {
         auto& resource = resources_[i];
         if (!resource.available) {
+            continue;
+        }
+        if (kind_filter && !kind_filter(resource.kind)) {
             continue;
         }
         const float distance_sq = Vec2::distanceSquared(position, resource.position);
@@ -215,7 +238,7 @@ void ResourceLayer::respawnResource(Resource& resource, IWorld& world) {
     resource.max_amount = adj;
     resource.regen_rate = regen_rate_;
     resource.available = true;
-    resource.kind = sampleKind();
+    resource.kind = sampleKind(resource.position, world);
     resource.is_meat = (resource.kind == ResourceKind::Meat);
     world.eventBus().publish(events::Event{events::EventType::ResourceSpawned,
                                            events::ResourceSpawned{resource.position, resource.amount},
@@ -223,14 +246,42 @@ void ResourceLayer::respawnResource(Resource& resource, IWorld& world) {
                                            world.currentTimeSeconds()});
 }
 
-ResourceKind ResourceLayer::sampleKind() {
+ResourceKind ResourceLayer::sampleKind(Vec2 position, const IWorld& world) {
     // Plant-only sampling. Corpse kind is reserved for addCorpse().
-    const float total = plant_weights_.grass + plant_weights_.browse + plant_weights_.fruit;
+    float grass = plant_weights_.grass;
+    float browse = plant_weights_.browse;
+    float fruit = plant_weights_.fruit;
+
+    // Optional habitat partitioning: plant kinds are still stochastic,
+    // but their probabilities follow terrain height. Lowlands favour
+    // grass, uplands favour browse, and mid-slopes/caves favour fruit.
+    // This gives herbivore species different spatially separated food
+    // niches instead of making every plant type uniformly interchangeable.
+    if (spatial_niches_enabled_) {
+        const auto* terrain = world.findLayer(TerrainLayer::kName);
+        if (terrain != nullptr) {
+            const auto* tl = dynamic_cast<const TerrainLayer*>(terrain);
+            if (tl != nullptr && tl->heightScale() > 0.0f) {
+                const float h_ratio = std::clamp(tl->heightAt(position.x, position.y) / tl->heightScale(), 0.0f, 1.0f);
+                grass  *= 1.55f - 0.95f * h_ratio;
+                browse *= 0.35f + 2.35f * h_ratio;
+                const float midslope = std::max(0.0f, 1.0f - std::abs(h_ratio - 0.45f) / 0.45f);
+                fruit  *= 0.65f + 1.25f * midslope;
+                if (tl->inCave(position.x, position.y)) {
+                    grass  *= 0.55f;
+                    browse *= 0.50f;
+                    fruit  *= 1.55f;
+                }
+            }
+        }
+    }
+
+    const float total = grass + browse + fruit;
     if (total <= 0.0f) return ResourceKind::Grass;
     std::uniform_real_distribution<float> u(0.0f, total);
     const float r = u(rng_);
-    if (r < plant_weights_.grass) return ResourceKind::Grass;
-    if (r < plant_weights_.grass + plant_weights_.browse) return ResourceKind::Browse;
+    if (r < grass) return ResourceKind::Grass;
+    if (r < grass + browse) return ResourceKind::Browse;
     return ResourceKind::Fruit;
 }
 

@@ -14,6 +14,7 @@
 #include "core/world/layers/WeatherLayer.h"
 #include "world/BaseLayer.h"
 #include "world/CampfireLayer.h"
+#include "world/EdgeExposureLayer.h"
 #include "world/TerritoryMarkLayer.h"
 #include "world/InterventionDirectorLayer.h"
 #include "world/BackgroundMemoryLayer.h"
@@ -69,7 +70,8 @@ void seedRouteObjects(ObjectLayer& objects,
                       const BaseLayer& base,
                       Vec2 world_size,
                       std::uint32_t seed,
-                      bool live_role) {
+                      bool live_role,
+                      std::size_t initial_stone_count) {
     std::mt19937 rng(seed == 0 ? std::random_device{}() : seed);
     std::uniform_real_distribution<float> angle_dist(0.0f, 6.28318530718f);
     std::uniform_real_distribution<float> starter_radius_dist(1.0f, std::max(1.5f, base.nestRadius() * 0.55f));
@@ -81,8 +83,13 @@ void seedRouteObjects(ObjectLayer& objects,
     auto& items = objects.objects();
     const std::size_t starter_count = std::min<std::size_t>(items.size(), std::max<std::size_t>(6, items.size() / 4));
     const std::size_t trail_count = std::min<std::size_t>(items.size() - starter_count, std::max<std::size_t>(8, items.size() / 3));
-    const std::size_t live_starter_stone_count = live_role ? std::min<std::size_t>(starter_count / 2, std::size_t(4)) : 0u;
-    const std::size_t live_stone_count = live_role ? std::min<std::size_t>(items.size() / 3, std::max<std::size_t>(6, items.size() / 5)) : 0u;
+    std::size_t live_starter_stone_count = live_role ? std::min<std::size_t>(starter_count / 2, std::size_t(4)) : 0u;
+    std::size_t live_stone_count = live_role ? std::min<std::size_t>(items.size() / 3, std::max<std::size_t>(6, items.size() / 5)) : 0u;
+    if (initial_stone_count > 0) {
+        const std::size_t requested_stones = std::min(items.size(), initial_stone_count);
+        live_stone_count = std::min(requested_stones, items.size() - starter_count);
+        live_starter_stone_count = requested_stones - live_stone_count;
+    }
     const Vec2 trail_start = base.nestCenter();
     const Vec2 trail_end = base.stockpileCenter();
     const Vec2 trail_dir = trail_end - trail_start;
@@ -94,8 +101,8 @@ void seedRouteObjects(ObjectLayer& objects,
     for (std::size_t i = 0; i < items.size(); ++i) {
         auto& object = items[i];
         Vec2 spawn_position{};
-        const bool live_starter_stone = live_role && i < live_starter_stone_count;
-        const bool live_stone = live_role && i >= starter_count && i < starter_count + live_stone_count;
+        const bool live_starter_stone = i < live_starter_stone_count;
+        const bool live_stone = i >= starter_count && i < starter_count + live_stone_count;
         if (i < starter_count) {
             const float angle = angle_dist(rng);
             const float radius = starter_radius_dist(rng);
@@ -128,11 +135,18 @@ void seedRouteObjects(ObjectLayer& objects,
 
 }  // namespace
 
-std::unique_ptr<World2D> createBootstrapWorld(const ProtagonistEcologyConfig& config) {
+std::unique_ptr<World2D> createBootstrapWorld(const ProtagonistEcologyConfig& config,
+                                                 bool collect_born_children) {
     auto world = std::make_unique<World2D>(WorldId{1}, config.world_size);
     const bool live_role = config.isLiveRole();
     const bool enable_curriculum_supply = !live_role && config.base.enabled && config.objects.enabled && config.nursery_supply.enabled;
     const bool enable_curriculum_progression = !live_role && config.base.enabled && config.objects.enabled && config.progression.enabled;
+
+    // Terrain must exist before resource placement: both terrain-adjusted
+    // abundance and spatial plant niches query TerrainLayer during spawn.
+    if (config.terrain_enabled) {
+        world->addLayer(std::make_unique<TerrainLayer>(config.world_size, config.terrain));
+    }
 
     {
         ResourceLayer::PlantSpawnWeights plant_weights{
@@ -147,7 +161,8 @@ std::unique_ptr<World2D> createBootstrapWorld(const ProtagonistEcologyConfig& co
             config.resources.dynamic,
             config.resources.regen_rate,
             config.resources.terrain_adjustment_enabled,
-            plant_weights));
+            plant_weights,
+            config.resources.spatial_niches_enabled));
     }
     world->addLayer(std::make_unique<AgentLayer>(0.0f, 0.0f, config.compute.agent_decision_threads));
     if (config.memory_trial.enabled) {
@@ -161,10 +176,6 @@ std::unique_ptr<World2D> createBootstrapWorld(const ProtagonistEcologyConfig& co
             config.background.dnc_memory.slots,
             config.background.dnc_memory.word_size,
             config.background.dnc_memory.read_heads));
-    }
-
-    if (config.terrain_enabled) {
-        world->addLayer(std::make_unique<TerrainLayer>(config.world_size, config.terrain));
     }
 
     if (config.base.enabled) {
@@ -181,7 +192,7 @@ std::unique_ptr<World2D> createBootstrapWorld(const ProtagonistEcologyConfig& co
         auto objects = std::make_unique<ObjectLayer>(config.world_size, config.objects.count, config.objects.damping);
         if (config.base.enabled) {
             if (const auto* base_layer = world->getLayer<BaseLayer>(); base_layer != nullptr) {
-                seedRouteObjects(*objects, *base_layer, config.world_size, config.random_seed + 2, live_role);
+                seedRouteObjects(*objects, *base_layer, config.world_size, config.random_seed + 2, live_role, config.objects.initial_stone_count);
             }
         }
         world->addLayer(std::move(objects));
@@ -384,9 +395,21 @@ std::unique_ptr<World2D> createBootstrapWorld(const ProtagonistEcologyConfig& co
             config.random_seed + 6000));
     }
 
+    if (config.edge_exposure.enabled) {
+        world->addLayer(std::make_unique<EdgeExposureLayer>(EdgeExposureLayer::Coefficients{
+            .margin = config.edge_exposure.margin,
+            .energy_drain_per_second = config.edge_exposure.energy_drain_per_second,
+            .inward_push_per_second = config.edge_exposure.inward_push_per_second,
+            .push_decay_scale = config.edge_exposure.push_decay_scale,
+            .push_predators = config.edge_exposure.push_predators,
+        }));
+    }
+
     // Layer 4 (FINAL_BLUEPRINT.md): population / lifecycle / reproduction.
     if (config.population.enabled) {
         PopulationLayer::Coefficients pc;
+        pc.protagonist_reproduction_enabled = config.population.protagonist_inworld_reproduction_enabled;
+        pc.collect_born_children = collect_born_children;
         pc.reproduction_check_interval     = config.population.reproduction_check_interval;
         pc.reproduction_radius             = config.population.reproduction_radius;
         pc.reproduction_min_energy         = config.population.reproduction_min_energy;
@@ -396,10 +419,31 @@ std::unique_ptr<World2D> createBootstrapWorld(const ProtagonistEcologyConfig& co
         pc.juvenile_initial_cooldown_sec   = config.population.juvenile_initial_cooldown_sec;
         pc.elder_extra_mortality_per_sec   = config.population.elder_extra_mortality_per_sec;
         pc.max_living_agents               = config.population.max_living_agents;
+        if (config.population.species_carrying_capacity_multiplier > 0.0f) {
+            const float mult = config.population.species_carrying_capacity_multiplier;
+            pc.max_living_by_archetype[static_cast<std::size_t>(SpeciesArchetype::Protagonist)] =
+                std::max<std::size_t>(config.protagonist.count,
+                    static_cast<std::size_t>(std::ceil(config.protagonist.count * mult)));
+            auto set_species_cap = [&](SpeciesArchetype archetype, std::size_t count) {
+                const std::size_t idx = static_cast<std::size_t>(archetype);
+                if (idx < pc.max_living_by_archetype.size() && count > 0) {
+                    pc.max_living_by_archetype[idx] = std::max<std::size_t>(
+                        count, static_cast<std::size_t>(std::ceil(count * mult)));
+                }
+            };
+            if (!config.background.slots.empty()) {
+                for (const auto& slot : config.background.slots) {
+                    set_species_cap(parseSpeciesArchetype(slot.archetype), slot.count);
+                }
+            } else {
+                set_species_cap(SpeciesArchetype::SmallForager, config.background.forager_count);
+                set_species_cap(SpeciesArchetype::PackHunter, config.background.predator_count);
+            }
+        }
         pc.max_spawns_per_tick             = config.population.max_spawns_per_tick;
         for (const auto& slot : config.background.slots) {
             const auto tag = static_cast<std::size_t>(parseSpeciesArchetype(slot.archetype));
-            if (tag < pc.max_living_by_archetype.size()) {
+            if (tag < pc.max_living_by_archetype.size() && slot.max_living > 0) {
                 pc.max_living_by_archetype[tag] = slot.max_living;
             }
         }

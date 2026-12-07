@@ -17,13 +17,17 @@ ProtagonistEvolution::ProtagonistEvolution(double elite_ratio,
                                            double weight_reset_rate,
                                            double weight_perturb_sigma,
                                            std::uint32_t seed,
-                                           SelfAdaptiveSigma self_adaptive)
+                                           SelfAdaptiveSigma self_adaptive,
+                                           bool mutate_elites,
+                                           double genetic_novelty_quota)
     : elite_ratio_(elite_ratio),
       tournament_size_(tournament_size),
       weight_perturb_rate_(weight_perturb_rate),
       weight_reset_rate_(weight_reset_rate),
       weight_perturb_sigma_(weight_perturb_sigma),
       self_adaptive_(self_adaptive),
+      mutate_elites_(mutate_elites),
+      genetic_novelty_quota_(genetic_novelty_quota),
       rng_(seed == 0 ? std::random_device{}() : seed) {}
 
 float ProtagonistEvolution::adaptSigma(float sigma) {
@@ -33,6 +37,53 @@ float ProtagonistEvolution::adaptSigma(float sigma) {
                       static_cast<float>(self_adaptive_.sigma_min),
                       static_cast<float>(self_adaptive_.sigma_max));
 }
+
+namespace {
+
+void accumulateCosine(const std::vector<float>& x,
+                      const std::vector<float>& y,
+                      double& dot,
+                      double& nx,
+                      double& ny) {
+    if (x.size() != y.size()) return;
+    for (std::size_t i = 0; i < x.size(); ++i) {
+        dot += static_cast<double>(x[i]) * y[i];
+        nx += static_cast<double>(x[i]) * x[i];
+        ny += static_cast<double>(y[i]) * y[i];
+    }
+}
+
+double decisionWeightCosine(const ProtagonistGenome& a, const ProtagonistGenome& b) {
+    double dot = 0.0, nx = 0.0, ny = 0.0;
+    const auto acc = [&](const std::vector<float>& x, const std::vector<float>& y) {
+        accumulateCosine(x, y, dot, nx, ny);
+    };
+    acc(a.inputHiddenWeights(), b.inputHiddenWeights());
+    acc(a.hiddenBias(), b.hiddenBias());
+    acc(a.hiddenActionWeights(), b.hiddenActionWeights());
+    acc(a.actionBias(), b.actionBias());
+    acc(a.hiddenInterfaceWeights(), b.hiddenInterfaceWeights());
+    acc(a.interfaceBias(), b.interfaceBias());
+    acc(a.cfcBackboneWeights(), b.cfcBackboneWeights());
+    acc(a.cfcBackboneBias(), b.cfcBackboneBias());
+    acc(a.cfcGateWeights(), b.cfcGateWeights());
+    acc(a.cfcGateBias(), b.cfcGateBias());
+    acc(a.cfcActionWeights(), b.cfcActionWeights());
+    acc(a.cfcActionBias(), b.cfcActionBias());
+    acc(a.nrmRecurrentWeights(), b.nrmRecurrentWeights());
+    acc(a.nrmRecurrentBias(), b.nrmRecurrentBias());
+    acc(a.nrmModulatorWeights(), b.nrmModulatorWeights());
+    acc(a.nrmModulatorBias(), b.nrmModulatorBias());
+    acc(a.nrmGainWeights(), b.nrmGainWeights());
+    acc(a.nrmTauWeights(), b.nrmTauWeights());
+    acc(a.nrmTauBias(), b.nrmTauBias());
+    acc(a.nrmActionWeights(), b.nrmActionWeights());
+    acc(a.nrmActionBias(), b.nrmActionBias());
+    if (nx <= 1.0e-12 || ny <= 1.0e-12) return 0.0;
+    return dot / std::sqrt(nx * ny);
+}
+
+}  // namespace
 
 std::vector<std::unique_ptr<IGenome>> ProtagonistEvolution::reproduce(
     const std::vector<EvaluatedIndividual>& evaluated,
@@ -65,6 +116,9 @@ std::vector<std::unique_ptr<IGenome>> ProtagonistEvolution::reproduce(
 
         auto child = std::make_unique<ProtagonistGenome>(*elite_genome);
         child->setId(GenomeId{++max_id.value});
+        if (mutate_elites_) {
+            mutate(*child);
+        }
         next_generation.push_back(std::move(child));
     }
 
@@ -116,11 +170,12 @@ ProtagonistGenome ProtagonistEvolution::crossover(const ProtagonistGenome& a,
         || a.readHeads() != b.readHeads()
         || a.actionDim() != b.actionDim()
         || a.architecture() != b.architecture()
-        || a.cfcBackboneDim() != b.cfcBackboneDim()) {
+        || a.cfcBackboneDim() != b.cfcBackboneDim()
+        || a.neuromodDim() != b.neuromodDim()) {
         throw std::invalid_argument("ProtagonistEvolution crossover requires identical topology");
     }
 
-    ProtagonistGenome child(child_id, a.inputDim(), a.hiddenDim(), a.memoryCells(), a.memorySlots(), a.readHeads(), a.actionDim(), a.architecture(), a.cfcBackboneDim());
+    ProtagonistGenome child(child_id, a.inputDim(), a.hiddenDim(), a.memoryCells(), a.memorySlots(), a.readHeads(), a.actionDim(), a.architecture(), a.cfcBackboneDim(), a.neuromodDim());
     std::bernoulli_distribution pick_a(0.5);
 
     auto blend = [&](const std::vector<float>& lhs, const std::vector<float>& rhs, std::vector<float>& out) {
@@ -141,6 +196,15 @@ ProtagonistGenome ProtagonistEvolution::crossover(const ProtagonistGenome& a,
     blend(a.cfcGateBias(), b.cfcGateBias(), child.cfcGateBias());
     blend(a.cfcActionWeights(), b.cfcActionWeights(), child.cfcActionWeights());
     blend(a.cfcActionBias(), b.cfcActionBias(), child.cfcActionBias());
+    blend(a.nrmRecurrentWeights(), b.nrmRecurrentWeights(), child.nrmRecurrentWeights());
+    blend(a.nrmRecurrentBias(), b.nrmRecurrentBias(), child.nrmRecurrentBias());
+    blend(a.nrmModulatorWeights(), b.nrmModulatorWeights(), child.nrmModulatorWeights());
+    blend(a.nrmModulatorBias(), b.nrmModulatorBias(), child.nrmModulatorBias());
+    blend(a.nrmGainWeights(), b.nrmGainWeights(), child.nrmGainWeights());
+    blend(a.nrmTauWeights(), b.nrmTauWeights(), child.nrmTauWeights());
+    blend(a.nrmTauBias(), b.nrmTauBias(), child.nrmTauBias());
+    blend(a.nrmActionWeights(), b.nrmActionWeights(), child.nrmActionWeights());
+    blend(a.nrmActionBias(), b.nrmActionBias(), child.nrmActionBias());
     // Offspring inherit the averaged self-adaptive sigma of their parents
     // (no-op for the legacy path, where sigma is never read).
     child.setMutationSigma(0.5f * (a.mutationSigma() + b.mutationSigma()));
@@ -182,6 +246,15 @@ void ProtagonistEvolution::mutateBoosted(ProtagonistGenome& genome, double sigma
         adapt_weights(genome.cfcGateBias());
         adapt_weights(genome.cfcActionWeights());
         adapt_weights(genome.cfcActionBias());
+        adapt_weights(genome.nrmRecurrentWeights());
+        adapt_weights(genome.nrmRecurrentBias());
+        adapt_weights(genome.nrmModulatorWeights());
+        adapt_weights(genome.nrmModulatorBias());
+        adapt_weights(genome.nrmGainWeights());
+        adapt_weights(genome.nrmTauWeights());
+        adapt_weights(genome.nrmTauBias());
+        adapt_weights(genome.nrmActionWeights());
+        adapt_weights(genome.nrmActionBias());
         return;
     }
 
@@ -214,6 +287,15 @@ void ProtagonistEvolution::mutateBoosted(ProtagonistGenome& genome, double sigma
     mutate_weights(genome.cfcGateBias(), cfc_reset_dist);
     mutate_weights(genome.cfcActionWeights(), cfc_reset_dist);
     mutate_weights(genome.cfcActionBias(), cfc_reset_dist);
+    mutate_weights(genome.nrmRecurrentWeights(), cfc_reset_dist);
+    mutate_weights(genome.nrmRecurrentBias(), cfc_reset_dist);
+    mutate_weights(genome.nrmModulatorWeights(), cfc_reset_dist);
+    mutate_weights(genome.nrmModulatorBias(), cfc_reset_dist);
+    mutate_weights(genome.nrmGainWeights(), cfc_reset_dist);
+    mutate_weights(genome.nrmTauWeights(), cfc_reset_dist);
+    mutate_weights(genome.nrmTauBias(), cfc_reset_dist);
+    mutate_weights(genome.nrmActionWeights(), cfc_reset_dist);
+    mutate_weights(genome.nrmActionBias(), cfc_reset_dist);
 }
 
 // L2.9 v15: iso+line crossover (Vassiliades 2018 "Discovering the Elite
@@ -232,11 +314,12 @@ ProtagonistGenome ProtagonistEvolution::crossoverLine(const ProtagonistGenome& a
         || a.readHeads() != b.readHeads()
         || a.actionDim() != b.actionDim()
         || a.architecture() != b.architecture()
-        || a.cfcBackboneDim() != b.cfcBackboneDim()) {
+        || a.cfcBackboneDim() != b.cfcBackboneDim()
+        || a.neuromodDim() != b.neuromodDim()) {
         throw std::invalid_argument("ProtagonistEvolution crossoverLine requires identical topology");
     }
 
-    ProtagonistGenome child(child_id, a.inputDim(), a.hiddenDim(), a.memoryCells(), a.memorySlots(), a.readHeads(), a.actionDim(), a.architecture(), a.cfcBackboneDim());
+    ProtagonistGenome child(child_id, a.inputDim(), a.hiddenDim(), a.memoryCells(), a.memorySlots(), a.readHeads(), a.actionDim(), a.architecture(), a.cfcBackboneDim(), a.neuromodDim());
     // In self-adaptive mode the line-crossover spread is driven by the parents'
     // own evolved sigma rather than the external line_sigma knob.
     const double effective_line_sigma = self_adaptive_.enabled
@@ -263,6 +346,15 @@ ProtagonistGenome ProtagonistEvolution::crossoverLine(const ProtagonistGenome& a
     blend(a.cfcGateBias(), b.cfcGateBias(), child.cfcGateBias());
     blend(a.cfcActionWeights(), b.cfcActionWeights(), child.cfcActionWeights());
     blend(a.cfcActionBias(), b.cfcActionBias(), child.cfcActionBias());
+    blend(a.nrmRecurrentWeights(), b.nrmRecurrentWeights(), child.nrmRecurrentWeights());
+    blend(a.nrmRecurrentBias(), b.nrmRecurrentBias(), child.nrmRecurrentBias());
+    blend(a.nrmModulatorWeights(), b.nrmModulatorWeights(), child.nrmModulatorWeights());
+    blend(a.nrmModulatorBias(), b.nrmModulatorBias(), child.nrmModulatorBias());
+    blend(a.nrmGainWeights(), b.nrmGainWeights(), child.nrmGainWeights());
+    blend(a.nrmTauWeights(), b.nrmTauWeights(), child.nrmTauWeights());
+    blend(a.nrmTauBias(), b.nrmTauBias(), child.nrmTauBias());
+    blend(a.nrmActionWeights(), b.nrmActionWeights(), child.nrmActionWeights());
+    blend(a.nrmActionBias(), b.nrmActionBias(), child.nrmActionBias());
     child.setMutationSigma(0.5f * (a.mutationSigma() + b.mutationSigma()));
     return child;
 }
@@ -276,74 +368,20 @@ std::vector<std::unique_ptr<IGenome>> ProtagonistEvolution::reproduceFromArchive
     std::size_t init_generations,
     double line_sigma,
     double mutation_boost) {
-    if (current_genomes.empty() || population_size == 0) {
-        return {};
-    }
-
-    GenomeId max_id = kInvalidGenomeId;
-    for (const IGenome* genome : current_genomes) {
-        if (genome != nullptr && genome->id().value > max_id.value) {
-            max_id = genome->id();
+    std::vector<const ProtagonistGenome*> archive_elites;
+    archive_elites.reserve(archive_elite_ids.size());
+    for (GenomeId id : archive_elite_ids) {
+        if (const auto* elite = findGenome(current_genomes, id)) {
+            archive_elites.push_back(elite);
         }
     }
-
-    std::vector<std::unique_ptr<IGenome>> next_generation;
-    next_generation.reserve(population_size);
-
-    const bool in_init_phase = current_generation < init_generations;
-
-    // Phase 1: preserve cell elites (except during init phase, when
-    // every offspring is a fresh random crossover so the archive can
-    // fill from scratch).
-    if (!in_init_phase) {
-        for (GenomeId id : archive_elite_ids) {
-            const auto* elite = findGenome(current_genomes, id);
-            if (elite == nullptr) continue;
-            auto child = std::make_unique<ProtagonistGenome>(*elite);
-            child->setId(GenomeId{++max_id.value});
-            next_generation.push_back(std::move(child));
-            if (next_generation.size() >= population_size) {
-                return next_generation;
-            }
-        }
-    }
-
-    // Phase 2: fill remaining slots by sampling parents (archive-uniform
-    // if archive has >=2 entries, else random from current_genomes).
-    const bool use_archive = !in_init_phase && archive_elite_ids.size() >= 2;
-    std::uniform_int_distribution<std::size_t> archive_dist(
-        0, archive_elite_ids.empty() ? 0 : archive_elite_ids.size() - 1);
-    std::uniform_int_distribution<std::size_t> pop_dist(0, current_genomes.size() - 1);
-
-    auto pick_parent = [&]() -> const ProtagonistGenome* {
-        if (use_archive) {
-            GenomeId id = archive_elite_ids[archive_dist(rng_)];
-            return findGenome(current_genomes, id);
-        }
-        IGenome* g = current_genomes[pop_dist(rng_)];
-        return g != nullptr ? dynamic_cast<const ProtagonistGenome*>(g) : nullptr;
-    };
-
-    while (next_generation.size() < population_size) {
-        const ProtagonistGenome* parent_a = pick_parent();
-        const ProtagonistGenome* parent_b = pick_parent();
-        if (parent_a == nullptr || parent_b == nullptr) {
-            // Defensive: if pick_parent failed (population had nulls),
-            // skip this slot rather than crash. Worst case the next
-            // population is short, which will be regrown next gen.
-            break;
-        }
-        // In self-adaptive mode always use line crossover -- its spread comes
-        // from the parents' evolved sigma (see crossoverLine), so it no longer
-        // depends on the external line_sigma knob being > 0.
-        ProtagonistGenome child = (self_adaptive_.enabled || line_sigma > 0.0)
-            ? crossoverLine(*parent_a, *parent_b, GenomeId{++max_id.value}, line_sigma)
-            : crossover(*parent_a, *parent_b, GenomeId{++max_id.value});
-        mutateBoosted(child, mutation_boost);
-        next_generation.push_back(std::make_unique<ProtagonistGenome>(std::move(child)));
-    }
-
-    return next_generation;
+    return reproduceFromArchiveGenomes(archive_elites,
+                                       current_genomes,
+                                       population_size,
+                                       current_generation,
+                                       init_generations,
+                                       line_sigma,
+                                       mutation_boost);
 }
 
 std::vector<std::unique_ptr<IGenome>> ProtagonistEvolution::reproduceFromArchiveGenomes(
@@ -376,11 +414,62 @@ std::vector<std::unique_ptr<IGenome>> ProtagonistEvolution::reproduceFromArchive
     std::vector<std::unique_ptr<IGenome>> next_generation;
     next_generation.reserve(population_size);
 
+    // Optional evolution-level diversity maintenance: reserve a bounded quota
+    // for the most genetically atypical current genomes. This does not change
+    // the world or fitness definition; it prevents one well-adapted clone
+    // lineage from immediately erasing migration-derived variation.
     const bool in_init_phase = current_generation < init_generations;
+    if (!in_init_phase && genetic_novelty_quota_ > 0.0) {
+        std::vector<const ProtagonistGenome*> all_current;
+        std::vector<const ProtagonistGenome*> candidates;
+        for (IGenome* genome : current_genomes) {
+            const auto* protagonist = dynamic_cast<const ProtagonistGenome*>(genome);
+            if (protagonist == nullptr) continue;
+            all_current.push_back(protagonist);
+            const bool already_archive_elite = std::any_of(
+                valid_archive_elites.begin(), valid_archive_elites.end(),
+                [&](const ProtagonistGenome* elite) { return elite->id() == protagonist->id(); });
+            if (!already_archive_elite) {
+                candidates.push_back(protagonist);
+            }
+        }
+        std::vector<std::pair<double, const ProtagonistGenome*>> novelty;
+        for (const ProtagonistGenome* candidate : candidates) {
+            double distance = 0.0;
+            std::size_t comparisons = 0;
+            for (const ProtagonistGenome* other : all_current) {
+                if (other == candidate) continue;
+                distance += 1.0 - decisionWeightCosine(*candidate, *other);
+                ++comparisons;
+            }
+            novelty.push_back({comparisons == 0 ? 0.0 : distance / comparisons, candidate});
+        }
+        std::sort(novelty.begin(), novelty.end(), [](const auto& lhs, const auto& rhs) {
+            return lhs.first > rhs.first;
+        });
+        const std::size_t quota = std::min(
+            population_size,
+            static_cast<std::size_t>(std::llround(population_size * std::clamp(genetic_novelty_quota_, 0.0, 1.0))));
+        for (std::size_t i = 0; i < quota && i < novelty.size(); ++i) {
+            const ProtagonistGenome* source = novelty[i].second;
+            if (source == nullptr) continue;
+            auto child = std::make_unique<ProtagonistGenome>(*source);
+            child->setId(GenomeId{++max_id.value});
+            mutateBoosted(*child, mutation_boost);
+            next_generation.push_back(std::move(child));
+        }
+    }
+
     if (!in_init_phase) {
         for (const ProtagonistGenome* elite : valid_archive_elites) {
+            if (next_generation.size() >= population_size) {
+                return next_generation;
+            }
             auto child = std::make_unique<ProtagonistGenome>(*elite);
             child->setId(GenomeId{++max_id.value});
+            if (mutate_elites_) {
+                mutateBoosted(*child, mutation_boost);
+            }
             next_generation.push_back(std::move(child));
             if (next_generation.size() >= population_size) {
                 return next_generation;

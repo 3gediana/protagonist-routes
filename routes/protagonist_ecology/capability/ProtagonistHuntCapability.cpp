@@ -9,7 +9,9 @@
 #include "core/world/layers/AgentLayer.h"
 #include "core/world/layers/object/ObjectLayer.h"
 
+#include <algorithm>
 #include <cmath>
+#include <unordered_map>
 
 namespace neuro::routes::protagonist {
 
@@ -17,12 +19,18 @@ ProtagonistHuntCapability::ProtagonistHuntCapability(float hunt_radius,
                                                      float damage,
                                                      float energy_gain,
                                                      float cost,
-                                                     bool enabled)
+                                                     bool enabled,
+                                                     float toughness_energy_gain_coefficient,
+                                                     bool share_threshold_energy,
+                                                     bool threshold_wound_payoff)
     : hunt_radius_(hunt_radius),
       damage_(damage),
       energy_gain_(energy_gain),
       cost_(cost),
-      enabled_(enabled) {}
+      enabled_(enabled),
+      toughness_energy_gain_coefficient_(toughness_energy_gain_coefficient),
+      share_threshold_energy_(share_threshold_energy),
+      threshold_wound_payoff_(threshold_wound_payoff) {}
 
 void ProtagonistHuntCapability::apply(IAgent& agent, IWorld& world, std::span<const float> outputs, float dt) {
     if (!enabled_ || outputs.empty() || outputs[0] < 0.3f) {
@@ -91,7 +99,9 @@ void ProtagonistHuntCapability::apply(IAgent& agent, IWorld& world, std::span<co
         }
 
         const float actual_damage = damage_ * weapon_mult * dt;
-        const float actual_gain = energy_gain_ * dt;
+        const float toughness_multiplier = 1.0f
+            + toughness_energy_gain_coefficient_ * (target->damageThreshold() / std::max(damage_, 1.0e-6f));
+        const float actual_gain = energy_gain_ * toughness_multiplier * dt;
         // Two-stage prey flee: record when the target last took combat
         // damage so its FleeCapability can treat the attacker's kind as
         // threats for a short memory window. Purely a state note; the
@@ -108,11 +118,41 @@ void ProtagonistHuntCapability::apply(IAgent& agent, IWorld& world, std::span<co
         // Attacking a thresholded target without breaking its threshold
         // yields nothing - meat comes from wounds, not from swinging.
         bool damage_landed = false;
+        bool shared_threshold_gain = false;
+        float landed_gain = actual_gain;
         if (target->damageThreshold() > 0.0f) {
             target->accumulateThreatDamage(agent.id(), actual_damage, now);
             const float window_total = target->threatDamageInWindow(now, kThreatWindow);
             if (window_total >= target->damageThreshold()) {
                 target->setEnergy(target->energy() - window_total);
+                if (threshold_wound_payoff_) {
+                    landed_gain = energy_gain_ * toughness_multiplier * (window_total / std::max(damage_, 1.0e-6f));
+                }
+                if (share_threshold_energy_ && landed_gain > 0.0f && window_total > 0.0f) {
+                    std::unordered_map<AgentId, float> contributions;
+                    const SimTimeSeconds cutoff = now - kThreatWindow;
+                    for (const auto& hit : target->threatDamageHistory()) {
+                        if (hit.time >= cutoff) {
+                            contributions[hit.attacker] += hit.damage;
+                        }
+                    }
+                    for (const auto& [contributor_id, contribution] : contributions) {
+                        for (auto* candidate : agent_layer->agents()) {
+                            auto* contributor = dynamic_cast<Agent*>(candidate);
+                            if (contributor == nullptr || contributor->id() != contributor_id) continue;
+                            if (dynamic_cast<const ProtagonistBrain*>(&contributor->brain()) == nullptr) break;
+                            const float share = landed_gain * (contribution / window_total);
+                            contributor->setEnergy(contributor->energy() + share);
+                            if (contributor == concrete) {
+                                contributor->noteMeatFood(share);
+                            } else {
+                                contributor->deferMeatFood(share);
+                            }
+                            shared_threshold_gain = true;
+                            break;
+                        }
+                    }
+                }
                 target->clearThreatDamageWindow();
                 damage_landed = true;
             }
@@ -121,21 +161,26 @@ void ProtagonistHuntCapability::apply(IAgent& agent, IWorld& world, std::span<co
             damage_landed = true;
         }
 
-        if (damage_landed) {
-            concrete->setEnergy(concrete->energy() + actual_gain);
+        if (damage_landed && !shared_threshold_gain) {
+            concrete->setEnergy(concrete->energy() + landed_gain);
         }
         world.eventBus().publish(events::Event{
             events::EventType::AgentAttacked,
-            events::AgentAttacked{agent.id(), target->id(), actual_damage},
+            events::AgentAttacked{agent.id(), target->id(), actual_damage, agent.position(), target->position(), true, 3},
             world.currentTick(),
             world.currentTimeSeconds()});
         concrete->noteDamageDealt(actual_damage);
-        if (damage_landed && actual_gain > 0.0f) {
-            concrete->noteMeatFood(actual_gain);
+        if (damage_landed && !shared_threshold_gain && landed_gain > 0.0f) {
+            concrete->noteMeatFood(landed_gain);
         }
         if (target->energy() <= 0.0f) {
             // L4 #3: prey hunted by protagonist → Predation cause.
             target->killWithCause(Agent::DeathCause::Predation);
+            world.eventBus().publish(events::Event{
+                events::EventType::AgentDied,
+                events::AgentDied{target->id(), "predation"},
+                world.currentTick(),
+                world.currentTimeSeconds()});
             concrete->noteKill();
             hunt_successes.fetch_add(1, std::memory_order_relaxed);
             // L2.7 v13 HRL sub-reward: Hunt (GoalType=8) kill achieved.

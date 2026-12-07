@@ -8,6 +8,7 @@
 #include "core/world/layers/AgentLayer.h"
 #include "core/world/layers/object/ObjectLayer.h"
 
+#include <algorithm>
 #include <cmath>
 
 namespace neuro {
@@ -16,12 +17,26 @@ AttackCapability::AttackCapability(float attack_range,
                                    float damage_factor,
                                    float energy_transfer_rate,
                                    float attack_cost,
-                                   float attack_threshold)
+                                   float attack_threshold,
+                                   float group_defense_radius,
+                                   float group_defense_per_ally,
+                                   float group_defense_max_reduction,
+                                   float pack_hunt_radius,
+                                   float pack_hunt_base_mult,
+                                   float pack_hunt_per_predator,
+                                   float pack_hunt_max_mult)
     : attack_range_(attack_range),
       damage_factor_(damage_factor),
       energy_transfer_rate_(energy_transfer_rate),
       attack_cost_(attack_cost),
-      attack_threshold_(attack_threshold) {}
+      attack_threshold_(attack_threshold),
+      group_defense_radius_(group_defense_radius),
+      group_defense_per_ally_(group_defense_per_ally),
+      group_defense_max_reduction_(group_defense_max_reduction),
+      pack_hunt_radius_(pack_hunt_radius),
+      pack_hunt_base_mult_(pack_hunt_base_mult),
+      pack_hunt_per_predator_(pack_hunt_per_predator),
+      pack_hunt_max_mult_(pack_hunt_max_mult) {}
 
 std::size_t AttackCapability::consumedOutputs() const {
     return 3;
@@ -66,7 +81,7 @@ void AttackCapability::apply(IAgent& agent, IWorld& world, std::span<const float
             }
         }
     }
-    const float damage = intensity * damage_factor_ * weapon_mult * dt;
+    const float base_damage = intensity * damage_factor_ * weapon_mult * dt;
     float total_damage_dealt = 0.0f;
 
     for (auto* other : agent_layer->agents()) {
@@ -82,27 +97,83 @@ void AttackCapability::apply(IAgent& agent, IWorld& world, std::span<const float
         const float dot = attack_dir.x * dir_to_other.x + attack_dir.y * dir_to_other.y;
         if (dot < 0.3f) continue;
 
+        float victim_damage = base_damage;
+        if (auto* victim = dynamic_cast<Agent*>(other)) {
+            float group_defense_mult = 1.0f;
+            if (group_defense_radius_ > 0.0f && group_defense_per_ally_ > 0.0f
+                && group_defense_max_reduction_ > 0.0f) {
+                int defenders = 0;
+                const float radius_sq = group_defense_radius_ * group_defense_radius_;
+                for (const auto* ally : agent_layer->agents()) {
+                    if (ally == other || ally == &agent || !ally->alive()) continue;
+                    const auto* ally_concrete = dynamic_cast<const Agent*>(ally);
+                    if (ally_concrete == nullptr
+                        || ally_concrete->archetypeTag() != victim->archetypeTag()) continue;
+                    const float adx = ally->position().x - other_pos.x;
+                    const float ady = ally->position().y - other_pos.y;
+                    if (adx * adx + ady * ady <= radius_sq) ++defenders;
+                }
+                const float reduction = std::min(group_defense_max_reduction_,
+                                                 group_defense_per_ally_ * static_cast<float>(defenders));
+                group_defense_mult = std::max(0.0f, 1.0f - reduction);
+            }
+            float pack_hunt_mult = 1.0f;
+            if (pack_hunt_radius_ > 0.0f && victim->archetypeTag() == 1) {
+                int engaging_predators = 0;
+                const float radius_sq = pack_hunt_radius_ * pack_hunt_radius_;
+                const SimTimeSeconds engagement_cutoff = world.currentTimeSeconds() - 1.0;
+                for (const auto* pred : agent_layer->agents()) {
+                    if (pred == &agent || !pred->alive() || !pred->isPredator()) continue;
+                    const float pdx = pred->position().x - other_pos.x;
+                    const float pdy = pred->position().y - other_pos.y;
+                    if (pdx * pdx + pdy * pdy > radius_sq) continue;
+                    bool recently_engaged = false;
+                    for (const auto& hit : victim->combatEngagementHistory()) {
+                        if (hit.attacker == pred->id() && hit.time >= engagement_cutoff) {
+                            recently_engaged = true;
+                            break;
+                        }
+                    }
+                    if (recently_engaged) ++engaging_predators;
+                }
+                pack_hunt_mult = std::min(pack_hunt_max_mult_,
+                    pack_hunt_base_mult_ + pack_hunt_per_predator_ * static_cast<float>(engaging_predators));
+            }
+            victim_damage *= group_defense_mult * pack_hunt_mult;
+        }
+        if (victim_damage <= 0.0f) continue;
+
         const float prev_energy = other->energy();
-        other->setEnergy(prev_energy - damage);
-        total_damage_dealt += damage;
+        other->setEnergy(prev_energy - victim_damage);
+        total_damage_dealt += victim_damage;
         // Two-stage prey flee: note last combat damage on the victim.
         if (auto* victim = dynamic_cast<Agent*>(other)) {
             victim->noteDamageReceived(world.currentTimeSeconds());
+            victim->noteCombatEngagement(agent.id(), world.currentTimeSeconds());
         }
 
-        const float gained = damage * energy_transfer_rate_;
+        const float gained = victim_damage * energy_transfer_rate_;
         agent.setEnergy(agent.energy() + gained);
 
         world.eventBus().publish(events::Event{
             events::EventType::AgentAttacked,
-            events::AgentAttacked{agent.id(), other->id(), damage},
-            world.currentTick()});
+            events::AgentAttacked{agent.id(), other->id(), victim_damage, agent.position(), other->position(), true, 1},
+            world.currentTick(),
+            world.currentTimeSeconds()});
 
         if (auto* attacker = dynamic_cast<Agent*>(&agent)) {
-            attacker->noteDamageDealt(damage);
+            attacker->noteDamageDealt(victim_damage);
         }
 
         if (other->energy() <= 0.0f && prev_energy > 0.0f) {
+            if (auto* victim_agent = dynamic_cast<Agent*>(other)) {
+                victim_agent->killWithCause(Agent::DeathCause::Combat);
+                world.eventBus().publish(events::Event{
+                    events::EventType::AgentDied,
+                    events::AgentDied{other->id(), "combat"},
+                    world.currentTick(),
+                    world.currentTimeSeconds()});
+            }
             if (auto* attacker = dynamic_cast<Agent*>(&agent)) {
                 attacker->noteKill();
             }

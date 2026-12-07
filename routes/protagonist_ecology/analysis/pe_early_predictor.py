@@ -127,7 +127,7 @@ def read_species_pop(path):
         for row in csv.DictReader(f):
             try:
                 g = int(row["generation"]); sp = row["species"]; pop = float(row["population"])
-            except (KeyError, ValueError): continue
+            except (KeyError, TypeError, ValueError): continue
             out.setdefault(g, {})[sp] = pop
     return out
 
@@ -138,16 +138,13 @@ def rhythm_for_gen(ts_dir, gen):
     if not os.path.exists(at): return None
     agg = {}  # step -> [n, tod, light, temp, sum_speed, sum_fire]
     with open(at) as f:
-        f.readline()
-        for ln in f:
-            c = ln.split(",")
-            if len(c) <= I_temp: continue
-            if c[I_alive] != "1": continue
-            s = c[I_step]
+        for row in csv.DictReader(f):
+            if row.get("alive") != "1": continue
+            s = row.get("step_index", "")
             try:
-                vx = float(c[I_vx]); vy = float(c[I_vy]); fire = float(c[I_fire])
-                tod = float(c[I_tod]); light = float(c[I_light]); temp = float(c[I_temp])
-            except ValueError: continue
+                vx = float(row["vx"]); vy = float(row["vy"]); fire = float(row["spatial_fire_cells"])
+                tod = float(row["time_of_day"]); light = float(row["light_level"]); temp = float(row["core_temperature"])
+            except (KeyError, TypeError, ValueError): continue
             a = agg.get(s)
             if a is None:
                 agg[s] = [1, tod, light, temp, math.hypot(vx,vy), fire]

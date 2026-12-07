@@ -150,6 +150,7 @@ TraceRecorderConfig loadTraceRecorderConfig(const config::Config& config) {
     TraceRecorderConfig out;
     out.enabled = config.getOr<bool>("trace.enabled", out.enabled);
     out.events_enabled = config.getOr<bool>("trace.events_enabled", out.events_enabled);
+    out.combat_events_enabled = config.getOr<bool>("trace.combat_events_enabled", out.combat_events_enabled);
     out.agents_enabled = config.getOr<bool>("trace.agents_enabled", out.agents_enabled);
     out.world_enabled = config.getOr<bool>("trace.world_enabled", out.world_enabled);
     out.agent_interval = std::max<std::size_t>(1, config.getOr<std::size_t>("trace.agent_interval", out.agent_interval));
@@ -212,10 +213,21 @@ TraceRecorder::TraceRecorder(World2D& world,
     if (config_.events_enabled) {
         event_trace_.open(trace_dir_ / "event_trace.jsonl", std::ios::out | std::ios::trunc);
     }
+    if (config_.combat_events_enabled) {
+        combat_trace_.open(trace_dir_ / "combat_events.jsonl", std::ios::out | std::ios::trunc);
+    }
     if (config_.agents_enabled) {
         agent_trace_.open(trace_dir_ / "agent_trace.csv", std::ios::out | std::ios::trunc);
         if (agent_trace_.is_open()) {
-            agent_trace_ << "step_index,time_seconds,agent_id,genome_id,species_id,x,y,vx,vy,alive,energy,age_seconds,fitness,carried_object,is_carrying,health_ratio,hydration_ratio,infected,immune,immune_memory_count,food_eaten,plant_food,meat_food,visited_cells,damage_dealt,kills,goal_index,goal_name,goal_commitment,goal_elapsed_seconds,goal_progress,episodic_event_count,episodic_top_type,episodic_top_salience,social_relation_count,social_best_coop,social_best_comm,social_best_hostility,spatial_water_cells,spatial_food_cells,spatial_danger_cells,spatial_fire_cells,spatial_worksite_cells,dnc_usage_mean,dnc_usage_max,dnc_write_peak,dnc_read_peak,dnc_read_norm,dnc_precedence_peak,dnc_write_focus_slot,dnc_read_focus_slot,recent_signal_dx,recent_signal_dy,recent_signal_salience,recent_signal_age_seconds,nearest_food_dist,predator_nearby_count,worksite_distance,season,season_progress,time_of_day,light_level,weather,core_temperature,hunger,archetype_tag\n";
+            agent_trace_ << "step_index,time_seconds,agent_id,genome_id,species_id,x,y,vx,vy,alive,energy,age_seconds,fitness,carried_object,is_carrying,health_ratio,hydration_ratio,infected,immune,immune_memory_count,food_eaten,plant_food,meat_food,visited_cells,damage_dealt,kills,goal_index,goal_name,goal_commitment,goal_elapsed_seconds,goal_progress,episodic_event_count,episodic_top_type,episodic_top_salience,social_relation_count,social_best_coop,social_best_comm,social_best_hostility,social_best_peer_id,social_best_peer_dx,social_best_peer_dy,spatial_water_cells,spatial_food_cells,spatial_danger_cells,spatial_fire_cells,spatial_worksite_cells,dnc_usage_mean,dnc_usage_max,dnc_write_peak,dnc_read_peak,dnc_read_norm,dnc_precedence_peak,dnc_write_focus_slot,dnc_read_focus_slot,nrm_mod_mean,nrm_mod_std,nrm_mod_delta,nrm_mod_fast_delta,nrm_mod_slow_delta,recent_signal_dx,recent_signal_dy,recent_signal_salience,recent_signal_age_seconds,nearest_food_dist,predator_nearby_count,worksite_distance,season,season_progress,time_of_day,light_level,weather,core_temperature,hunger,archetype_tag,in_cave\n";
+        }
+        protagonist_genomes_.open(trace_dir_ / "protagonist_genomes.csv", std::ios::out | std::ios::trunc);
+        if (protagonist_genomes_.is_open()) {
+            protagonist_genomes_ << "agent_id,genome_id,lineage_id,parent_lineage_a,parent_lineage_b,birth_generation";
+            for (std::size_t i = 0; i < ProtagonistBrain::kGeneticFingerprintDim; ++i) {
+                protagonist_genomes_ << ",fp" << i;
+            }
+            protagonist_genomes_ << '\n';
         }
     }
     if (config_.world_enabled) {
@@ -231,12 +243,17 @@ TraceRecorder::TraceRecorder(World2D& world,
 
     writeManifest(route, generation, episode);
 
-    if (event_trace_.is_open()) {
+    if (event_trace_.is_open() || combat_trace_.is_open()) {
         event_subscription_ = world_.eventBus().subscribeAny([this](const events::Event& event) {
-            // checkAndCapStream() inside writeEvent() short-circuits once the
-            // event_trace_ stream is closed (i.e. cap reached), so callbacks
-            // remain cheap after the cap kicks in.
-            writeEvent(event);
+            // checkAndCapStream() inside the writers short-circuits once a
+            // stream is closed (i.e. cap reached), so callbacks remain cheap
+            // after the cap kicks in.
+            if (event_trace_.is_open()) {
+                writeEvent(event);
+            }
+            if (combat_trace_.is_open()) {
+                writeCombatEvent(event);
+            }
         });
     }
 }
@@ -280,6 +297,92 @@ void TraceRecorder::writeManifest(const ProtagonistEcologyConfig& route, std::si
              << "  \"agent_interval\": " << config_.agent_interval << ",\n"
              << "  \"world_interval\": " << config_.world_interval << "\n"
              << "}\n";
+}
+
+void TraceRecorder::writeCombatEvent(const events::Event& event) {
+    if (checkAndCapStream(combat_trace_, combat_cap_warned_,
+                          trace_dir_ / "combat_events.jsonl",
+                          config_.max_bytes_per_file)) {
+        return;
+    }
+    if (event.type() != events::EventType::AgentAttacked
+        && event.type() != events::EventType::AgentDied
+        && event.type() != events::EventType::AgentEmittedSignal
+        && event.type() != events::EventType::AgentSocialAction) {
+        return;
+    }
+
+    if (event.type() == events::EventType::AgentEmittedSignal) {
+        const auto& payload = event.payloadAs<events::AgentEmittedSignal>();
+        const std::uint64_t key = payload.id.value * 256ULL + payload.channel;
+        const auto it = last_signal_write_time_.find(key);
+        if (it != last_signal_write_time_.end() && event.timeSeconds() - it->second < 1.0) {
+            return;
+        }
+        last_signal_write_time_[key] = event.timeSeconds();
+    }
+
+    const auto* agent_layer = world_.getLayer<AgentLayer>();
+    const auto find_agent = [&](AgentId id) -> const Agent* {
+        if (agent_layer == nullptr) return nullptr;
+        for (const auto* candidate : agent_layer->agents()) {
+            if (candidate != nullptr && candidate->id() == id) {
+                return dynamic_cast<const Agent*>(candidate);
+            }
+        }
+        return nullptr;
+    };
+    const auto write_agent_fields = [&](const char* prefix, AgentId id, const Vec2* recorded_pos = nullptr) {
+        if (const auto* agent = find_agent(id); agent != nullptr) {
+            const Vec2 pos = recorded_pos != nullptr ? *recorded_pos : agent->position();
+            combat_trace_ << ",\"" << prefix << "_x\":" << pos.x
+                          << ",\"" << prefix << "_y\":" << pos.y
+                          << ",\"" << prefix << "_archetype\":" << static_cast<unsigned>(agent->archetypeTag());
+        }
+    };
+
+    combat_trace_ << "{\"tick\":" << event.tick()
+                  << ",\"time_seconds\":" << event.timeSeconds()
+                  << ",\"type\":\"" << events::toString(event.type()) << "\"";
+    if (event.type() == events::EventType::AgentAttacked) {
+        const auto& payload = event.payloadAs<events::AgentAttacked>();
+        combat_trace_ << ",\"attacker\":" << payload.attacker.value
+                      << ",\"victim\":" << payload.victim.value
+                      << ",\"damage\":" << payload.damage
+                      << ",\"attack_source\":" << static_cast<unsigned>(payload.source_kind);
+        write_agent_fields("attacker", payload.attacker,
+                           payload.has_positions ? &payload.attacker_pos : nullptr);
+        write_agent_fields("victim", payload.victim,
+                           payload.has_positions ? &payload.victim_pos : nullptr);
+    } else if (event.type() == events::EventType::AgentDied) {
+        const auto& payload = event.payloadAs<events::AgentDied>();
+        combat_trace_ << ",\"agent_id\":" << payload.id.value
+                      << ",\"cause\":\"" << jsonEscape(payload.cause) << "\"";
+        write_agent_fields("agent", payload.id);
+    } else if (event.type() == events::EventType::AgentEmittedSignal) {
+        const auto& payload = event.payloadAs<events::AgentEmittedSignal>();
+        combat_trace_ << ",\"agent_id\":" << payload.id.value
+                      << ",\"signal_x\":" << payload.pos.x
+                      << ",\"signal_y\":" << payload.pos.y
+                      << ",\"channel\":" << static_cast<unsigned>(payload.channel)
+                      << ",\"intensity\":" << payload.intensity;
+        write_agent_fields("agent", payload.id, &payload.pos);
+    } else {
+        const auto& payload = event.payloadAs<events::AgentSocialAction>();
+        combat_trace_ << ",\"actor\":" << payload.actor.value
+                      << ",\"target\":" << payload.target.value
+                      << ",\"action\":" << static_cast<unsigned>(payload.action)
+                      << ",\"success\":" << (payload.success ? 1 : 0)
+                      << ",\"amount\":" << payload.amount
+                      << ",\"relatedness\":" << payload.relatedness
+                      << ",\"actor_x\":" << payload.actor_pos.x
+                      << ",\"actor_y\":" << payload.actor_pos.y
+                      << ",\"target_x\":" << payload.target_pos.x
+                      << ",\"target_y\":" << payload.target_pos.y
+                      << ",\"actor_energy_before\":" << payload.actor_energy_before
+                      << ",\"target_energy_before\":" << payload.target_energy_before;
+    }
+    combat_trace_ << "}\n";
 }
 
 void TraceRecorder::writeEvent(const events::Event& event) {
@@ -406,7 +509,8 @@ void TraceRecorder::writeEvent(const events::Event& event) {
             const auto& payload = event.payloadAs<events::AgentAttacked>();
             event_trace_ << ",\"attacker\":" << payload.attacker.value
                          << ",\"victim\":" << payload.victim.value
-                         << ",\"damage\":" << payload.damage;
+                         << ",\"damage\":" << payload.damage
+                         << ",\"attack_source\":" << static_cast<unsigned>(payload.source_kind);
             break;
         }
         case events::EventType::AgentFled: {
@@ -570,6 +674,9 @@ void TraceRecorder::writeAgentSnapshot(World2D& world) {
         float social_best_coop = 0.0f;
         float social_best_comm = 0.0f;
         float social_best_hostility = 0.0f;
+        AgentId social_best_peer_id{0};
+        float social_best_peer_dx = 0.0f;
+        float social_best_peer_dy = 0.0f;
         std::size_t spatial_water_cells = 0;
         std::size_t spatial_food_cells = 0;
         std::size_t spatial_danger_cells = 0;
@@ -583,6 +690,11 @@ void TraceRecorder::writeAgentSnapshot(World2D& world) {
         float dnc_precedence_peak = 0.0f;
         float dnc_write_focus_slot = 0.0f;
         float dnc_read_focus_slot = 0.0f;
+        float nrm_mod_mean = 0.0f;
+        float nrm_mod_std = 0.0f;
+        float nrm_mod_delta = 0.0f;
+        float nrm_mod_fast_delta = 0.0f;
+        float nrm_mod_slow_delta = 0.0f;
         // Audit § 4.4 / A1.4 trace: peer_signal_heard readback for
         // post-hoc attribution of the chain "heard signal -> turn ->
         // enter halo". recent_signal_dx/dy are world-space offsets to
@@ -623,10 +735,20 @@ void TraceRecorder::writeAgentSnapshot(World2D& world) {
 
             const auto& social = protagonist_brain->socialMemory();
             social_relation_count = social.relations().size();
+            float best_ally_score = -1.0f;
             for (const auto& [_, rel] : social.relations()) {
                 social_best_coop = std::max(social_best_coop, rel.cooperation_score);
                 social_best_comm = std::max(social_best_comm, rel.communication_score);
                 social_best_hostility = std::max(social_best_hostility, rel.hostility_score);
+                if (!rel.is_predator) {
+                    const float ally_score = rel.cooperation_score + rel.communication_score;
+                    if (ally_score > best_ally_score) {
+                        best_ally_score = ally_score;
+                        social_best_peer_id = rel.peer_id;
+                        social_best_peer_dx = rel.last_seen_pos.x - pos.x;
+                        social_best_peer_dy = rel.last_seen_pos.y - pos.y;
+                    }
+                }
             }
 
             const auto& cells = protagonist_brain->spatialMemory().cells();
@@ -646,6 +768,23 @@ void TraceRecorder::writeAgentSnapshot(World2D& world) {
             dnc_precedence_peak = dnc.precedence_peak;
             dnc_write_focus_slot = dnc.write_focus_slot;
             dnc_read_focus_slot = dnc.read_focus_slot;
+            const auto nrm = protagonist_brain->nrmSummary();
+            nrm_mod_mean = nrm.modulator_mean;
+            nrm_mod_std = nrm.modulator_std;
+            nrm_mod_delta = nrm.modulator_delta_mean;
+            nrm_mod_fast_delta = nrm.modulator_fast_delta_mean;
+            nrm_mod_slow_delta = nrm.modulator_slow_delta_mean;
+
+            if (protagonist_genomes_.is_open()
+                && protagonist_genomes_written_.insert(agent->id().value).second) {
+                protagonist_genomes_ << agent->id().value << ',' << agent->genomeId().value
+                    << ',' << agent->lineageId() << ',' << agent->parentLineageA()
+                    << ',' << agent->parentLineageB() << ',' << agent->birthGeneration();
+                for (const float v : protagonist_brain->geneticFingerprint()) {
+                    protagonist_genomes_ << ',' << v;
+                }
+                protagonist_genomes_ << '\n';
+            }
         }
 
         agent_trace_ << world.currentTick() << ','
@@ -684,6 +823,9 @@ void TraceRecorder::writeAgentSnapshot(World2D& world) {
                      << social_best_coop << ','
                      << social_best_comm << ','
                      << social_best_hostility << ','
+                     << social_best_peer_id.value << ','
+                     << social_best_peer_dx << ','
+                     << social_best_peer_dy << ','
                      << spatial_water_cells << ','
                      << spatial_food_cells << ','
                      << spatial_danger_cells << ','
@@ -697,6 +839,11 @@ void TraceRecorder::writeAgentSnapshot(World2D& world) {
                      << dnc_precedence_peak << ','
                      << dnc_write_focus_slot << ','
                      << dnc_read_focus_slot << ','
+                     << nrm_mod_mean << ','
+                     << nrm_mod_std << ','
+                     << nrm_mod_delta << ','
+                     << nrm_mod_fast_delta << ','
+                     << nrm_mod_slow_delta << ','
                      << recent_signal_dx << ','
                      << recent_signal_dy << ','
                      << recent_signal_salience << ','
@@ -751,7 +898,8 @@ void TraceRecorder::writeAgentSnapshot(World2D& world) {
                      << env_weather << ','
                      << agent->coreTemperature() << ','
                      << agent->driveState().hunger << ','
-                     << static_cast<unsigned>(agent->archetypeTag()) << '\n';
+                     << static_cast<unsigned>(agent->archetypeTag()) << ','
+                     << (agent->isInCave() ? 1 : 0) << '\n';
     }
     agent_trace_.flush();
 }

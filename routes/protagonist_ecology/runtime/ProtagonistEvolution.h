@@ -36,7 +36,9 @@ public:
                          double weight_reset_rate,
                          double weight_perturb_sigma,
                          std::uint32_t seed,
-                         SelfAdaptiveSigma self_adaptive = {});
+                         SelfAdaptiveSigma self_adaptive = {},
+                         bool mutate_elites = false,
+                         double genetic_novelty_quota = 0.0);
 
     std::vector<std::unique_ptr<IGenome>> reproduce(
         const std::vector<EvaluatedIndividual>& evaluated,
@@ -106,6 +108,8 @@ private:
     double weight_reset_rate_;
     double weight_perturb_sigma_;
     SelfAdaptiveSigma self_adaptive_;
+    bool mutate_elites_;
+    double genetic_novelty_quota_;
     std::mt19937 rng_;
 
     // Self-adapt a single genome's sigma in place (log-normal) and clamp it.

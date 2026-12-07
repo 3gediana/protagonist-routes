@@ -21,7 +21,8 @@ public:
     static constexpr std::size_t kDim = 10;
     static constexpr float kCountCap = 8.0f;
 
-    explicit AgentSocialPerception(float sense_radius) : sense_radius_(sense_radius) {}
+    explicit AgentSocialPerception(float sense_radius, bool peer_count_enabled = true)
+        : sense_radius_(sense_radius), peer_count_enabled_(peer_count_enabled) {}
 
     std::size_t dim() const override { return kDim; }
     void sense(const IAgent& self, const IWorld& world, std::span<float> out) const override;
@@ -29,6 +30,7 @@ public:
 
 private:
     float sense_radius_;
+    bool peer_count_enabled_;
 };
 
 }  // namespace neuro::routes::protagonist

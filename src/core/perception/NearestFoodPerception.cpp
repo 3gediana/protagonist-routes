@@ -1,5 +1,6 @@
 #include "core/perception/NearestFoodPerception.h"
 
+#include "core/agent/Agent.h"
 #include "core/interfaces/IAgent.h"
 #include "core/interfaces/IWorld.h"
 #include "core/world/layers/ResourceLayer.h"
@@ -22,7 +23,21 @@ void NearestFoodPerception::sense(const IAgent& self, const IWorld& world, std::
         return;
     }
 
-    const auto nearest = resources->nearestAvailable(self.position());
+    const auto* concrete = dynamic_cast<const Agent*>(&self);
+    bool has_positive_kind_efficiency = false;
+    if (concrete != nullptr) {
+        for (const ResourceKind kind : {ResourceKind::Grass, ResourceKind::Browse, ResourceKind::Fruit, ResourceKind::Meat}) {
+            if (concrete->eatEfficiencyOf(kind) > 0.0f) {
+                has_positive_kind_efficiency = true;
+                break;
+            }
+        }
+    }
+    const auto nearest = has_positive_kind_efficiency
+        ? resources->nearestAvailableMatching(self.position(), [concrete](ResourceKind kind) {
+            return concrete->eatEfficiencyOf(kind) > 0.0f;
+        })
+        : resources->nearestAvailable(self.position());
     if (!nearest.has_value()) {
         out[0] = 0.0f;
         out[1] = 0.0f;

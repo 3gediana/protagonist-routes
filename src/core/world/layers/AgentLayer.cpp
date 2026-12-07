@@ -181,6 +181,9 @@ void AgentLayer::tick(IWorld& world, float dt) {
 
             agent->publishDecisionEvent(world);
             agent->applyCapabilities(world, dt);
+            if (!agent->alive()) {
+                continue;
+            }
             agent->incrementAge(dt);
 
             const float previous_energy = agent->energy();
@@ -217,6 +220,9 @@ void AgentLayer::tick(IWorld& world, float dt) {
         agent->decide(world, dt);
         agent->publishDecisionEvent(world);
         agent->applyCapabilities(world, dt);
+        if (!agent->alive()) {
+            continue;
+        }
         agent->incrementAge(dt);
 
         const float previous_energy = agent->energy();
@@ -350,6 +356,9 @@ void AgentLayer::tickBatched(IWorld& world, float dt) {
 
         agent->publishDecisionEvent(world);
         agent->applyCapabilities(world, dt);
+        if (!agent->alive()) {
+            continue;
+        }
         agent->incrementAge(dt);
 
         const float previous_energy = agent->energy();
