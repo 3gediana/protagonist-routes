@@ -96,7 +96,8 @@ void AttackCapability::apply(IAgent& agent, IWorld& world, std::span<const float
         world.eventBus().publish(events::Event{
             events::EventType::AgentAttacked,
             events::AgentAttacked{agent.id(), other->id(), damage, agent.position(), other->position(), true},
-            world.currentTick()});
+            world.currentTick(),
+            world.currentTimeSeconds()});
 
         if (auto* attacker = dynamic_cast<Agent*>(&agent)) {
             attacker->noteDamageDealt(damage);

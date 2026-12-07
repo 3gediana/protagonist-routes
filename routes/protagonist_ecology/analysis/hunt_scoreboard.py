@@ -26,9 +26,17 @@ def scan_file(path):
             except Exception: pass
     except OSError:
         return []
+    # Legacy AttackCapability events carried the right tick but omitted
+    # time_seconds. Infer the clock scale from timestamped events and repair
+    # those zero times; JSONL order alone is not needed here.
+    ratios=[e['time_seconds']/e['tick'] for e in ev
+            if isinstance(e.get('tick'),(int,float)) and e.get('tick',0)>0 and e.get('time_seconds',0)>0]
+    tick_scale=statistics.median(ratios) if ratios else 0.1
     attacks=collections.defaultdict(list); deaths=[]
     for e in ev:
         if e.get('type')=='AgentAttacked':
+            if e.get('time_seconds',0)==0 and e.get('tick',0)>0:
+                e['time_seconds']=e['tick']*tick_scale
             attacks[e.get('victim')].append(e)
         elif e.get('type')=='AgentDied' and e.get('agent_archetype')==1:
             deaths.append(e)
