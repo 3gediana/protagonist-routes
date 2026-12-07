@@ -14,6 +14,7 @@
 #include "core/world/layers/WeatherLayer.h"
 #include "world/BaseLayer.h"
 #include "world/CampfireLayer.h"
+#include "world/EdgeExposureLayer.h"
 #include "world/TerritoryMarkLayer.h"
 #include "world/InterventionDirectorLayer.h"
 #include "world/BackgroundMemoryLayer.h"
@@ -386,6 +387,16 @@ std::unique_ptr<World2D> createBootstrapWorld(const ProtagonistEcologyConfig& co
             config.disease.death_prob,
             config.disease.initial_infection_rate,
             config.random_seed + 6000));
+    }
+
+    if (config.edge_exposure.enabled) {
+        world->addLayer(std::make_unique<EdgeExposureLayer>(EdgeExposureLayer::Coefficients{
+            .margin = config.edge_exposure.margin,
+            .energy_drain_per_second = config.edge_exposure.energy_drain_per_second,
+            .inward_push_per_second = config.edge_exposure.inward_push_per_second,
+            .push_decay_scale = config.edge_exposure.push_decay_scale,
+            .push_predators = config.edge_exposure.push_predators,
+        }));
     }
 
     // Layer 4 (FINAL_BLUEPRINT.md): population / lifecycle / reproduction.

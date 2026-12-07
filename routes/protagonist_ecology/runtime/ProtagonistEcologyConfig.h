@@ -321,6 +321,17 @@ struct PopulationConfig {
     float small_prey_juvenile_dispersal_radius{1.5f};
     float elder_extra_mortality_per_sec{0.0005f};
     std::size_t max_living_agents{600};
+    // Nearby same-archetype prey reduce predator damage/energy gain.
+    // radius <= 0 disables the mechanism.
+    float group_defense_radius{0.0f};
+    float group_defense_per_ally{0.0f};
+    float group_defense_max_reduction{0.0f};
+    // Large-prey pack pressure: solo predator damage is scaled down, nearby
+    // predators engaging the same victim restore it up to a cap.
+    float pack_hunt_radius{0.0f};
+    float pack_hunt_base_mult{1.0f};
+    float pack_hunt_per_predator{0.0f};
+    float pack_hunt_max_mult{1.0f};
     float species_carrying_capacity_multiplier{0.0f};
     std::uint32_t seed{0};
     // L4 perf throttle: max spawns per reproduction tick (default 1).
@@ -554,6 +565,15 @@ struct BackgroundBrainConfig {
     BackgroundMemoryConfig dnc_memory{};
 };
 
+struct EdgeExposureConfig {
+    bool enabled{false};
+    float margin{20.0f};
+    float energy_drain_per_second{0.0f};
+    float inward_push_per_second{0.0f};
+    float push_decay_scale{0.0f};
+    bool push_predators{true};
+};
+
 struct ProtagonistEcologyConfig {
     std::uint32_t random_seed{42};
     std::string world_role{"train"};
@@ -564,6 +584,7 @@ struct ProtagonistEcologyConfig {
     ComputeConfig compute{};
     bool terrain_enabled{true};
     TerrainParams terrain{};
+    EdgeExposureConfig edge_exposure{};
     ResourceConfig resources{};
     SignalConfig signal{};
     ObjectWorldConfig objects{};

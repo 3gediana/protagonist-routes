@@ -74,6 +74,7 @@ set(PROTAGONIST_ECOLOGY_ROUTE_SOURCES
     world/BackgroundMemoryLayer.cpp
     world/BaseLayer.cpp
     world/CampfireLayer.cpp
+    world/EdgeExposureLayer.cpp
     world/TerritoryMarkLayer.cpp
     world/InterventionDirectorLayer.cpp
     world/MemoryTrialLayer.cpp

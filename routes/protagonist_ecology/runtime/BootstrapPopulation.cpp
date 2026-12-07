@@ -933,6 +933,13 @@ std::unique_ptr<Agent> makeNeatSpeciesAgent(AgentId id,
         config.prey.large_herbivore_damage_threshold > 0.0f
             ? config.prey.large_herbivore_damage_threshold
             : 9.0f;
+    const float gd_radius = config.population.group_defense_radius;
+    const float gd_per_ally = config.population.group_defense_per_ally;
+    const float gd_max_reduction = config.population.group_defense_max_reduction;
+    const float ph_radius = config.population.pack_hunt_radius;
+    const float ph_base = config.population.pack_hunt_base_mult;
+    const float ph_per = config.population.pack_hunt_per_predator;
+    const float ph_max = config.population.pack_hunt_max_mult;
 
     auto add_juvenile_forage_seek = [&]() {
         if (!config.background.juvenile_forage_seek_enabled) return;
@@ -995,8 +1002,8 @@ std::unique_ptr<Agent> makeNeatSpeciesAgent(AgentId id,
             // to 0.2x during that window (apex sleeps it off).
             agent->setDietPreference(0.95f);
             agent->addCapability(std::make_unique<MoveCapability>(1.6f, 0.008f, 0.0014f, 20, false, config.movement_velocity_inertia));
-            agent->addCapability(std::make_unique<PredatorHuntCapability>(6.0f, 18.0f, 14.0f, 0.025f));
-            agent->addCapability(std::make_unique<AttackCapability>(5.0f, 0.85f, 0.0f, 0.03f));
+            agent->addCapability(std::make_unique<PredatorHuntCapability>(6.0f, 18.0f, 14.0f, 0.025f, gd_radius, gd_per_ally, gd_max_reduction, ph_radius, ph_base, ph_per, ph_max));
+            agent->addCapability(std::make_unique<AttackCapability>(5.0f, 0.85f, 0.0f, 0.03f, 0.5f, gd_radius, gd_per_ally, gd_max_reduction, ph_radius, ph_base, ph_per, ph_max));
             // outputs: Move 2 + Hunt 1 + Attack 3 = 6
             break;
 
@@ -1007,8 +1014,8 @@ std::unique_ptr<Agent> makeNeatSpeciesAgent(AgentId id,
             // forcing emergent group attack.
             agent->setDietPreference(0.90f);
             agent->addCapability(std::make_unique<MoveCapability>(2.0f, 0.006f, 0.0012f, 20, false, config.movement_velocity_inertia));
-            agent->addCapability(std::make_unique<PredatorHuntCapability>(5.0f, 4.0f, 5.0f, 0.02f));
-            agent->addCapability(std::make_unique<AttackCapability>(4.0f, 0.50f, 0.0f, 0.022f));
+            agent->addCapability(std::make_unique<PredatorHuntCapability>(5.0f, 4.0f, 5.0f, 0.02f, gd_radius, gd_per_ally, gd_max_reduction, ph_radius, ph_base, ph_per, ph_max));
+            agent->addCapability(std::make_unique<AttackCapability>(4.0f, 0.50f, 0.0f, 0.022f, 0.5f, gd_radius, gd_per_ally, gd_max_reduction, ph_radius, ph_base, ph_per, ph_max));
             // outputs: Move 2 + Hunt 1 + Attack 3 = 6
             break;
 
@@ -1021,8 +1028,8 @@ std::unique_ptr<Agent> makeNeatSpeciesAgent(AgentId id,
             // dissolves (handled in PredatorHuntCapability).
             agent->setDietPreference(0.92f);
             agent->addCapability(std::make_unique<MoveCapability>(2.6f, 0.009f, 0.0015f, 20, false, config.movement_velocity_inertia));
-            agent->addCapability(std::make_unique<PredatorHuntCapability>(4.5f, 14.0f, 10.0f, 0.022f));
-            agent->addCapability(std::make_unique<AttackCapability>(3.5f, 0.75f, 0.0f, 0.028f));
+            agent->addCapability(std::make_unique<PredatorHuntCapability>(4.5f, 14.0f, 10.0f, 0.022f, gd_radius, gd_per_ally, gd_max_reduction, ph_radius, ph_base, ph_per, ph_max));
+            agent->addCapability(std::make_unique<AttackCapability>(3.5f, 0.75f, 0.0f, 0.028f, 0.5f, gd_radius, gd_per_ally, gd_max_reduction, ph_radius, ph_base, ph_per, ph_max));
             agent->addCapability(std::make_unique<StealthCapability>(3.0f, 0.05f));
             // outputs: Move 2 + Hunt 1 + Attack 3 + Stealth 0 = 6
             break;
@@ -1040,8 +1047,8 @@ std::unique_ptr<Agent> makeNeatSpeciesAgent(AgentId id,
             agent->setAerial(true);
             agent->addCapability(std::make_unique<MoveCapability>(2.2f, 0.004f, 0.001f, 20, /*aerial=*/true, config.movement_velocity_inertia));
             agent->addCapability(std::make_unique<EatCapability>(5.0f, 54.0f));
-            agent->addCapability(std::make_unique<PredatorHuntCapability>(4.0f, 7.0f, 5.0f, 0.018f));
-            agent->addCapability(std::make_unique<AttackCapability>(3.0f, 0.10f, 0.0f, 0.018f));
+            agent->addCapability(std::make_unique<PredatorHuntCapability>(4.0f, 7.0f, 5.0f, 0.018f, gd_radius, gd_per_ally, gd_max_reduction, ph_radius, ph_base, ph_per, ph_max));
+            agent->addCapability(std::make_unique<AttackCapability>(3.0f, 0.10f, 0.0f, 0.018f, 0.5f, gd_radius, gd_per_ally, gd_max_reduction, ph_radius, ph_base, ph_per, ph_max));
             agent->addCapability(std::make_unique<FleeCapability>(
                 8.0f, 0.8f, 0.012f, prey_flee_params, 0.0f, 100.0f, config.prey.multi_threat_flee));
             // outputs: Move 2 + Eat 0 + Hunt 1 + Attack 3 + Flee 1 = 7
@@ -1059,8 +1066,8 @@ std::unique_ptr<Agent> makeNeatSpeciesAgent(AgentId id,
             agent->addCapability(std::make_unique<MoveCapability>(1.7f, 0.005f, 0.0011f, 20, false, config.movement_velocity_inertia));
             add_juvenile_forage_seek();
             agent->addCapability(std::make_unique<EatCapability>(4.0f, 42.0f));
-            agent->addCapability(std::make_unique<PredatorHuntCapability>(4.0f, 7.0f, 5.0f, 0.02f));
-            agent->addCapability(std::make_unique<AttackCapability>(3.8f, 0.35f, 0.0f, 0.022f));
+            agent->addCapability(std::make_unique<PredatorHuntCapability>(4.0f, 7.0f, 5.0f, 0.02f, gd_radius, gd_per_ally, gd_max_reduction, ph_radius, ph_base, ph_per, ph_max));
+            agent->addCapability(std::make_unique<AttackCapability>(3.8f, 0.35f, 0.0f, 0.022f, 0.5f, gd_radius, gd_per_ally, gd_max_reduction, ph_radius, ph_base, ph_per, ph_max));
             agent->addCapability(std::make_unique<FleeCapability>(
                 7.0f, 0.7f, 0.012f, prey_flee_params, 0.0f, 100.0f, config.prey.multi_threat_flee));
             // outputs: Move 2 + Eat 0 + Hunt 1 + Attack 3 + Flee 1 = 7
@@ -1309,7 +1316,7 @@ std::unique_ptr<Agent> makeBackgroundPredator(AgentId id,
     }
     agent->addCapability(std::make_unique<CaveHideCapability>());
     agent->addCapability(std::make_unique<MoveCapability>(2.0f, 0.006f, 0.0012f, 20, false, config.movement_velocity_inertia));
-    agent->addCapability(std::make_unique<PredatorHuntCapability>(5.0f, 12.0f, 8.0f, 0.02f));
+    agent->addCapability(std::make_unique<PredatorHuntCapability>(5.0f, 12.0f, 8.0f, 0.02f, config.population.group_defense_radius, config.population.group_defense_per_ally, config.population.group_defense_max_reduction, config.population.pack_hunt_radius, config.population.pack_hunt_base_mult, config.population.pack_hunt_per_predator, config.population.pack_hunt_max_mult));
     if (config.background.prey_seek_enabled) {
         agent->addCapability(std::make_unique<PreySeekCapability>(110.0f, 4.0f, 0.9f, 0.0009f));
     }

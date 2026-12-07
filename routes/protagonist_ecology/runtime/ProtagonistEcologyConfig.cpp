@@ -115,6 +115,13 @@ ProtagonistEcologyConfig ProtagonistEcologyConfig::fromConfig(const config::Conf
     out.terrain.perlin_persistence = config.getOr<float>("world.terrain.perlin_persistence", out.terrain.perlin_persistence);
     out.terrain.perlin_octaves = config.getOr<int>("world.terrain.perlin_octaves", out.terrain.perlin_octaves);
 
+    out.edge_exposure.enabled = config.getOr<bool>("world.edge_exposure.enabled", out.edge_exposure.enabled);
+    out.edge_exposure.margin = config.getOr<float>("world.edge_exposure.margin", out.edge_exposure.margin);
+    out.edge_exposure.energy_drain_per_second = config.getOr<float>("world.edge_exposure.energy_drain_per_second", out.edge_exposure.energy_drain_per_second);
+    out.edge_exposure.inward_push_per_second = config.getOr<float>("world.edge_exposure.inward_push_per_second", out.edge_exposure.inward_push_per_second);
+    out.edge_exposure.push_decay_scale = config.getOr<float>("world.edge_exposure.push_decay_scale", out.edge_exposure.push_decay_scale);
+    out.edge_exposure.push_predators = config.getOr<bool>("world.edge_exposure.push_predators", out.edge_exposure.push_predators);
+
     out.resources.count = config.getOr<std::size_t>("world.resources.count", out.resources.count);
     out.resources.amount = config.getOr<float>("world.resources.amount", out.resources.amount);
     out.resources.respawn_seconds = getDurationCompat(config,
@@ -390,6 +397,13 @@ ProtagonistEcologyConfig ProtagonistEcologyConfig::fromConfig(const config::Conf
     out.population.small_prey_juvenile_dispersal_radius = std::clamp(config.getOr<float>("world.population.small_prey_juvenile_dispersal_radius", out.population.small_prey_juvenile_dispersal_radius), 0.0f, 150.0f);
     out.population.elder_extra_mortality_per_sec = config.getOr<float>("world.population.elder_extra_mortality_per_sec", out.population.elder_extra_mortality_per_sec);
     out.population.max_living_agents = static_cast<std::size_t>(config.getOr<int>("world.population.max_living_agents", static_cast<int>(out.population.max_living_agents)));
+    out.population.group_defense_radius = config.getOr<float>("world.population.group_defense_radius", out.population.group_defense_radius);
+    out.population.group_defense_per_ally = config.getOr<float>("world.population.group_defense_per_ally", out.population.group_defense_per_ally);
+    out.population.group_defense_max_reduction = config.getOr<float>("world.population.group_defense_max_reduction", out.population.group_defense_max_reduction);
+    out.population.pack_hunt_radius = config.getOr<float>("world.population.pack_hunt_radius", out.population.pack_hunt_radius);
+    out.population.pack_hunt_base_mult = config.getOr<float>("world.population.pack_hunt_base_mult", out.population.pack_hunt_base_mult);
+    out.population.pack_hunt_per_predator = config.getOr<float>("world.population.pack_hunt_per_predator", out.population.pack_hunt_per_predator);
+    out.population.pack_hunt_max_mult = config.getOr<float>("world.population.pack_hunt_max_mult", out.population.pack_hunt_max_mult);
     out.population.species_carrying_capacity_multiplier = config.getOr<float>("world.population.species_carrying_capacity_multiplier", out.population.species_carrying_capacity_multiplier);
     out.population.seed = static_cast<std::uint32_t>(config.getOr<int>("world.population.seed", static_cast<int>(out.population.seed)));
     out.population.max_spawns_per_tick = static_cast<std::size_t>(config.getOr<int>("world.population.max_spawns_per_tick", static_cast<int>(out.population.max_spawns_per_tick)));
