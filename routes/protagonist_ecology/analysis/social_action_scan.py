@@ -30,7 +30,7 @@ def state_before(rows,times,a,t):
     if i<0:return None
     return rows.get(a,{}).get(times[i])
 
-def state_after(rows,times,a,t,tolerance=1.1):
+def state_after(rows,times,a,t,tolerance=2.1):
     # Post-event metrics are only meaningful when the trace actually extends
     # beyond the requested horizon. Reject end-of-episode nearest samples.
     i=bisect.bisect_left(times,t)
@@ -85,7 +85,7 @@ def scan_ep(ep):
         if i>=0 and e['actor'] in fingerprints:
             tt=times[i]
             for cid,byt in rows.items():
-                if cid==e['actor'] or tt not in byt or cid not in fingerprints:continue
+                if cid in (e['actor'],e['target']) or tt not in byt or cid not in fingerprints:continue
                 c=byt[tt]
                 if c.get('archetype_tag')!=0 or c.get('alive',0)<=0:continue
                 # Outside actors cannot feed companions inside caves. In newer
@@ -156,7 +156,7 @@ def scan_ep(ep):
         t0=min(m[2] for m in ms);t1=max(m[2] for m in ms)
         traj=[]
         for tt,p in sorted(rows.get(a,{}).items()):
-            if t0-1.1<=tt<=t1+1.1:traj.append(p)
+            if t0<=tt<=t1:traj.append(p)
         if len(traj)>=3:
             pathspread=(max(p['x'] for p in traj)-min(p['x'] for p in traj)+max(p['y'] for p in traj)-min(p['y'] for p in traj))/2
             if pathspread>1:ratios.append(spread/pathspread)

@@ -175,9 +175,15 @@ def score_ep(epd,damage_threshold=20.0):
 for root in sys.argv[1:]:
  root=root.rstrip("/")
  damage_threshold=float(os.environ.get("PE_LARGE_PREY_DAMAGE_THRESHOLD","20.0"))
- if '@' in root:
-  root,threshold_text=root.rsplit('@',1)
-  damage_threshold=float(threshold_text)
+ if '@' in root and not os.path.exists(root):
+  prefix,threshold_text=root.rsplit('@',1)
+  try:
+   parsed_threshold=float(threshold_text)
+  except ValueError:
+   parsed_threshold=None
+  if parsed_threshold is not None and os.path.exists(prefix):
+   root=prefix
+   damage_threshold=parsed_threshold
  all=[]
  eps=sorted(glob.glob(root+'/episode_*')) if os.path.basename(root).startswith('generation_') else sorted(glob.glob(root+'/generation_*/episode_*'))
  for epd in eps:
