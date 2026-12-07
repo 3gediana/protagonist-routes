@@ -415,6 +415,10 @@ struct ComputeConfig {
     // trailing CfC input channels. This gives the recurrent core an efference
     // copy for action commitment without changing world physics or rewards.
     bool protagonist_recurrent_cfc_action_feedback_enabled{false};
+    // Optional small-weight seeding for newly extended feedback rows during
+    // checkpoint migration. Zero preserves behavior exactly; positive values
+    // test whether weak module seeding helps architectural integration.
+    float protagonist_recurrent_cfc_action_feedback_init_scale{0.0f};
     std::size_t protagonist_recurrent_cfc_hidden_dim{128};
     std::size_t protagonist_recurrent_cfc_backbone_dim{64};
     std::size_t agent_decision_threads{0};

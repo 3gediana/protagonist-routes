@@ -95,6 +95,12 @@ public:
     // evolution learns weights for the new perception channels.
     bool extendInputDim(std::size_t new_input_dim);
 
+    // Seed a contiguous block of external input-channel weights with small
+    // deterministic noise. Used sparingly for architectural growth experiments
+    // where exact zero preservation prevents newly added modules from being
+    // evaluated at all.
+    void seedInputChannelWeights(std::size_t begin, std::size_t count, float scale, std::uint32_t seed);
+
     // One-pot checkpoint surgery: zero the input->hidden weights for the
     // contiguous block of input channels [begin, begin + count). Used when a
     // previously zero-fed perception is activated so the first step stays

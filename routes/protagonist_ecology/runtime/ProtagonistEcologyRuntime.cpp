@@ -1560,6 +1560,28 @@ std::vector<std::unique_ptr<IGenome>> createInitialPopulation(const ProtagonistE
     return population;
 }
 
+void seedExtendedActionFeedbackWeights(const ProtagonistEcologyConfig& route,
+                                       ProtagonistGenome& genome,
+                                       bool input_was_extended) {
+    if (!input_was_extended
+        || !route.compute.protagonist_recurrent_cfc_enabled
+        || !route.compute.protagonist_recurrent_cfc_action_feedback_enabled
+        || route.compute.protagonist_recurrent_cfc_action_feedback_init_scale <= 0.0f) {
+        return;
+    }
+    const std::size_t target_input_dim = protagonistSensoryDim(route);
+    if (target_input_dim < route.protagonist.action_dim) {
+        return;
+    }
+    const std::size_t begin = target_input_dim - route.protagonist.action_dim;
+    const std::uint32_t seed = route.random_seed
+        ^ static_cast<std::uint32_t>(genome.id().value * 0x9E3779B9u);
+    genome.seedInputChannelWeights(begin,
+                                   route.protagonist.action_dim,
+                                   route.compute.protagonist_recurrent_cfc_action_feedback_init_scale,
+                                   seed);
+}
+
 std::vector<std::unique_ptr<IGenome>> loadProtagonistCheckpointPopulation(const ProtagonistEcologyConfig& route,
                                                                          const std::filesystem::path& checkpoint_dir) {
     if (!std::filesystem::exists(checkpoint_dir) || !std::filesystem::is_directory(checkpoint_dir)) {
@@ -1599,7 +1621,8 @@ std::vector<std::unique_ptr<IGenome>> loadProtagonistCheckpointPopulation(const 
         }
         if (route.allow_append_only_input_extension
             && genome->inputDim() < protagonistSensoryDim(route)) {
-            genome->extendInputDim(protagonistSensoryDim(route));
+            const bool input_was_extended = genome->extendInputDim(protagonistSensoryDim(route));
+            seedExtendedActionFeedbackWeights(route, *genome, input_was_extended);
         }
         if (genome->inputDim() != protagonistSensoryDim(route)
             || genome->architecture() != configuredBrainArchitecture(route)
@@ -1641,7 +1664,8 @@ std::vector<std::unique_ptr<IGenome>> createPopulationFromGenomeFile(const Prota
 
     if (route.allow_append_only_input_extension
         && loaded->inputDim() < protagonistSensoryDim(route)) {
-        loaded->extendInputDim(protagonistSensoryDim(route));
+        const bool input_was_extended = loaded->extendInputDim(protagonistSensoryDim(route));
+        seedExtendedActionFeedbackWeights(route, *loaded, input_was_extended);
     }
 
     if (loaded->inputDim() != protagonistSensoryDim(route)
@@ -5080,9 +5104,12 @@ int ProtagonistEcologyRuntime::runTraining() {
             for (auto& pool : slot.pools_by_archetype) {
                 for (auto& genome : pool.genomes) {
                     auto* pg = dynamic_cast<ProtagonistGenome*>(genome.get());
-                    if (pg != nullptr && pg->inputDim() < locked_input_dim
-                        && pg->extendInputDim(locked_input_dim)) {
-                        ++grown;
+                    if (pg != nullptr && pg->inputDim() < locked_input_dim) {
+                        const bool input_was_extended = pg->extendInputDim(locked_input_dim);
+                        seedExtendedActionFeedbackWeights(route, *pg, input_was_extended);
+                        if (input_was_extended) {
+                            ++grown;
+                        }
                     }
                 }
             }
@@ -5188,7 +5215,8 @@ int ProtagonistEcologyRuntime::runTraining() {
                             if (genome) {
                                 const std::size_t target_input_dim = protagonistSensoryDim(route);
                                 if (route.allow_append_only_input_extension && genome->inputDim() < target_input_dim) {
-                                    genome->extendInputDim(target_input_dim);
+                                    const bool input_was_extended = genome->extendInputDim(target_input_dim);
+                                    seedExtendedActionFeedbackWeights(route, *genome, input_was_extended);
                                 }
                                 if (genome->inputDim() == target_input_dim) {
                                     me_archive_genomes[cell_key] = std::make_unique<ProtagonistGenome>(*genome);

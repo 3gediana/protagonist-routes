@@ -222,6 +222,33 @@ bool ProtagonistGenome::extendInputDim(std::size_t new_input_dim) {
     return true;
 }
 
+void ProtagonistGenome::seedInputChannelWeights(std::size_t begin,
+                                                 std::size_t count,
+                                                 float scale,
+                                                 std::uint32_t seed) {
+    if (scale == 0.0f || count == 0) {
+        return;
+    }
+    std::mt19937 rng(seed);
+    std::normal_distribution<float> dist(0.0f, scale);
+    if (architecture_ == ProtagonistBrainArchitecture::BottleneckCfc) {
+        const std::size_t end = std::min(begin + count, input_dim_);
+        for (std::size_t i = begin; i < end; ++i) {
+            for (std::size_t b = 0; b < cfc_backbone_dim_; ++b) {
+                cfc_backbone_weights_[i * cfc_backbone_dim_ + b] = dist(rng);
+            }
+        }
+        return;
+    }
+
+    const std::size_t end = std::min(begin + count, input_dim_);
+    for (std::size_t i = begin; i < end; ++i) {
+        for (std::size_t h = 0; h < hidden_dim_; ++h) {
+            input_hidden_weights_[i * hidden_dim_ + h] = dist(rng);
+        }
+    }
+}
+
 void ProtagonistGenome::zeroInputChannelWeights(std::size_t begin, std::size_t count) {
     if (architecture_ == ProtagonistBrainArchitecture::BottleneckCfc) {
         // CfC backbone weights are [input+hidden]-major with backbone_dim columns.
