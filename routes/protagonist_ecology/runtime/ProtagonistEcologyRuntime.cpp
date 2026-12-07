@@ -3778,8 +3778,11 @@ void evaluatePopulation(World2D& world,
                     const auto site_it = std::find_if(worksite_layer->sites().begin(), worksite_layer->sites().end(),
                         [&](const auto& site) { return site.id == deposit.worksite_id; });
                     if (site_it == worksite_layer->sites().end()) continue;
-                    const float remaining_progress = std::sqrt(Vec2::distanceSquared(
+                    const float previous_distance = std::sqrt(Vec2::distanceSquared(
                         motion_it->second.position, site_it->position));
+                    const float final_distance = std::sqrt(Vec2::distanceSquared(
+                        deposit.object_pos, site_it->position));
+                    const float remaining_progress = previous_distance - final_distance;
                     const double amount = params.cooperation_weight
                         * static_cast<double>(params.cooperative_motion_reward)
                         * static_cast<double>(remaining_progress);

@@ -438,6 +438,7 @@ void WorksiteLayer::absorbToCompletedStorages(IWorld& world) {
             const float angle = angle_dist(rng_);
             const float radius = site.radius * radius_dist(rng_);
             object->velocity = kZeroVec2;
+            const Vec2 deposit_object_pos = object->pos;
             object->pos = clampToWorld(site.position + Vec2{std::cos(angle) * radius, std::sin(angle) * radius}, world.size());
             object->carried = false;
             const bool net_new_storage_deposit = storage_rewarded_object_ids_.insert(object->id).second;
@@ -452,7 +453,7 @@ void WorksiteLayer::absorbToCompletedStorages(IWorld& world) {
 
             world.eventBus().publish(events::Event{
                 events::EventType::WorksiteMaterialDeposited,
-                events::WorksiteMaterialDeposited{depositor, site.id, material_type, now, false, net_new_storage_deposit, object->id, carrier_ids},
+                events::WorksiteMaterialDeposited{depositor, site.id, material_type, now, false, net_new_storage_deposit, object->id, carrier_ids, deposit_object_pos},
                 now_tick,
                 now});
         }
@@ -713,6 +714,7 @@ void WorksiteLayer::absorbCarriedMaterials(IWorld& world) {
             }
 
             object->velocity = kZeroVec2;
+            const Vec2 deposit_object_pos = object->pos;
             object->pos = site.position;
             object->carried = true;
             const AgentId depositor = agent->id();
@@ -726,7 +728,7 @@ void WorksiteLayer::absorbCarriedMaterials(IWorld& world) {
 
             world.eventBus().publish(events::Event{
                 events::EventType::WorksiteMaterialDeposited,
-                events::WorksiteMaterialDeposited{depositor, site.id, material_type, now, true, true, object->id, carrier_ids},
+                events::WorksiteMaterialDeposited{depositor, site.id, material_type, now, true, true, object->id, carrier_ids, deposit_object_pos},
                 now_tick,
                 now});
         }
