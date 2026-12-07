@@ -313,7 +313,7 @@ agent_interval = 10
 world_interval = 10
 max_generations = 30
 max_episodes_per_generation = 2
-tail_generations = 2
+tail_generations = 8
 
 [reward]
 survival_weight = 150.0
