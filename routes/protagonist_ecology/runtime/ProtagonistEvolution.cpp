@@ -18,7 +18,8 @@ ProtagonistEvolution::ProtagonistEvolution(double elite_ratio,
                                            double weight_perturb_sigma,
                                            std::uint32_t seed,
                                            SelfAdaptiveSigma self_adaptive,
-                                           bool mutate_elites)
+                                           bool mutate_elites,
+                                           double genetic_novelty_quota)
     : elite_ratio_(elite_ratio),
       tournament_size_(tournament_size),
       weight_perturb_rate_(weight_perturb_rate),
@@ -26,6 +27,7 @@ ProtagonistEvolution::ProtagonistEvolution(double elite_ratio,
       weight_perturb_sigma_(weight_perturb_sigma),
       self_adaptive_(self_adaptive),
       mutate_elites_(mutate_elites),
+      genetic_novelty_quota_(genetic_novelty_quota),
       rng_(seed == 0 ? std::random_device{}() : seed) {}
 
 float ProtagonistEvolution::adaptSigma(float sigma) {
@@ -35,6 +37,24 @@ float ProtagonistEvolution::adaptSigma(float sigma) {
                       static_cast<float>(self_adaptive_.sigma_min),
                       static_cast<float>(self_adaptive_.sigma_max));
 }
+
+namespace {
+
+double inputHiddenCosine(const ProtagonistGenome& a, const ProtagonistGenome& b) {
+    const auto& x = a.inputHiddenWeights();
+    const auto& y = b.inputHiddenWeights();
+    if (x.size() != y.size() || x.empty()) return 0.0;
+    double dot = 0.0, nx = 0.0, ny = 0.0;
+    for (std::size_t i = 0; i < x.size(); ++i) {
+        dot += static_cast<double>(x[i]) * y[i];
+        nx += static_cast<double>(x[i]) * x[i];
+        ny += static_cast<double>(y[i]) * y[i];
+    }
+    if (nx <= 1.0e-12 || ny <= 1.0e-12) return 0.0;
+    return dot / std::sqrt(nx * ny);
+}
+
+}  // namespace
 
 std::vector<std::unique_ptr<IGenome>> ProtagonistEvolution::reproduce(
     const std::vector<EvaluatedIndividual>& evaluated,
@@ -422,9 +442,52 @@ std::vector<std::unique_ptr<IGenome>> ProtagonistEvolution::reproduceFromArchive
     std::vector<std::unique_ptr<IGenome>> next_generation;
     next_generation.reserve(population_size);
 
+    // Optional evolution-level diversity maintenance: reserve a bounded quota
+    // for the most genetically atypical current genomes. This does not change
+    // the world or fitness definition; it prevents one well-adapted clone
+    // lineage from immediately erasing migration-derived variation.
+    std::vector<GenomeId> novelty_source_ids;
+    if (genetic_novelty_quota_ > 0.0) {
+        std::vector<const ProtagonistGenome*> current;
+        for (IGenome* genome : current_genomes) {
+            if (const auto* protagonist = dynamic_cast<const ProtagonistGenome*>(genome)) {
+                current.push_back(protagonist);
+            }
+        }
+        std::vector<std::pair<double, const ProtagonistGenome*>> novelty;
+        for (std::size_t i = 0; i < current.size(); ++i) {
+            double distance = 0.0;
+            std::size_t comparisons = 0;
+            for (std::size_t j = 0; j < current.size(); ++j) {
+                if (i == j) continue;
+                distance += 1.0 - inputHiddenCosine(*current[i], *current[j]);
+                ++comparisons;
+            }
+            novelty.push_back({comparisons == 0 ? 0.0 : distance / comparisons, current[i]});
+        }
+        std::sort(novelty.begin(), novelty.end(), [](const auto& lhs, const auto& rhs) {
+            return lhs.first > rhs.first;
+        });
+        const std::size_t quota = std::min(
+            population_size,
+            static_cast<std::size_t>(std::llround(population_size * std::clamp(genetic_novelty_quota_, 0.0, 1.0))));
+        for (std::size_t i = 0; i < quota && i < novelty.size(); ++i) {
+            const ProtagonistGenome* source = novelty[i].second;
+            if (source == nullptr) continue;
+            auto child = std::make_unique<ProtagonistGenome>(*source);
+            child->setId(GenomeId{++max_id.value});
+            mutateBoosted(*child, mutation_boost);
+            novelty_source_ids.push_back(source->id());
+            next_generation.push_back(std::move(child));
+        }
+    }
+
     const bool in_init_phase = current_generation < init_generations;
     if (!in_init_phase) {
         for (const ProtagonistGenome* elite : valid_archive_elites) {
+            if (std::find(novelty_source_ids.begin(), novelty_source_ids.end(), elite->id()) != novelty_source_ids.end()) {
+                continue;
+            }
             auto child = std::make_unique<ProtagonistGenome>(*elite);
             child->setId(GenomeId{++max_id.value});
             if (mutate_elites_) {

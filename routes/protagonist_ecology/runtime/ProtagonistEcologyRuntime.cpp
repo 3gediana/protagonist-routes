@@ -263,6 +263,7 @@ struct TrainingParams {
     bool save_best_per_generation{false};
     double elite_ratio{0.10};
     bool mutate_elites{false};
+    double genetic_novelty_quota{0.0};
     std::size_t tournament_size{5};
     double weight_perturb_rate{0.80};
     double weight_reset_rate{0.05};
@@ -689,6 +690,7 @@ TrainingParams loadTrainingParams(const config::Config& config) {
     params.combat_death_penalty = config.getOr<float>("combat.death_penalty", params.combat_death_penalty);
     params.elite_ratio = config.getOr<double>("evolution.selection.elite_ratio", params.elite_ratio);
     params.mutate_elites = config.getOr<bool>("evolution.selection.mutate_elites", params.mutate_elites);
+    params.genetic_novelty_quota = config.getOr<double>("evolution.selection.genetic_novelty_quota", params.genetic_novelty_quota);
     params.tournament_size = config.getOr<std::size_t>("evolution.selection.tournament_size", params.tournament_size);
     params.weight_perturb_rate = config.getOr<double>("evolution.mutation.weight_perturb_rate", params.weight_perturb_rate);
     params.weight_reset_rate = config.getOr<double>("evolution.mutation.weight_reset_rate", params.weight_reset_rate);
@@ -4520,7 +4522,8 @@ int ProtagonistEcologyRuntime::runTraining() {
         params.weight_perturb_sigma,
         route.random_seed + 5000,
         protagonist_self_adaptive,
-        params.mutate_elites);
+        params.mutate_elites,
+        params.genetic_novelty_quota);
 
     auto make_neat_evolution = [&](std::uint32_t seed_offset) {
         auto neat = std::make_unique<NeatEvolution>(
