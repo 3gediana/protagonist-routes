@@ -94,6 +94,15 @@ public:
 
     const char* name() const override;
 
+    // Spatially-structured selection: when enabled, parent_b is drawn by
+    // tournament from spatial neighbors of parent_a (terminal-episode
+    // positions), implementing trait-group assortment. Falls back to global
+    // tournament when fewer than 2 neighbors have positions.
+    void setSpatialBreeding(bool enabled, float radius) {
+        spatial_breeding_enabled_ = enabled;
+        spatial_breeding_radius_ = radius;
+    }
+
     ProtagonistEvolutionState exportState() const;
     void importState(const ProtagonistEvolutionState& state);
 
@@ -119,6 +128,8 @@ private:
     double weight_reset_rate_;
     double weight_perturb_sigma_;
     SelfAdaptiveSigma self_adaptive_;
+    bool spatial_breeding_enabled_{false};
+    float spatial_breeding_radius_{40.0f};
     std::mt19937 rng_;
 
     // Self-adapt a single genome's sigma in place (log-normal) and clamp it.

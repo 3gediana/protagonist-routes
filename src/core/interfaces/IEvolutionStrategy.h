@@ -36,6 +36,10 @@ struct EvaluatedIndividual {
     float     immunity_gain_rate; // evolvable disease resistance trait
     // Multi-objective fitness vector (for NSGA-II). Empty = single-objective mode.
     std::vector<double> objectives;
+    // Terminal-episode spatial position (for spatially-structured selection). has_pos=false when unknown.
+    float pos_x{0.0f};
+    float pos_y{0.0f};
+    bool  has_pos{false};
 };
 
 class IEvolutionStrategy {

@@ -116,6 +116,8 @@ struct TrainingParams {
     SimTimeSeconds substep_dt{0.1};
     std::size_t max_substeps_per_advance{16};
     std::size_t episodes_per_generation{3};
+    bool spatial_breeding_enabled{false};
+    float spatial_breeding_radius{40.0f};
     std::size_t num_threads{0};  // 0 = auto-detect
     double survival_weight{1.0};
     // Fitness credit granted to each parent for every directly parented
@@ -639,6 +641,8 @@ TrainingParams loadTrainingParams(const config::Config& config) {
     params.substep_dt = config.getOr<double>("simulation.time.substep_dt", params.substep_dt);
     params.max_substeps_per_advance = config.getOr<std::size_t>("simulation.time.max_substeps_per_advance", params.max_substeps_per_advance);
     params.episodes_per_generation = config.getOr<std::size_t>("evolution.episodes_per_generation", params.episodes_per_generation);
+    params.spatial_breeding_enabled = config.getOr<bool>("evolution.spatial_breeding_enabled", params.spatial_breeding_enabled);
+    params.spatial_breeding_radius = config.getOr<float>("evolution.spatial_breeding_radius", params.spatial_breeding_radius);
     params.num_threads = config.getOr<std::size_t>("evolution.num_threads", params.num_threads);
     params.survival_weight = config.getOr<double>("reward.survival_weight", params.survival_weight);
     params.offspring_survival_reward = config.getOr<double>("reward.offspring_survival_reward", params.offspring_survival_reward);
@@ -3938,6 +3942,32 @@ void accumulateGenomeFitness(World2D& world,
     }
 }
 
+// Capture terminal-episode positions per protagonist genome for
+// spatially-structured selection. Last write wins; callers merge across
+// episodes so the final episode's positions dominate.
+void captureGenomePositions(World2D& world,
+                            const std::vector<std::unique_ptr<IGenome>>& population,
+                            std::unordered_map<GenomeId, std::pair<float, float>>& positions) {
+    auto* agent_layer = world.getLayer<AgentLayer>();
+    if (agent_layer == nullptr) {
+        return;
+    }
+    std::unordered_set<GenomeId> protagonist_ids;
+    protagonist_ids.reserve(population.size());
+    for (const auto& genome : population) {
+        if (genome != nullptr) {
+            protagonist_ids.insert(genome->id());
+        }
+    }
+    for (const auto* agent : agent_layer->agents()) {
+        if (agent == nullptr || !protagonist_ids.contains(agent->genomeId())) {
+            continue;
+        }
+        const auto pos = agent->position();
+        positions[agent->genomeId()] = {pos.x, pos.y};
+    }
+}
+
 // L2.8 v14 ME-NEAT: collect per-genome behavioural descriptor at the end
 // of an episode. We read each protagonist agent's lifetime
 // goalCompletionTotal counters (chops/builds/crafts/hunts/signal_emits)
@@ -4551,6 +4581,7 @@ int ProtagonistEcologyRuntime::runTraining() {
         params.weight_perturb_sigma,
         route.random_seed + 5000,
         protagonist_self_adaptive);
+    evolution.setSpatialBreeding(params.spatial_breeding_enabled, params.spatial_breeding_radius);
 
     auto make_neat_evolution = [&](std::uint32_t seed_offset) {
         auto neat = std::make_unique<NeatEvolution>(
@@ -5119,6 +5150,7 @@ int ProtagonistEcologyRuntime::runTraining() {
             route.task_template_hard_first_generations);
 
         std::unordered_map<GenomeId, double> fitness_sum;
+        std::unordered_map<GenomeId, std::pair<float, float>> generation_positions;
         std::vector<std::unordered_map<GenomeId, double>> species_fitness_sum(species_contexts.size());
         BehaviorAccumulator behavior;
 
@@ -5154,6 +5186,7 @@ int ProtagonistEcologyRuntime::runTraining() {
             };
             std::vector<std::vector<EpisodeBorn>> born_per_species;
             std::vector<EpisodeBorn> protagonist_born;
+            std::unordered_map<GenomeId, std::pair<float, float>> positions;
         };
         std::vector<EpisodeResult> episode_results(episodes_per_generation);
         for (auto& r : episode_results) {
@@ -5297,6 +5330,7 @@ int ProtagonistEcologyRuntime::runTraining() {
                              episode_runner->lastCfcBatchUsedGpu());
                 }
                 accumulateGenomeFitness(*world, population, result.fitness_sum);
+                captureGenomePositions(*world, population, result.positions);
 
                 // Stone Bootstrap commit 2: episode-end OR-merge the
                 // current NurseryProgressionLayer unlock state back into
@@ -5512,6 +5546,9 @@ int ProtagonistEcologyRuntime::runTraining() {
 
         // Merge per-episode results into the generation's accumulators.
         for (auto& r : episode_results) {
+            for (const auto& [id, pos] : r.positions) {
+                generation_positions[id] = pos;
+            }
             for (const auto& [id, fit] : r.fitness_sum) {
                 fitness_sum[id] += fit;
             }
@@ -5617,7 +5654,15 @@ int ProtagonistEcologyRuntime::runTraining() {
         behavior.hunt_solo_kills = ProtagonistHuntCapability::hunt_solo_kills.load();
         behavior.hunt_coop_kills = ProtagonistHuntCapability::hunt_coop_kills.load();
 
-        const auto evaluated = collectEvaluated(population, fitness_sum, episodes_per_generation);
+        auto evaluated = collectEvaluated(population, fitness_sum, episodes_per_generation);
+        for (auto& ev : evaluated) {
+            const auto pit = generation_positions.find(ev.genome_id);
+            if (pit != generation_positions.end()) {
+                ev.pos_x = pit->second.first;
+                ev.pos_y = pit->second.second;
+                ev.has_pos = true;
+            }
+        }
         const auto stats = computeStats(evaluated);
 
         if (route.me_neat_enabled) {

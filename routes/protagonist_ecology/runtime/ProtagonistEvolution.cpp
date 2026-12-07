@@ -97,7 +97,27 @@ std::vector<std::unique_ptr<IGenome>> ProtagonistEvolution::reproduceWithPopulat
 
     while (next_generation.size() < population_size) {
         const auto parent_a_eval = tournament_selector.selectOne(evaluated);
-        const auto parent_b_eval = tournament_selector.selectOne(evaluated);
+        // Spatially-structured selection: restrict parent_b's tournament pool
+        // to individuals whose terminal position lies within radius of
+        // parent_a. This implements trait-group assortment (cooperators
+        // preferentially mate with spatially associated partners), raising
+        // relatedness within breeding groups without changing world rules.
+        auto parent_b_eval = tournament_selector.selectOne(evaluated);
+        if (spatial_breeding_enabled_ && parent_a_eval.has_pos) {
+            std::vector<EvaluatedIndividual> neighbors;
+            const float r2 = spatial_breeding_radius_ * spatial_breeding_radius_;
+            for (const auto& ind : evaluated) {
+                if (!ind.has_pos) continue;
+                const float dx = ind.pos_x - parent_a_eval.pos_x;
+                const float dy = ind.pos_y - parent_a_eval.pos_y;
+                if (dx * dx + dy * dy <= r2) {
+                    neighbors.push_back(ind);
+                }
+            }
+            if (neighbors.size() >= 2) {
+                parent_b_eval = tournament_selector.selectOne(neighbors);
+            }
+        }
         const auto* parent_a = findGenome(current_genomes, parent_a_eval.genome_id);
         const auto* parent_b = findGenome(current_genomes, parent_b_eval.genome_id);
         if (parent_a == nullptr || parent_b == nullptr) {
