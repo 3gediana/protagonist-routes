@@ -1576,15 +1576,54 @@ std::unique_ptr<Agent> makeChildFromParents(const Agent& parent_a,
     if (archetype == SpeciesArchetype::Protagonist) {
         if (!config.population.protagonist_inworld_reproduction_enabled) return nullptr;
 
-        const Agent* src = &(parent_a.fitness() >= parent_b.fitness() ? parent_a : parent_b);
-        if (config.population.protagonist_inworld_inheritance_mode == "random_parent_clone") {
-            std::uniform_int_distribution<int> parent_pick(0, 1);
-            src = parent_pick(rng) == 0 ? &parent_a : &parent_b;
+        std::unique_ptr<IGenome> child_genome_base;
+        if (config.population.protagonist_inworld_inheritance_mode == "uniform_recombination") {
+            const IGenome* genome_a = parent_a.genomeArchive();
+            const IGenome* genome_b = parent_b.genomeArchive();
+            if (genome_a == nullptr || genome_b == nullptr) return nullptr;
+            child_genome_base = genome_a->clone();
+            auto* child_recombined = dynamic_cast<ProtagonistGenome*>(child_genome_base.get());
+            const auto* proto_b = dynamic_cast<const ProtagonistGenome*>(genome_b);
+            if (child_recombined == nullptr || proto_b == nullptr) return nullptr;
+            std::bernoulli_distribution pick_b(0.5);
+            auto recombine = [&](std::vector<float>& child_values, const std::vector<float>& other_values) {
+                if (child_values.size() != other_values.size()) return;
+                for (std::size_t i = 0; i < child_values.size(); ++i) {
+                    if (pick_b(rng)) child_values[i] = other_values[i];
+                }
+            };
+            recombine(child_recombined->inputHiddenWeights(), proto_b->inputHiddenWeights());
+            recombine(child_recombined->hiddenBias(), proto_b->hiddenBias());
+            recombine(child_recombined->hiddenActionWeights(), proto_b->hiddenActionWeights());
+            recombine(child_recombined->actionBias(), proto_b->actionBias());
+            recombine(child_recombined->hiddenInterfaceWeights(), proto_b->hiddenInterfaceWeights());
+            recombine(child_recombined->interfaceBias(), proto_b->interfaceBias());
+            recombine(child_recombined->cfcBackboneWeights(), proto_b->cfcBackboneWeights());
+            recombine(child_recombined->cfcBackboneBias(), proto_b->cfcBackboneBias());
+            recombine(child_recombined->cfcGateWeights(), proto_b->cfcGateWeights());
+            recombine(child_recombined->cfcGateBias(), proto_b->cfcGateBias());
+            recombine(child_recombined->cfcActionWeights(), proto_b->cfcActionWeights());
+            recombine(child_recombined->cfcActionBias(), proto_b->cfcActionBias());
+            recombine(child_recombined->nrmRecurrentWeights(), proto_b->nrmRecurrentWeights());
+            recombine(child_recombined->nrmRecurrentBias(), proto_b->nrmRecurrentBias());
+            recombine(child_recombined->nrmModulatorWeights(), proto_b->nrmModulatorWeights());
+            recombine(child_recombined->nrmModulatorBias(), proto_b->nrmModulatorBias());
+            recombine(child_recombined->nrmGainWeights(), proto_b->nrmGainWeights());
+            recombine(child_recombined->nrmTauWeights(), proto_b->nrmTauWeights());
+            recombine(child_recombined->nrmTauBias(), proto_b->nrmTauBias());
+            recombine(child_recombined->nrmActionWeights(), proto_b->nrmActionWeights());
+            recombine(child_recombined->nrmActionBias(), proto_b->nrmActionBias());
+            child_recombined->setMutationSigma(0.5f * (child_recombined->mutationSigma() + proto_b->mutationSigma()));
+        } else {
+            const Agent* src = &(parent_a.fitness() >= parent_b.fitness() ? parent_a : parent_b);
+            if (config.population.protagonist_inworld_inheritance_mode == "random_parent_clone") {
+                std::uniform_int_distribution<int> parent_pick(0, 1);
+                src = parent_pick(rng) == 0 ? &parent_a : &parent_b;
+            }
+            const IGenome* src_genome = src->genomeArchive();
+            if (src_genome == nullptr) return nullptr;
+            child_genome_base = src_genome->clone();
         }
-        const IGenome* src_genome = src->genomeArchive();
-        if (src_genome == nullptr) return nullptr;
-
-        auto child_genome_base = src_genome->clone();
         auto* child_proto = dynamic_cast<ProtagonistGenome*>(child_genome_base.get());
         if (child_proto == nullptr) return nullptr;
         child_proto->setId(new_genome_id);

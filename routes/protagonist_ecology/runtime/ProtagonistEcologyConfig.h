@@ -308,6 +308,8 @@ struct PopulationConfig {
     // legacy bridge (clone the fitter parent); "random_parent_clone" keeps
     // the same clonal mutation bridge but chooses the genetic parent uniformly,
     // so both parents paying reproduction cost have nonzero expected genetic return.
+    // "uniform_recombination" instead draws each decision weight from either parent,
+    // making in-world pair bonds a real gene-flow mechanism rather than one-sided cloning.
     std::string protagonist_inworld_inheritance_mode{"fitter_clone"};
     SimTimeSeconds reproduction_check_interval{5.0};
     float reproduction_radius{8.0f};
