@@ -133,6 +133,13 @@ void TerritorySocialPerception::sense(const IAgent& self, const IWorld& world,
             if (is_predator) {
                 strength = std::max(strength, 0.85f);
             }
+            if (social_memory_enabled_) {
+                const auto& relations = self_brain->socialMemory().relations();
+                const auto memory_it = relations.find(other->id());
+                if (memory_it != relations.end()) {
+                    strength = std::max(strength, memory_it->second.hostility_score);
+                }
+            }
             max_rival_threat = std::max(max_rival_threat, proximity * strength);
         }
     }
@@ -144,8 +151,19 @@ void TerritorySocialPerception::sense(const IAgent& self, const IWorld& world,
 
     // [2] nearest-ally relatedness/affinity.
     if (nearest_ally != nullptr && !self_fp.empty()) {
-        out[2] = relatednessFromFingerprints(
+        float affinity = relatednessFromFingerprints(
             self_fp, asProtagonistBrain(nearest_ally->brain())->geneticFingerprint());
+        if (social_memory_enabled_) {
+            const auto& relations = self_brain->socialMemory().relations();
+            const auto memory_it = relations.find(nearest_ally->id());
+            if (memory_it != relations.end()) {
+                const float remembered_affinity = std::clamp(
+                    memory_it->second.cooperation_score + 0.5f * memory_it->second.communication_score,
+                    0.0f, 1.0f);
+                affinity = std::max(affinity, remembered_affinity);
+            }
+        }
+        out[2] = affinity;
     }
 
     // [3] nearest-rival threat, plus standing territorial pressure: a foreign

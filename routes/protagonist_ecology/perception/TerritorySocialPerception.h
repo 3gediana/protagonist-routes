@@ -14,13 +14,14 @@ namespace neuro::routes::protagonist {
 // is unchanged and evolution grows the weights from zero.
 //   [0] inside own (colony) territory (0/1)  -- BaseLayer::inBase(self)
 //   [1] local dominance rank (0..1)          -- energy percentile vs nearby kin
-//   [2] nearest-ally relatedness/affinity     -- fingerprint cosine to nearest peer
-//   [3] nearest-rival threat (0..1)           -- strength*proximity of nearest non-kin/predator
+//   [2] nearest-ally relatedness/affinity     -- fingerprint cosine, optionally amplified by remembered cooperation
+//   [3] nearest-rival threat (0..1)           -- strength*proximity, optionally amplified by remembered hostility
 class TerritorySocialPerception final : public IPerception {
 public:
     static constexpr std::size_t kDim = 4;
 
-    explicit TerritorySocialPerception(float sense_radius) : sense_radius_(sense_radius) {}
+    explicit TerritorySocialPerception(float sense_radius, bool social_memory_enabled = false)
+        : sense_radius_(sense_radius), social_memory_enabled_(social_memory_enabled) {}
 
     std::size_t dim() const override { return kDim; }
     void sense(const IAgent& self, const IWorld& world, std::span<float> out) const override;
@@ -28,6 +29,7 @@ public:
 
 private:
     float sense_radius_;
+    bool social_memory_enabled_;
 };
 
 }  // namespace neuro::routes::protagonist

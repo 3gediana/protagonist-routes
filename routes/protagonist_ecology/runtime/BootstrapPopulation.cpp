@@ -596,7 +596,7 @@ std::unique_ptr<Agent> makeProtagonistAgent(AgentId id,
     if (config.protagonist_unified_encoding_enabled) {
         agent->addPerception(std::make_unique<SelfHeadingPerception>());
         agent->addPerception(std::make_unique<KinPerception>(kSocialSenseRadius, config.protagonist.kin_perception_enabled));
-        agent->addPerception(std::make_unique<TerritorySocialPerception>(kSocialSenseRadius));
+        agent->addPerception(std::make_unique<TerritorySocialPerception>(kSocialSenseRadius, config.protagonist.social_memory_perception_enabled));
         agent->addPerception(std::make_unique<WorldHistoryPerception>(kSocialSenseRadius));
     }
 
