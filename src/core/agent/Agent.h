@@ -158,6 +158,13 @@ public:
     void clearThreatDamageWindow();
     const std::vector<ThreatHit>& threatDamageHistory() const { return threat_damage_window_; }
 
+    struct CombatEngagementHit {
+        AgentId attacker;
+        SimTimeSeconds time;
+    };
+    void noteCombatEngagement(AgentId attacker, SimTimeSeconds time);
+    const std::vector<CombatEngagementHit>& combatEngagementHistory() const { return combat_engagement_history_; }
+
     // Last time this agent received combat damage (sim seconds), or -1 if
     // never hit. Only read by the two-stage prey flee mode in
     // FleeCapability; writing it is behavior-neutral otherwise.
@@ -472,6 +479,7 @@ private:
     float diet_pref_ = 0.5f;
     // L2.1 species differentiation
     std::vector<ThreatHit> threat_damage_window_;
+    std::vector<CombatEngagementHit> combat_engagement_history_;
     float damage_threshold_ = 0.0f;
     SimTimeSeconds last_damage_time_seconds_ = -1.0;
     bool stealth_state_ = false;

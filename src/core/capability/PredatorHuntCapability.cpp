@@ -139,7 +139,7 @@ void PredatorHuntCapability::apply(IAgent& agent, IWorld& world, std::span<const
                     const float pdy = pred->position().y - other->position().y;
                     if (pdx * pdx + pdy * pdy > radius_sq) continue;
                     bool recently_engaged = false;
-                    for (const auto& hit : other_concrete->threatDamageHistory()) {
+                    for (const auto& hit : other_concrete->combatEngagementHistory()) {
                         if (hit.attacker == pred->id() && hit.time >= engagement_cutoff) {
                             recently_engaged = true;
                             break;
@@ -160,6 +160,7 @@ void PredatorHuntCapability::apply(IAgent& agent, IWorld& world, std::span<const
             // Two-stage prey flee: note last combat damage on the victim.
             if (actual_damage > 0.0f) {
                 other_concrete->noteDamageReceived(now);
+                other_concrete->noteCombatEngagement(agent.id(), now);
             }
 
             // L2.1 v2: scavenger bonus on low-vitality prey. Prey is

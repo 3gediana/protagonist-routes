@@ -128,7 +128,7 @@ void AttackCapability::apply(IAgent& agent, IWorld& world, std::span<const float
                     const float pdy = pred->position().y - other_pos.y;
                     if (pdx * pdx + pdy * pdy > radius_sq) continue;
                     bool recently_engaged = false;
-                    for (const auto& hit : victim->threatDamageHistory()) {
+                    for (const auto& hit : victim->combatEngagementHistory()) {
                         if (hit.attacker == pred->id() && hit.time >= engagement_cutoff) {
                             recently_engaged = true;
                             break;
@@ -149,6 +149,7 @@ void AttackCapability::apply(IAgent& agent, IWorld& world, std::span<const float
         // Two-stage prey flee: note last combat damage on the victim.
         if (auto* victim = dynamic_cast<Agent*>(other)) {
             victim->noteDamageReceived(world.currentTimeSeconds());
+            victim->noteCombatEngagement(agent.id(), world.currentTimeSeconds());
         }
 
         const float gained = victim_damage * energy_transfer_rate_;

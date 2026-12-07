@@ -477,4 +477,13 @@ void Agent::clearThreatDamageWindow() {
     threat_damage_window_.clear();
 }
 
+void Agent::noteCombatEngagement(AgentId attacker, SimTimeSeconds time) {
+    combat_engagement_history_.push_back(CombatEngagementHit{attacker, time});
+    if (combat_engagement_history_.size() > 128) {
+        combat_engagement_history_.erase(
+            combat_engagement_history_.begin(),
+            combat_engagement_history_.begin() + 64);
+    }
+}
+
 }  // namespace neuro
