@@ -1034,9 +1034,14 @@ std::vector<float> computeEffectiveTemplateWeights(
 void applyTaskTemplate(ProtagonistEcologyConfig& route,
                        TrainingParams& params,
                        const TaskTemplate& tpl) {
-    if (tpl.has_protagonist_count) {
-        route.protagonist.count = tpl.protagonist_count;
-    }
+    // Curriculum protagonist_count is intentionally not written into
+    // route.protagonist.count here. Training worlds spawn the evolved
+    // population vector, whose size is independent of the template; copying
+    // the template count only corrupted derived state such as the
+    // PopulationLayer carrying capacity (for example cap=12 while 36 evolved
+    // protagonists were actually spawned, silently forbidding all births).
+    // A future curriculum implementation needs a separate episode-roster
+    // field instead of overloading the evolutionary population size.
     if (tpl.has_worksite_count) {
         route.worksite.count = tpl.worksite_count;
     }

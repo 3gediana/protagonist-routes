@@ -178,9 +178,13 @@ void PopulationLayer::tick(IWorld& world, float dt) {
         if (a->archetypeTag() == 0 && !coeffs_.protagonist_reproduction_enabled) continue;
         if (a->archetypeTag() < coeffs_.max_living_by_archetype.size()) {
             const std::size_t cap = coeffs_.max_living_by_archetype[a->archetypeTag()];
-            if (cap > 0 && living_by_archetype[a->archetypeTag()] >= cap) continue;
+            if (cap > 0 && living_by_archetype[a->archetypeTag()] >= cap) {
+                if (a->archetypeTag() == 0) ++diag_prot_cap_skips_;
+                continue;
+            }
         }
 
+        if (a->archetypeTag() == 0) ++diag_prot_candidates_;
         candidates.push_back({a, a->archetypeTag()});
     }
     if (candidates.size() < 2) return;
@@ -260,6 +264,7 @@ void PopulationLayer::tick(IWorld& world, float dt) {
                     const float ddx = pa.x - pb.x;
                     const float ddy = pa.y - pb.y;
                     if (ddx * ddx + ddy * ddy > r2) continue;
+                    if (candidate_archetype == 0) ++diag_prot_pair_candidates_;
                     // Reuse the original birth path by re-entering the
                     // existing inner-loop body via a goto-substitute:
                     // duplicate-spawn-logic block below. Cleaner than
@@ -275,6 +280,7 @@ void PopulationLayer::tick(IWorld& world, float dt) {
                                            *candidates[j].agent,
                                            new_aid, new_gid);
                     if (child == nullptr) {
+                        if (candidate_archetype == 0) ++diag_prot_spawn_null_;
                         used[j] = true;
                         paired = false;
                         continue;
@@ -328,6 +334,18 @@ void PopulationLayer::tick(IWorld& world, float dt) {
     if (!new_agents.empty()) {
         spdlog::info("PopulationLayer: {} births (total_births={}, total_deaths={}, living={})",
                      new_agents.size(), total_births_, total_deaths_, agent_layer->livingCount());
+    }
+
+    if (sim_time_ - last_repro_diag_time_ >= 100.0) {
+        spdlog::info("PopulationDiag: t={} prot_candidates={} prot_pair_candidates={} prot_spawn_null={} prot_cap_skips={} living={} prot_living={} prot_cap={}",
+                     sim_time_, diag_prot_candidates_, diag_prot_pair_candidates_,
+                     diag_prot_spawn_null_, diag_prot_cap_skips_, agent_layer->livingCount(),
+                     living_by_archetype[0], coeffs_.max_living_by_archetype[0]);
+        last_repro_diag_time_ = sim_time_;
+        diag_prot_candidates_ = 0;
+        diag_prot_pair_candidates_ = 0;
+        diag_prot_spawn_null_ = 0;
+        diag_prot_cap_skips_ = 0;
     }
 }
 

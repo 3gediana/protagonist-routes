@@ -165,6 +165,15 @@ private:
     std::array<std::size_t, 9> deaths_by_cause_{};
     std::array<std::size_t, 9> protagonist_deaths_by_cause_{};
 
+    // Measurement-only diagnostics for the current reproduction-freeze
+    // investigation. These count opportunities/rejections without changing
+    // world behavior and are flushed roughly once per 100 simulation seconds.
+    SimTimeSeconds last_repro_diag_time_ = 0.0;
+    std::size_t diag_prot_candidates_ = 0;
+    std::size_t diag_prot_pair_candidates_ = 0;
+    std::size_t diag_prot_spawn_null_ = 0;
+    std::size_t diag_prot_cap_skips_ = 0;
+
     // L1 #1 cross-episode reproduction bridge. Cleared on resetStatistics()
     // and drained externally via drainBornChildren().
     std::vector<BornChild> born_children_;
