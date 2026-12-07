@@ -41,6 +41,9 @@ constexpr float kAllyRelatedness = 0.6f;  // >= this == kin/ally (see Territory)
 
 void SocialActionCapability::apply(IAgent& agent, IWorld& world,
                                    std::span<const float> outputs, float /*dt*/) {
+    if (!enabled_) {
+        return;
+    }
     auto* self = dynamic_cast<Agent*>(&agent);
     if (self == nullptr) {
         return;

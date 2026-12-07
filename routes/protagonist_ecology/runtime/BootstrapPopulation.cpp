@@ -698,7 +698,7 @@ std::unique_ptr<Agent> makeProtagonistAgent(AgentId id,
     // until a PE run grows them -- activation-day behavior is unchanged.
     if (reserved_action_dim > 0) {
         agent->addCapability(
-            std::make_unique<SocialActionCapability>(reserved_action_dim, kSocialSenseRadius));
+            std::make_unique<SocialActionCapability>(reserved_action_dim, kSocialSenseRadius, 0.5f, 8.0f, 40.0f, 4.0f, 5.0f, 2.0f, config.protagonist.social_action_enabled));
     }
 
     // L2.2 v2: drive tick (last so it sees foodEatenThisTick from
