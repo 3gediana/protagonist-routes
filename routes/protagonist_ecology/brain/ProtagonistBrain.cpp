@@ -478,7 +478,18 @@ std::span<const float> ProtagonistBrain::forward(std::span<const float> inputs, 
             for (std::size_t j = 0; j < hidden_dim_; ++j) {
                 sum += nrm_hidden_state_[j] * nrm_modulator_weights_[recurrent_offset + j * neuromod_dim_ + m];
             }
-            nrm_modulator_state_[m] = sigmoid(sum);
+            const float target = sigmoid(sum);
+            if (nrm_multiscale_modulator_enabled_) {
+                const float fraction = neuromod_dim_ <= 1
+                    ? 0.0f
+                    : static_cast<float>(m) / static_cast<float>(neuromod_dim_ - 1);
+                const float tau = 0.5f * std::pow(16.0f, fraction);
+                const float mod_dt = std::max(dt, 1.0e-4f);
+                const float alpha = std::clamp(mod_dt / (tau + mod_dt), 0.0f, 1.0f);
+                nrm_modulator_state_[m] += alpha * (target - nrm_modulator_state_[m]);
+            } else {
+                nrm_modulator_state_[m] = target;
+            }
         }
 
         const float safe_dt = std::max(dt, 1.0e-4f);

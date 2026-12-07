@@ -58,6 +58,7 @@ public:
 
     bool recurrentCfcEnabled() const { return recurrent_cfc_enabled_; }
     void setCfcResetEachTick(bool enabled) { cfc_reset_each_tick_ = enabled; }
+    void setNrmMultiscaleModulatorEnabled(bool enabled) { nrm_multiscale_modulator_enabled_ = enabled; }
     BatchedCfcSlot cfcSlot();
     // -------------------------------------------------------------------------
 
@@ -127,6 +128,7 @@ private:
     std::vector<float> cfc_gate_state_;
 
     bool neuromodulated_recurrent_enabled_{false};
+    bool nrm_multiscale_modulator_enabled_{false};
     std::size_t neuromod_dim_{0};
     std::vector<float> nrm_recurrent_weights_;
     std::vector<float> nrm_recurrent_bias_;

@@ -400,6 +400,7 @@ struct ComputeConfig {
     bool protagonist_neuromodulated_recurrent_enabled{false};
     std::size_t protagonist_neuromodulated_recurrent_hidden_dim{128};
     std::size_t protagonist_neuromodulated_recurrent_modulator_dim{8};
+    bool protagonist_nrm_multiscale_modulator_enabled{false};
     std::size_t agent_decision_threads{0};
 };
 
