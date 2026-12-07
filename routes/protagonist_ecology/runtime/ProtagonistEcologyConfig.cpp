@@ -97,6 +97,10 @@ ProtagonistEcologyConfig ProtagonistEcologyConfig::fromConfig(const config::Conf
     out.compute.protagonist_neuromodulated_recurrent_modulator_dim = config.getOr<std::size_t>("compute.protagonist_neuromodulated_recurrent_modulator_dim", out.compute.protagonist_neuromodulated_recurrent_modulator_dim);
     out.compute.protagonist_nrm_multiscale_modulator_enabled = config.getOr<bool>("compute.protagonist_nrm_multiscale_modulator_enabled", out.compute.protagonist_nrm_multiscale_modulator_enabled);
     out.compute.protagonist_nrm_multiscale_max_tau_seconds = config.getOr<float>("compute.protagonist_nrm_multiscale_max_tau_seconds", out.compute.protagonist_nrm_multiscale_max_tau_seconds);
+    if (!std::isfinite(out.compute.protagonist_nrm_multiscale_max_tau_seconds)
+        || out.compute.protagonist_nrm_multiscale_max_tau_seconds < 0.5f) {
+        throw std::invalid_argument("compute.protagonist_nrm_multiscale_max_tau_seconds must be finite and >= 0.5");
+    }
     out.compute.agent_decision_threads = config.getOr<std::size_t>("compute.agent_decision_threads", out.compute.agent_decision_threads);
 
     out.terrain_enabled = config.getOr<bool>("world.terrain.enabled", true);
