@@ -88,6 +88,10 @@ struct ObjectWorldConfig {
     bool enabled{true};
     std::size_t count{48};
     float damping{0.9f};
+    std::size_t initial_stone_count{0};
+    float pickup_energy_cost{0.012f};
+    float drop_energy_cost{0.004f};
+    SimTimeSeconds action_cooldown_seconds{0.0};
 };
 
 struct BaseZoneConfig {
@@ -554,6 +558,7 @@ struct BackgroundBrainConfig {
     bool cave_refuge_seek_enabled{false};
     bool mate_seek_enabled{false};
     bool prey_seek_enabled{false};
+    float prey_seek_sense_radius{110.0f};
     bool strict_diet_niches_enabled{false};
     bool juvenile_forage_seek_enabled{false};
     float predator_sense_radius_scale{1.0f};

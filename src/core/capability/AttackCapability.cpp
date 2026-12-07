@@ -121,11 +121,20 @@ void AttackCapability::apply(IAgent& agent, IWorld& world, std::span<const float
             if (pack_hunt_radius_ > 0.0f && victim->archetypeTag() == 1) {
                 int engaging_predators = 0;
                 const float radius_sq = pack_hunt_radius_ * pack_hunt_radius_;
+                const SimTimeSeconds engagement_cutoff = world.currentTimeSeconds() - 1.0;
                 for (const auto* pred : agent_layer->agents()) {
                     if (pred == &agent || !pred->alive() || !pred->isPredator()) continue;
                     const float pdx = pred->position().x - other_pos.x;
                     const float pdy = pred->position().y - other_pos.y;
-                    if (pdx * pdx + pdy * pdy <= radius_sq) ++engaging_predators;
+                    if (pdx * pdx + pdy * pdy > radius_sq) continue;
+                    bool recently_engaged = false;
+                    for (const auto& hit : victim->threatDamageHistory()) {
+                        if (hit.attacker == pred->id() && hit.time >= engagement_cutoff) {
+                            recently_engaged = true;
+                            break;
+                        }
+                    }
+                    if (recently_engaged) ++engaging_predators;
                 }
                 pack_hunt_mult = std::min(pack_hunt_max_mult_,
                     pack_hunt_base_mult_ + pack_hunt_per_predator_ * static_cast<float>(engaging_predators));

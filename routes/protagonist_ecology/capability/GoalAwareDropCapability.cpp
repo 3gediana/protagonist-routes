@@ -34,8 +34,8 @@ bool shouldHoldLogisticsMaterial(const Agent& agent, const MovableObject& object
 
 }  // namespace
 
-GoalAwareDropCapability::GoalAwareDropCapability(float energy_cost)
-    : energy_cost_(energy_cost) {}
+GoalAwareDropCapability::GoalAwareDropCapability(float energy_cost, SimTimeSeconds action_cooldown_seconds)
+    : energy_cost_(energy_cost), action_cooldown_seconds_(action_cooldown_seconds) {}
 
 void GoalAwareDropCapability::apply(IAgent& agent, IWorld& world, std::span<const float> outputs, float dt) {
     (void)dt;
@@ -61,6 +61,12 @@ void GoalAwareDropCapability::apply(IAgent& agent, IWorld& world, std::span<cons
     if (shouldHoldLogisticsMaterial(*concrete, *obj)) {
         return;
     }
+
+    const SimTimeSeconds now = world.currentTimeSeconds();
+    if (now - last_action_time_seconds_ < action_cooldown_seconds_) {
+        return;
+    }
+    last_action_time_seconds_ = now;
 
     obj->pos = agent.position();
     obj->velocity = agent.velocity() * 2.0f;

@@ -37,8 +37,8 @@ bool canCoordinateHeavyPickup(const Agent* concrete, const MovableObject& object
 
 }  // namespace
 
-NurseryPickUpCapability::NurseryPickUpCapability(float pick_radius, float energy_cost)
-    : pick_radius_(pick_radius), energy_cost_(energy_cost) {}
+NurseryPickUpCapability::NurseryPickUpCapability(float pick_radius, float energy_cost, SimTimeSeconds action_cooldown_seconds)
+    : pick_radius_(pick_radius), energy_cost_(energy_cost), action_cooldown_seconds_(action_cooldown_seconds) {}
 
 void NurseryPickUpCapability::apply(IAgent& agent, IWorld& world, std::span<const float> outputs, float dt) {
     (void)dt;
@@ -104,6 +104,12 @@ void NurseryPickUpCapability::apply(IAgent& agent, IWorld& world, std::span<cons
     if (!canCoordinateHeavyPickup(concrete, *obj, agent_layer, pick_radius_)) {
         return;
     }
+
+    const SimTimeSeconds now = world.currentTimeSeconds();
+    if (now - last_action_time_seconds_ < action_cooldown_seconds_) {
+        return;
+    }
+    last_action_time_seconds_ = now;
 
     obj->carried = true;
     concrete->setCarriedObject(obj->id);

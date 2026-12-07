@@ -48,7 +48,7 @@ fruit = 0.20
 
 [world.signal]
 enabled = true
-emit_energy_cost = 0.03
+protagonist_emit_cost = 0.03
 channels = 2
 grid_resolution = 64
 decay_rate = 0.05
@@ -58,6 +58,7 @@ diffusion_rate = 0.08
 enabled = true
 count = 62
 damping = 0.9
+initial_stone_count = 20
 pickup_energy_cost = 0.25
 drop_energy_cost = 0.10
 action_cooldown_seconds = 0.5
@@ -218,6 +219,7 @@ hunger_forage_sense_radius = 55.0
 hunger_forage_seek_speed = 0.75
 hunger_forage_energy_threshold = 45.0
 mate_seek_enabled = true
+chop_progress_reward = 0.0
 goal_manager_enabled = false
 
 [population.background]
@@ -328,13 +330,15 @@ init_generations = 4
 # construction completion/hunt outcomes only. Dense proximity, approach,
 # signal, cooperation, goal-process, and attack shaping are zero.
 [reward]
+approach_tree_reward = 0.0
+repertoire_bonus = 0.0
 drive_weight = 0.0
 outcome_weight = 1.0
 survival_weight = 0.3
 food_weight = 3.0
 intrinsic_weight = 0.0
-combat_weight = 0.0
-cooperation_weight = 0.0
+combat_weight = 1.0
+cooperation_weight = 1.0
 communication_weight = 0.0
 worksite_proximity_reward = 0.0
 worksite_material_deposit_reward = 4.0

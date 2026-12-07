@@ -70,7 +70,8 @@ void seedRouteObjects(ObjectLayer& objects,
                       const BaseLayer& base,
                       Vec2 world_size,
                       std::uint32_t seed,
-                      bool live_role) {
+                      bool live_role,
+                      std::size_t initial_stone_count) {
     std::mt19937 rng(seed == 0 ? std::random_device{}() : seed);
     std::uniform_real_distribution<float> angle_dist(0.0f, 6.28318530718f);
     std::uniform_real_distribution<float> starter_radius_dist(1.0f, std::max(1.5f, base.nestRadius() * 0.55f));
@@ -83,7 +84,9 @@ void seedRouteObjects(ObjectLayer& objects,
     const std::size_t starter_count = std::min<std::size_t>(items.size(), std::max<std::size_t>(6, items.size() / 4));
     const std::size_t trail_count = std::min<std::size_t>(items.size() - starter_count, std::max<std::size_t>(8, items.size() / 3));
     const std::size_t live_starter_stone_count = live_role ? std::min<std::size_t>(starter_count / 2, std::size_t(4)) : 0u;
-    const std::size_t live_stone_count = live_role ? std::min<std::size_t>(items.size() / 3, std::max<std::size_t>(6, items.size() / 5)) : 0u;
+    const std::size_t default_live_stone_count = live_role ? std::min<std::size_t>(items.size() / 3, std::max<std::size_t>(6, items.size() / 5)) : 0u;
+    const std::size_t live_stone_count = std::min<std::size_t>(
+        items.size() / 2, std::max(default_live_stone_count, initial_stone_count));
     const Vec2 trail_start = base.nestCenter();
     const Vec2 trail_end = base.stockpileCenter();
     const Vec2 trail_dir = trail_end - trail_start;
@@ -96,7 +99,7 @@ void seedRouteObjects(ObjectLayer& objects,
         auto& object = items[i];
         Vec2 spawn_position{};
         const bool live_starter_stone = live_role && i < live_starter_stone_count;
-        const bool live_stone = live_role && i >= starter_count && i < starter_count + live_stone_count;
+        const bool live_stone = i >= starter_count && i < starter_count + live_stone_count;
         if (i < starter_count) {
             const float angle = angle_dist(rng);
             const float radius = starter_radius_dist(rng);
@@ -186,7 +189,7 @@ std::unique_ptr<World2D> createBootstrapWorld(const ProtagonistEcologyConfig& co
         auto objects = std::make_unique<ObjectLayer>(config.world_size, config.objects.count, config.objects.damping);
         if (config.base.enabled) {
             if (const auto* base_layer = world->getLayer<BaseLayer>(); base_layer != nullptr) {
-                seedRouteObjects(*objects, *base_layer, config.world_size, config.random_seed + 2, live_role);
+                seedRouteObjects(*objects, *base_layer, config.world_size, config.random_seed + 2, live_role, config.objects.initial_stone_count);
             }
         }
         world->addLayer(std::move(objects));
