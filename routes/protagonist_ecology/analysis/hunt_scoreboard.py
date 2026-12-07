@@ -18,8 +18,7 @@ def world_size_for(combat_path):
             pass
     return 600.0,600.0
 
-def scan_file(path):
-    damage_threshold=float(os.environ.get("PE_LARGE_PREY_DAMAGE_THRESHOLD","20.0"))
+def scan_file(path,damage_threshold=20.0):
     ev=[]
     try:
         for line in open(path):
@@ -67,7 +66,7 @@ def scan_file(path):
         for e in sorted(threshold_events,key=lambda x:x['time_seconds']):
             active.append(e)
             cutoff=e['time_seconds']-1.0
-            active=[x for x in active if x['time_seconds']>=cutoff]
+            active=[x for x in active if x['time_seconds']>cutoff]
             if sum(x.get('damage',0) for x in active)>=damage_threshold:
                 for hit in active:
                     realized[hit['attacker']]+=hit.get('damage',0)
@@ -107,8 +106,8 @@ def circmean(ds):
 
 def anglediff(a,b):return abs((a-b+180)%360-180)
 
-def score_ep(epd):
- rows=scan_file(epd+'/combat_events.jsonl')
+def score_ep(epd,damage_threshold=20.0):
+ rows=scan_file(epd+'/combat_events.jsonl',damage_threshold)
  if not rows or not os.path.exists(epd+'/agent_trace.csv'):return []
  pos=collections.defaultdict(dict);vel=collections.defaultdict(dict)
  for r in csv.DictReader(open(epd+'/agent_trace.csv')):
@@ -175,10 +174,14 @@ def score_ep(epd):
  return out
 for root in sys.argv[1:]:
  root=root.rstrip("/")
+ damage_threshold=float(os.environ.get("PE_LARGE_PREY_DAMAGE_THRESHOLD","20.0"))
+ if '@' in root:
+  root,threshold_text=root.rsplit('@',1)
+  damage_threshold=float(threshold_text)
  all=[]
  eps=sorted(glob.glob(root+'/episode_*')) if os.path.basename(root).startswith('generation_') else sorted(glob.glob(root+'/generation_*/episode_*'))
  for epd in eps:
-  for x in score_ep(epd):
+  for x in score_ep(epd,damage_threshold):
    x['gen']=int(epd.split('generation_')[-1].split('/')[0]);x['ep']=epd.split('episode_')[-1];all.append(x)
  print(root,'events',len(all))
  for x in all[:30]:print({k:v for k,v in x.items() if k!='where'})
