@@ -154,7 +154,10 @@ def scan_ep(ep):
         # positions sampled at marking instants; otherwise repeated return-to-
         # site marking is indistinguishable from never leaving the site.
         t0=min(m[2] for m in ms);t1=max(m[2] for m in ms)
-        traj=[]
+        # Exact mark positions are true trajectory samples too. Include them in
+        # the movement denominator so sparse trace sampling cannot make the mark
+        # spread appear larger than the actor's total movement envelope.
+        traj=[{'x':m[0],'y':m[1]} for m in ms]
         for tt,p in sorted(rows.get(a,{}).items()):
             if t0<=tt<=t1:traj.append(p)
         if len(traj)>=3:
