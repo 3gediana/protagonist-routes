@@ -539,6 +539,11 @@ struct BackgroundMemoryConfig {
     std::size_t slots{4};
     std::size_t word_size{2};
     std::size_t read_heads{1};
+    // When true, only predator archetypes (apex/pack/ambush) carry DNC memory;
+    // prey species keep reactive-only brains so their evolved genomes remain
+    // checkpoint-compatible. This isolates predator cognition as the sole
+    // experimental variable in architecture-variant studies.
+    bool predator_only{false};
 };
 
 struct BackgroundBrainConfig {

@@ -662,7 +662,15 @@ std::unique_ptr<Agent> makeProtagonistAgent(AgentId id,
     return agent;
 }
 
-std::size_t computeBackgroundSensoryDim(const ProtagonistEcologyConfig& config) {
+bool backgroundDncEnabledFor(const ProtagonistEcologyConfig& config, SpeciesArchetype archetype) {
+    if (!config.background.dnc_memory.enabled) return false;
+    if (!config.background.dnc_memory.predator_only) return true;
+    return archetype == SpeciesArchetype::ApexPredator
+        || archetype == SpeciesArchetype::PackHunter
+        || archetype == SpeciesArchetype::AmbushPredator;
+}
+
+std::size_t computeBackgroundSensoryDim(const ProtagonistEcologyConfig& config, SpeciesArchetype archetype) {
     std::size_t dim = 0;
     dim += SelfPerception(100.0f, 3000.0).dim();
     dim += NearestFoodPerception().dim();
@@ -700,7 +708,7 @@ std::size_t computeBackgroundSensoryDim(const ProtagonistEcologyConfig& config) 
     }
     // L5 #9: DNC read_vectors (added LAST so capability/perception ordering
     // in attachBackgroundCommonSensors matches the dim summation here).
-    if (config.background.dnc_memory.enabled) {
+    if (backgroundDncEnabledFor(config, archetype)) {
         dim += config.background.dnc_memory.word_size * config.background.dnc_memory.read_heads;
     }
     return dim;
@@ -708,7 +716,8 @@ std::size_t computeBackgroundSensoryDim(const ProtagonistEcologyConfig& config) 
 
 void attachBackgroundCommonSensors(Agent& agent,
                                    const ProtagonistEcologyConfig& config,
-                                   float initial_energy) {
+                                   float initial_energy,
+                                   SpeciesArchetype archetype) {
     agent.addPerception(std::make_unique<SelfPerception>(initial_energy, 3000.0));
     agent.addPerception(std::make_unique<NearestFoodPerception>());
     agent.addPerception(std::make_unique<AgentSocialPerception>(18.0f));
@@ -744,7 +753,7 @@ void attachBackgroundCommonSensors(Agent& agent,
     }
     // L5 #9: DNC read_vectors perception (last to match the dim-summation
     // order in computeBackgroundSensoryDim).
-    if (config.background.dnc_memory.enabled) {
+    if (backgroundDncEnabledFor(config, archetype)) {
         const std::size_t rv_dim = config.background.dnc_memory.word_size
                                  * config.background.dnc_memory.read_heads;
         agent.addPerception(std::make_unique<BackgroundMemoryReadPerception>(rv_dim));
@@ -754,8 +763,8 @@ void attachBackgroundCommonSensors(Agent& agent,
 // L5 #9: extra output slots claimed by BackgroundMemoryWriteCapability.
 // Returns 0 when the feature is disabled so existing checkpoints keep
 // loading. Added unconditionally to backgroundOutputDim() inputs.
-std::size_t backgroundMemoryInterfaceDim(const ProtagonistEcologyConfig& config) {
-    if (!config.background.dnc_memory.enabled) return 0;
+std::size_t backgroundMemoryInterfaceDim(const ProtagonistEcologyConfig& config, SpeciesArchetype archetype) {
+    if (!backgroundDncEnabledFor(config, archetype)) return 0;
     return DNCMemory::interfaceDim(config.background.dnc_memory.word_size,
                                    config.background.dnc_memory.read_heads);
 }
@@ -822,7 +831,7 @@ std::unique_ptr<Agent> makeNeatSpeciesAgent(AgentId id,
         agent->setPredator(true);
     }
 
-    attachBackgroundCommonSensors(*agent, config, initial_energy);
+    attachBackgroundCommonSensors(*agent, config, initial_energy, archetype);
 
     // Passive cave occupancy must update before action capabilities consume
     // outputs in the same tick. It consumes no outputs, so adding it first does
@@ -1082,7 +1091,7 @@ std::unique_ptr<Agent> makeNeatSpeciesAgent(AgentId id,
 
     // L5 #9: DNC memory write (last to match the dim summation order in
     // backgroundOutputDim()). consumedOutputs() = interfaceDim.
-    if (config.background.dnc_memory.enabled) {
+    if (backgroundDncEnabledFor(config, archetype)) {
         agent->addCapability(std::make_unique<BackgroundMemoryWriteCapability>(
             config.background.dnc_memory.word_size,
             config.background.dnc_memory.read_heads));
@@ -1253,8 +1262,8 @@ std::unique_ptr<Agent> makeProtagonistAgent(AgentId id,
                                 rng);
 }
 
-std::size_t backgroundSensoryDim(const ProtagonistEcologyConfig& config) {
-    return computeBackgroundSensoryDim(config);
+std::size_t backgroundSensoryDim(const ProtagonistEcologyConfig& config, SpeciesArchetype archetype) {
+    return computeBackgroundSensoryDim(config, archetype);
 }
 
 std::size_t backgroundOutputDim(SpeciesArchetype archetype, const ProtagonistEcologyConfig* config) {
@@ -1272,7 +1281,7 @@ std::size_t backgroundOutputDim(SpeciesArchetype archetype, const ProtagonistEco
         case SpeciesArchetype::Rabbit:         base = 3; break;
         default: base = 6; break;
     }
-    if (config != nullptr) base += backgroundMemoryInterfaceDim(*config);
+    if (config != nullptr) base += backgroundMemoryInterfaceDim(*config, archetype);
     return base;
 }
 

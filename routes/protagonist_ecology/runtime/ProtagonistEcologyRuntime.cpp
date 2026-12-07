@@ -1253,7 +1253,7 @@ std::vector<std::unique_ptr<IGenome>> loadBackgroundCheckpointPopulation(const P
         if (genome == nullptr) {
             throw std::runtime_error("failed to load background checkpoint genome: " + path.string());
         }
-        const std::size_t expected_inputs = backgroundSensoryDim(route);
+        const std::size_t expected_inputs = backgroundSensoryDim(route, archetype);
         if (route.population.allow_checkpoint_input_padding
             && genome->inputDim() < expected_inputs
             && genome->outputDim() == backgroundOutputDim(archetype, &route)) {
@@ -4376,7 +4376,6 @@ int ProtagonistEcologyRuntime::runTraining() {
     };
 
     const auto resolved_slots = resolveBackgroundSlots(route);
-    const std::size_t background_input_dim = backgroundSensoryDim(route);
     std::mt19937 init_rng(route.random_seed + 33333);
 
     struct SpeciesContext {
@@ -4438,7 +4437,7 @@ int ProtagonistEcologyRuntime::runTraining() {
             const std::uint64_t id_base = static_cast<std::uint64_t>(ctx.slot_index + 1) * kIdStride + 1ULL;
             ctx.population = createInitialNeatPopulation(
                 ctx.configured_count,
-                background_input_dim,
+                backgroundSensoryDim(route, ctx.archetype),
                 output_dim,
                 GenomeId{id_base},
                 ctx.evolution->innovationTracker(),
@@ -4468,7 +4467,7 @@ int ProtagonistEcologyRuntime::runTraining() {
                     const std::uint64_t id_base = static_cast<std::uint64_t>(species_contexts[i].slot_index + 1) * kIdStride + 1ULL;
                     species_contexts[i].population = createInitialNeatPopulation(
                         species_contexts[i].configured_count,
-                        background_input_dim,
+                        backgroundSensoryDim(route, species_contexts[i].archetype),
                         output_dim,
                         GenomeId{id_base},
                         species_contexts[i].evolution->innovationTracker(),
@@ -4499,7 +4498,7 @@ int ProtagonistEcologyRuntime::runTraining() {
                 const std::uint64_t id_base = static_cast<std::uint64_t>(ctx.slot_index + 1) * kIdStride + 1ULL;
                 ctx.population = createInitialNeatPopulation(
                     ctx.configured_count,
-                    background_input_dim,
+                    backgroundSensoryDim(route, ctx.archetype),
                     output_dim,
                     GenomeId{id_base},
                     ctx.evolution->innovationTracker(),
@@ -4731,8 +4730,12 @@ int ProtagonistEcologyRuntime::runTraining() {
                 }
                 spdlog::info("TripleWorldRuntime: resumed triple_world snapshot from checkpoint {} (border={} main={})",
                              resume_triple_world_dir.string(), border_total, main_total);
+                if (route.population.allow_checkpoint_input_padding
+                    && route.background.dnc_memory.enabled && route.background.dnc_memory.predator_only) {
+                    throw std::runtime_error("checkpoint input padding is unsupported with predator_only background DNC memory: per-archetype input dims make uniform snapshot padding invalid");
+                }
                 if (route.population.allow_checkpoint_input_padding) {
-                    const std::size_t expected_inputs = backgroundSensoryDim(route);
+                    const std::size_t expected_inputs = backgroundSensoryDim(route, SpeciesArchetype::SmallForager);
                     std::size_t padded = 0;
                     for (auto* slot : {&triple_world.borderland(), &triple_world.mainWorld()}) {
                         for (auto& pool : slot->pools_by_archetype) {

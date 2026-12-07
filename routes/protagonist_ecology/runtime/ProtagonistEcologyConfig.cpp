@@ -491,6 +491,7 @@ ProtagonistEcologyConfig ProtagonistEcologyConfig::fromConfig(const config::Conf
     out.background.dnc_memory.slots = config.getOr<std::size_t>("population.background.dnc_memory.slots", out.background.dnc_memory.slots);
     out.background.dnc_memory.word_size = config.getOr<std::size_t>("population.background.dnc_memory.word_size", out.background.dnc_memory.word_size);
     out.background.dnc_memory.read_heads = config.getOr<std::size_t>("population.background.dnc_memory.read_heads", out.background.dnc_memory.read_heads);
+    out.background.dnc_memory.predator_only = config.getOr<bool>("population.background.dnc_memory.predator_only", out.background.dnc_memory.predator_only);
 
     if (auto species_view = config.raw().at_path("population.background.species"); species_view && species_view.is_array()) {
         out.background.slots.clear();
