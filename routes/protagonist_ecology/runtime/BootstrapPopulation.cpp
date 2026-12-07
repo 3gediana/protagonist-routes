@@ -1585,15 +1585,24 @@ std::unique_ptr<Agent> makeChildFromParents(const Agent& parent_a,
             auto* child_recombined = dynamic_cast<ProtagonistGenome*>(child_genome_base.get());
             const auto* proto_b = dynamic_cast<const ProtagonistGenome*>(genome_b);
             if (child_recombined == nullptr || proto_b == nullptr) return nullptr;
-            if (child_recombined->inputDim() != proto_b->inputDim()
-                || child_recombined->hiddenDim() != proto_b->hiddenDim()
-                || child_recombined->memoryCells() != proto_b->memoryCells()
-                || child_recombined->memorySlots() != proto_b->memorySlots()
-                || child_recombined->readHeads() != proto_b->readHeads()
-                || child_recombined->actionDim() != proto_b->actionDim()
-                || child_recombined->architecture() != proto_b->architecture()
-                || child_recombined->cfcBackboneDim() != proto_b->cfcBackboneDim()
-                || child_recombined->neuromodDim() != proto_b->neuromodDim()) {
+            const bool same_dense_topology = child_recombined->inputDim() == proto_b->inputDim()
+                && child_recombined->hiddenDim() == proto_b->hiddenDim()
+                && child_recombined->memoryCells() == proto_b->memoryCells()
+                && child_recombined->memorySlots() == proto_b->memorySlots()
+                && child_recombined->readHeads() == proto_b->readHeads()
+                && child_recombined->actionDim() == proto_b->actionDim();
+            const bool same_recurrent_topology = child_recombined->inputDim() == proto_b->inputDim()
+                && child_recombined->hiddenDim() == proto_b->hiddenDim()
+                && child_recombined->actionDim() == proto_b->actionDim();
+            const bool compatible_topology = child_recombined->architecture() == proto_b->architecture()
+                && ((child_recombined->architecture() == ProtagonistBrainArchitecture::DenseDnc && same_dense_topology)
+                    || (child_recombined->architecture() == ProtagonistBrainArchitecture::BottleneckCfc
+                        && same_recurrent_topology
+                        && child_recombined->cfcBackboneDim() == proto_b->cfcBackboneDim())
+                    || (child_recombined->architecture() == ProtagonistBrainArchitecture::NeuromodulatedRecurrent
+                        && same_recurrent_topology
+                        && child_recombined->neuromodDim() == proto_b->neuromodDim()));
+            if (!compatible_topology) {
                 return nullptr;
             }
             std::bernoulli_distribution pick_b(0.5);
