@@ -382,9 +382,15 @@ bool InterventionDirectorLayer::execute(const Request& request, IWorld& world) {
                          }
                      }
                      const auto stage_near_formable_pair = [&](const std::vector<Agent*>& pool) {
-                         const auto find_valid_anchor = [&](Vec2 midpoint, Vec2& resolved) {
+                         const auto find_valid_anchor = [&](Vec2 midpoint, Vec2 first_pos, Vec2 second_pos, Vec2& resolved) {
+                             const auto reachable = [&](Vec2 candidate) {
+                                 const float first_dist = std::sqrt(Vec2::distanceSquared(first_pos, candidate));
+                                 const float second_dist = std::sqrt(Vec2::distanceSquared(second_pos, candidate));
+                                 return std::min(first_dist, second_dist) <= 4.5f
+                                     && std::max(first_dist, second_dist) <= 7.0f;
+                             };
                              const Vec2 projected = push_outside_active_worksites(midpoint);
-                             if (valid_transport_position(projected)) {
+                             if (valid_transport_position(projected) && reachable(projected)) {
                                  resolved = projected;
                                  return true;
                              }
@@ -397,7 +403,7 @@ bool InterventionDirectorLayer::execute(const Request& request, IWorld& world) {
                                      const float angle = static_cast<float>(step) * 0.7853981634f;
                                      const Vec2 candidate = push_outside_active_worksites(
                                          projected + Vec2{std::cos(angle) * radius, std::sin(angle) * radius});
-                                     if (valid_transport_position(candidate)) {
+                                     if (valid_transport_position(candidate) && reachable(candidate)) {
                                          resolved = candidate;
                                          return true;
                                      }
@@ -415,7 +421,7 @@ bool InterventionDirectorLayer::execute(const Request& request, IWorld& world) {
                                  if (pair_dist_sq > 6.0f * 6.0f) continue;
                                  const Vec2 midpoint = (first->position() + second->position()) * 0.5f;
                                  Vec2 anchor{};
-                                 if (!find_valid_anchor(midpoint, anchor)) {
+                                 if (!find_valid_anchor(midpoint, first->position(), second->position(), anchor)) {
                                      continue;
                                  }
                                  const float first_dist = std::sqrt(Vec2::distanceSquared(first->position(), anchor));
