@@ -83,10 +83,13 @@ void seedRouteObjects(ObjectLayer& objects,
     auto& items = objects.objects();
     const std::size_t starter_count = std::min<std::size_t>(items.size(), std::max<std::size_t>(6, items.size() / 4));
     const std::size_t trail_count = std::min<std::size_t>(items.size() - starter_count, std::max<std::size_t>(8, items.size() / 3));
-    const std::size_t live_starter_stone_count = live_role ? std::min<std::size_t>(starter_count / 2, std::size_t(4)) : 0u;
-    const std::size_t default_live_stone_count = live_role ? std::min<std::size_t>(items.size() / 3, std::max<std::size_t>(6, items.size() / 5)) : 0u;
-    const std::size_t live_stone_count = std::min<std::size_t>(
-        items.size() / 2, std::max(default_live_stone_count, initial_stone_count));
+    std::size_t live_starter_stone_count = live_role ? std::min<std::size_t>(starter_count / 2, std::size_t(4)) : 0u;
+    std::size_t live_stone_count = live_role ? std::min<std::size_t>(items.size() / 3, std::max<std::size_t>(6, items.size() / 5)) : 0u;
+    if (initial_stone_count > 0) {
+        const std::size_t requested_stones = std::min(items.size(), initial_stone_count);
+        live_stone_count = std::min(requested_stones, items.size() - starter_count);
+        live_starter_stone_count = requested_stones - live_stone_count;
+    }
     const Vec2 trail_start = base.nestCenter();
     const Vec2 trail_end = base.stockpileCenter();
     const Vec2 trail_dir = trail_end - trail_start;
@@ -98,7 +101,7 @@ void seedRouteObjects(ObjectLayer& objects,
     for (std::size_t i = 0; i < items.size(); ++i) {
         auto& object = items[i];
         Vec2 spawn_position{};
-        const bool live_starter_stone = live_role && i < live_starter_stone_count;
+        const bool live_starter_stone = i < live_starter_stone_count;
         const bool live_stone = i >= starter_count && i < starter_count + live_stone_count;
         if (i < starter_count) {
             const float angle = angle_dist(rng);
