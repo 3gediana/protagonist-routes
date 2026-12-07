@@ -40,16 +40,45 @@ float ProtagonistEvolution::adaptSigma(float sigma) {
 
 namespace {
 
-double inputHiddenCosine(const ProtagonistGenome& a, const ProtagonistGenome& b) {
-    const auto& x = a.inputHiddenWeights();
-    const auto& y = b.inputHiddenWeights();
-    if (x.size() != y.size() || x.empty()) return 0.0;
-    double dot = 0.0, nx = 0.0, ny = 0.0;
+void accumulateCosine(const std::vector<float>& x,
+                      const std::vector<float>& y,
+                      double& dot,
+                      double& nx,
+                      double& ny) {
+    if (x.size() != y.size()) return;
     for (std::size_t i = 0; i < x.size(); ++i) {
         dot += static_cast<double>(x[i]) * y[i];
         nx += static_cast<double>(x[i]) * x[i];
         ny += static_cast<double>(y[i]) * y[i];
     }
+}
+
+double decisionWeightCosine(const ProtagonistGenome& a, const ProtagonistGenome& b) {
+    double dot = 0.0, nx = 0.0, ny = 0.0;
+    const auto acc = [&](const std::vector<float>& x, const std::vector<float>& y) {
+        accumulateCosine(x, y, dot, nx, ny);
+    };
+    acc(a.inputHiddenWeights(), b.inputHiddenWeights());
+    acc(a.hiddenBias(), b.hiddenBias());
+    acc(a.hiddenActionWeights(), b.hiddenActionWeights());
+    acc(a.actionBias(), b.actionBias());
+    acc(a.hiddenInterfaceWeights(), b.hiddenInterfaceWeights());
+    acc(a.interfaceBias(), b.interfaceBias());
+    acc(a.cfcBackboneWeights(), b.cfcBackboneWeights());
+    acc(a.cfcBackboneBias(), b.cfcBackboneBias());
+    acc(a.cfcGateWeights(), b.cfcGateWeights());
+    acc(a.cfcGateBias(), b.cfcGateBias());
+    acc(a.cfcActionWeights(), b.cfcActionWeights());
+    acc(a.cfcActionBias(), b.cfcActionBias());
+    acc(a.nrmRecurrentWeights(), b.nrmRecurrentWeights());
+    acc(a.nrmRecurrentBias(), b.nrmRecurrentBias());
+    acc(a.nrmModulatorWeights(), b.nrmModulatorWeights());
+    acc(a.nrmModulatorBias(), b.nrmModulatorBias());
+    acc(a.nrmGainWeights(), b.nrmGainWeights());
+    acc(a.nrmTauWeights(), b.nrmTauWeights());
+    acc(a.nrmTauBias(), b.nrmTauBias());
+    acc(a.nrmActionWeights(), b.nrmActionWeights());
+    acc(a.nrmActionBias(), b.nrmActionBias());
     if (nx <= 1.0e-12 || ny <= 1.0e-12) return 0.0;
     return dot / std::sqrt(nx * ny);
 }
@@ -339,77 +368,20 @@ std::vector<std::unique_ptr<IGenome>> ProtagonistEvolution::reproduceFromArchive
     std::size_t init_generations,
     double line_sigma,
     double mutation_boost) {
-    if (current_genomes.empty() || population_size == 0) {
-        return {};
-    }
-
-    GenomeId max_id = kInvalidGenomeId;
-    for (const IGenome* genome : current_genomes) {
-        if (genome != nullptr && genome->id().value > max_id.value) {
-            max_id = genome->id();
+    std::vector<const ProtagonistGenome*> archive_elites;
+    archive_elites.reserve(archive_elite_ids.size());
+    for (GenomeId id : archive_elite_ids) {
+        if (const auto* elite = findGenome(current_genomes, id)) {
+            archive_elites.push_back(elite);
         }
     }
-
-    std::vector<std::unique_ptr<IGenome>> next_generation;
-    next_generation.reserve(population_size);
-
-    const bool in_init_phase = current_generation < init_generations;
-
-    // Phase 1: preserve cell elites (except during init phase, when
-    // every offspring is a fresh random crossover so the archive can
-    // fill from scratch).
-    if (!in_init_phase) {
-        for (GenomeId id : archive_elite_ids) {
-            const auto* elite = findGenome(current_genomes, id);
-            if (elite == nullptr) continue;
-            auto child = std::make_unique<ProtagonistGenome>(*elite);
-            child->setId(GenomeId{++max_id.value});
-            if (mutate_elites_) {
-                mutateBoosted(*child, mutation_boost);
-            }
-            next_generation.push_back(std::move(child));
-            if (next_generation.size() >= population_size) {
-                return next_generation;
-            }
-        }
-    }
-
-    // Phase 2: fill remaining slots by sampling parents (archive-uniform
-    // if archive has >=2 entries, else random from current_genomes).
-    const bool use_archive = !in_init_phase && archive_elite_ids.size() >= 2;
-    std::uniform_int_distribution<std::size_t> archive_dist(
-        0, archive_elite_ids.empty() ? 0 : archive_elite_ids.size() - 1);
-    std::uniform_int_distribution<std::size_t> pop_dist(0, current_genomes.size() - 1);
-
-    auto pick_parent = [&]() -> const ProtagonistGenome* {
-        if (use_archive) {
-            GenomeId id = archive_elite_ids[archive_dist(rng_)];
-            return findGenome(current_genomes, id);
-        }
-        IGenome* g = current_genomes[pop_dist(rng_)];
-        return g != nullptr ? dynamic_cast<const ProtagonistGenome*>(g) : nullptr;
-    };
-
-    while (next_generation.size() < population_size) {
-        const ProtagonistGenome* parent_a = pick_parent();
-        const ProtagonistGenome* parent_b = pick_parent();
-        if (parent_a == nullptr || parent_b == nullptr) {
-            // Defensive: if pick_parent failed (population had nulls),
-            // skip this slot rather than crash. Worst case the next
-            // population is short, which will be regrown next gen.
-            break;
-        }
-        // In self-adaptive mode always use line crossover -- its spread comes
-        // from the parents' evolved sigma (see crossoverLine), so it no longer
-        // depends on the external line_sigma knob being > 0.
-        ProtagonistGenome child = (self_adaptive_.enabled || line_sigma > 0.0)
-            ? crossoverLine(*parent_a, *parent_b, GenomeId{++max_id.value}, line_sigma)
-            : crossover(*parent_a, *parent_b, GenomeId{++max_id.value});
-        mutateBoosted(child, mutation_boost);
-        next_generation.push_back(std::make_unique<ProtagonistGenome>(std::move(child)));
-    }
-
-    return next_generation;
+    return reproduceFromArchiveGenomes(archive_elites,
+                                       current_genomes,
+                                       population_size,
+                                       current_generation,
+                                       init_generations,
+                                       line_sigma,
+                                       mutation_boost);
 }
 
 std::vector<std::unique_ptr<IGenome>> ProtagonistEvolution::reproduceFromArchiveGenomes(
@@ -446,8 +418,8 @@ std::vector<std::unique_ptr<IGenome>> ProtagonistEvolution::reproduceFromArchive
     // for the most genetically atypical current genomes. This does not change
     // the world or fitness definition; it prevents one well-adapted clone
     // lineage from immediately erasing migration-derived variation.
-    std::vector<GenomeId> novelty_source_ids;
-    if (genetic_novelty_quota_ > 0.0) {
+    const bool in_init_phase = current_generation < init_generations;
+    if (!in_init_phase && genetic_novelty_quota_ > 0.0) {
         std::vector<const ProtagonistGenome*> current;
         for (IGenome* genome : current_genomes) {
             if (const auto* protagonist = dynamic_cast<const ProtagonistGenome*>(genome)) {
@@ -460,7 +432,7 @@ std::vector<std::unique_ptr<IGenome>> ProtagonistEvolution::reproduceFromArchive
             std::size_t comparisons = 0;
             for (std::size_t j = 0; j < current.size(); ++j) {
                 if (i == j) continue;
-                distance += 1.0 - inputHiddenCosine(*current[i], *current[j]);
+                distance += 1.0 - decisionWeightCosine(*current[i], *current[j]);
                 ++comparisons;
             }
             novelty.push_back({comparisons == 0 ? 0.0 : distance / comparisons, current[i]});
@@ -477,16 +449,14 @@ std::vector<std::unique_ptr<IGenome>> ProtagonistEvolution::reproduceFromArchive
             auto child = std::make_unique<ProtagonistGenome>(*source);
             child->setId(GenomeId{++max_id.value});
             mutateBoosted(*child, mutation_boost);
-            novelty_source_ids.push_back(source->id());
             next_generation.push_back(std::move(child));
         }
     }
 
-    const bool in_init_phase = current_generation < init_generations;
     if (!in_init_phase) {
         for (const ProtagonistGenome* elite : valid_archive_elites) {
-            if (std::find(novelty_source_ids.begin(), novelty_source_ids.end(), elite->id()) != novelty_source_ids.end()) {
-                continue;
+            if (next_generation.size() >= population_size) {
+                return next_generation;
             }
             auto child = std::make_unique<ProtagonistGenome>(*elite);
             child->setId(GenomeId{++max_id.value});
