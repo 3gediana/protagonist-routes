@@ -2,7 +2,7 @@
 
 Usage: python3 hunt_role_scan.py EPISODE_DIR [EPISODE_DIR...]
 Outputs one JSON object per episode. Angles are degrees relative to the victim's
-instantaneous velocity: 0 is ahead/intercepting, +/-180 is behind/chasing.
+displacement direction: 0 is ahead/intercepting, +/-180 is behind/chasing.
 """
 import bisect
 import collections
@@ -24,25 +24,38 @@ def circular_diff(a, b):
     return abs((a - b + 180.0) % 360.0 - 180.0)
 
 
-def load_victim_velocities(path):
-    velocities = collections.defaultdict(dict)
+def load_victim_positions(path):
+    positions = collections.defaultdict(dict)
     with open(path) as stream:
         for row in csv.DictReader(stream):
             if row.get('archetype_tag') == '1':
-                velocities[int(row['agent_id'])][float(row['time_seconds'])] = (
-                    float(row['vx']), float(row['vy']))
-    return velocities, {agent: sorted(rows) for agent, rows in velocities.items()}
+                positions[int(row['agent_id'])][float(row['time_seconds'])] = (
+                    float(row['x']), float(row['y']))
+    return positions, {agent: sorted(rows) for agent, rows in positions.items()}
 
 
-def velocity_at(velocities, times, victim, t):
-    samples = velocities.get(victim)
+def displacement_at(positions, times, victim, t):
+    samples = positions.get(victim)
     sample_times = times.get(victim)
-    if not samples or not sample_times:
+    if not samples or not sample_times or len(sample_times) < 2:
         return None
     index = bisect.bisect_left(sample_times, t)
-    if index >= len(sample_times) or abs(sample_times[index] - t) > 1.1:
+    if index == 0:
+        if sample_times[0] - t > 1.1:
+            return None
+        first, last = 0, 1
+    elif index >= len(sample_times):
+        if t - sample_times[-1] > 1.1:
+            return None
+        first, last = len(sample_times) - 2, len(sample_times) - 1
+    else:
+        first, last = index - 1, index
+    t0, t1 = sample_times[first], sample_times[last]
+    if t1 <= t0:
         return None
-    return samples[sample_times[index]]
+    x0, y0 = samples[t0]
+    x1, y1 = samples[t1]
+    return (x1 - x0) / (t1 - t0), (y1 - y0) / (t1 - t0)
 
 
 def scan_episode(episode):
@@ -50,7 +63,7 @@ def scan_episode(episode):
     trace_path = os.path.join(episode, 'agent_trace.csv')
     if not os.path.exists(combat_path) or not os.path.exists(trace_path):
         return None
-    velocities, times = load_victim_velocities(trace_path)
+    positions, times = load_victim_positions(trace_path)
     angles_by_actor = collections.defaultdict(lambda: collections.defaultdict(list))
     with open(combat_path) as stream:
         for line in stream:
@@ -64,7 +77,7 @@ def scan_episode(episode):
                     or event.get('attack_source') not in (None, 3)):
                 continue
             victim = event['victim']
-            velocity = velocity_at(velocities, times, victim, float(event['time_seconds']))
+            velocity = displacement_at(positions, times, victim, float(event['time_seconds']))
             if velocity is None:
                 continue
             vx, vy = velocity
@@ -83,6 +96,8 @@ def scan_episode(episode):
             if len(angles) < 20:
                 continue
             mean, resultant = circular_mean(angles)
+            if resultant < 0.5:
+                continue
             means[actor][victim] = mean
             within_resultants[actor][victim] = resultant
             hit_counts[actor][victim] = len(angles)
