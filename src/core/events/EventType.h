@@ -84,6 +84,7 @@ enum class EventType : std::uint16_t {
     BuildCompleted,             // worksite finished (with contributor list + duration)
     WorksiteMaterialDeposited,  // agent deposited a stick/stone at a worksite
     CreditAssigned,             // ContributionLedger paid out reward to an agent (post-Stage 2)
+    AgentSocialAction,          // protagonist feed/mark/evict social action attempt or success
 
     // ====================== sentinel ======================================
     Count,                      // keep last

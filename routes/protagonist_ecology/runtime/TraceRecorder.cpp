@@ -307,7 +307,8 @@ void TraceRecorder::writeCombatEvent(const events::Event& event) {
     }
     if (event.type() != events::EventType::AgentAttacked
         && event.type() != events::EventType::AgentDied
-        && event.type() != events::EventType::AgentEmittedSignal) {
+        && event.type() != events::EventType::AgentEmittedSignal
+        && event.type() != events::EventType::AgentSocialAction) {
         return;
     }
 
@@ -357,7 +358,7 @@ void TraceRecorder::writeCombatEvent(const events::Event& event) {
         combat_trace_ << ",\"agent_id\":" << payload.id.value
                       << ",\"cause\":\"" << jsonEscape(payload.cause) << "\"";
         write_agent_fields("agent", payload.id);
-    } else {
+    } else if (event.type() == events::EventType::AgentEmittedSignal) {
         const auto& payload = event.payloadAs<events::AgentEmittedSignal>();
         combat_trace_ << ",\"agent_id\":" << payload.id.value
                       << ",\"signal_x\":" << payload.pos.x
@@ -365,6 +366,18 @@ void TraceRecorder::writeCombatEvent(const events::Event& event) {
                       << ",\"channel\":" << static_cast<unsigned>(payload.channel)
                       << ",\"intensity\":" << payload.intensity;
         write_agent_fields("agent", payload.id, &payload.pos);
+    } else {
+        const auto& payload = event.payloadAs<events::AgentSocialAction>();
+        combat_trace_ << ",\"actor\":" << payload.actor.value
+                      << ",\"target\":" << payload.target.value
+                      << ",\"action\":" << static_cast<unsigned>(payload.action)
+                      << ",\"success\":" << (payload.success ? 1 : 0)
+                      << ",\"amount\":" << payload.amount
+                      << ",\"relatedness\":" << payload.relatedness
+                      << ",\"actor_x\":" << payload.actor_pos.x
+                      << ",\"actor_y\":" << payload.actor_pos.y
+                      << ",\"target_x\":" << payload.target_pos.x
+                      << ",\"target_y\":" << payload.target_pos.y;
     }
     combat_trace_ << "}\n";
 }

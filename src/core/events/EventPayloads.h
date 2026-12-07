@@ -101,5 +101,8 @@ struct WorksiteMaterialDeposited { AgentId depositor; std::size_t worksite_id; s
 // (already weighted by cooperation_weight). Lets trace analyzers
 // reconstruct who got credited for what without re-running the simulation.
 struct CreditAssigned     { AgentId recipient; std::uint8_t source_kind; std::uint64_t source_id; float share; float reward; };
+// AgentSocialAction: action 0=feed-kin, 1=mark-territory, 2=evict-intruder.
+// target is zero for mark-territory or failed attempts with no valid target.
+struct AgentSocialAction { AgentId actor; AgentId target; std::uint8_t action; bool success; float amount; float relatedness; Vec2 actor_pos; Vec2 target_pos; };
 
 }  // namespace neuro::events
