@@ -108,6 +108,7 @@ std::vector<std::unique_ptr<IGenome>> ProtagonistEvolution::reproduceWithPopulat
             const float r2 = spatial_breeding_radius_ * spatial_breeding_radius_;
             for (const auto& ind : evaluated) {
                 if (!ind.has_pos) continue;
+                if (ind.genome_id == parent_a_eval.genome_id) continue;
                 const float dx = ind.pos_x - parent_a_eval.pos_x;
                 const float dy = ind.pos_y - parent_a_eval.pos_y;
                 if (dx * dx + dy * dy <= r2) {

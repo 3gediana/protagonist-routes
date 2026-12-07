@@ -3952,15 +3952,17 @@ void captureGenomePositions(World2D& world,
     if (agent_layer == nullptr) {
         return;
     }
-    std::unordered_set<GenomeId> protagonist_ids;
-    protagonist_ids.reserve(population.size());
-    for (const auto& genome : population) {
-        if (genome != nullptr) {
-            protagonist_ids.insert(genome->id());
-        }
-    }
+    (void)population;
+    // Capture every agent carrying a ProtagonistBrain, not just seed-population
+    // members: in-world-born offspring (when offspring evolution is enabled)
+    // join the breeding pool and must not lose their positions.
     for (const auto* agent : agent_layer->agents()) {
-        if (agent == nullptr || !protagonist_ids.contains(agent->genomeId())) {
+        if (agent == nullptr) {
+            continue;
+        }
+        const auto* concrete = dynamic_cast<const Agent*>(agent);
+        if (concrete == nullptr
+            || dynamic_cast<const ProtagonistBrain*>(&concrete->brain()) == nullptr) {
             continue;
         }
         const auto pos = agent->position();
