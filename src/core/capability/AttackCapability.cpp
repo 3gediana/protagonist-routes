@@ -95,7 +95,7 @@ void AttackCapability::apply(IAgent& agent, IWorld& world, std::span<const float
 
         world.eventBus().publish(events::Event{
             events::EventType::AgentAttacked,
-            events::AgentAttacked{agent.id(), other->id(), damage, agent.position(), other->position(), true},
+            events::AgentAttacked{agent.id(), other->id(), damage, agent.position(), other->position(), true, 1},
             world.currentTick(),
             world.currentTimeSeconds()});
 
