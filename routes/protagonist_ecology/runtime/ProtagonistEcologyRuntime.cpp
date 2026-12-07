@@ -17,6 +17,7 @@
 #include "capability/ProtagonistHuntCapability.h"
 #include "capability/ThrowCarriedObjectCapability.h"
 #include "capability/IgniteFireCapability.h"
+#include "capability/SocialActionCapability.h"
 #include "perception/AgentSocialPerception.h"
 #include "perception/CarriedObjectPerception.h"
 #include "perception/ObjectLogisticsPerception.h"
@@ -373,6 +374,12 @@ struct BehaviorAccumulator {
     std::size_t active_fires{0};
     std::size_t ignite_attempts{0};
     std::size_t ignite_successes{0};
+    std::size_t feed_attempts{0};
+    std::size_t feed_successes{0};
+    std::size_t mark_attempts{0};
+    std::size_t mark_successes{0};
+    std::size_t evict_attempts{0};
+    std::size_t evict_successes{0};
     std::size_t harvested_trees{0};
     std::size_t chop_attempts{0};
     std::size_t chop_successes{0};
@@ -3692,6 +3699,12 @@ void evaluatePopulation(World2D& world,
     behavior.hunt_successes += ProtagonistHuntCapability::hunt_successes.load();
     behavior.ignite_attempts += IgniteFireCapability::ignite_attempts.load();
     behavior.ignite_successes += IgniteFireCapability::ignite_successes.load();
+    behavior.feed_attempts += SocialActionCapability::feed_attempts.load();
+    behavior.feed_successes += SocialActionCapability::feed_successes.load();
+    behavior.mark_attempts += SocialActionCapability::mark_attempts.load();
+    behavior.mark_successes += SocialActionCapability::mark_successes.load();
+    behavior.evict_attempts += SocialActionCapability::evict_attempts.load();
+    behavior.evict_successes += SocialActionCapability::evict_successes.load();
     for (const auto* agent : agent_layer->agents()) {
         if (agent == nullptr) continue;
         if (agent->archetypeTag() != 0) continue;
@@ -4008,6 +4021,7 @@ void ProtagonistEcologyRuntime::initialize() {
     ProtagonistHuntCapability::resetCounters();
     ThrowCarriedObjectCapability::resetCounters();
     IgniteFireCapability::resetCounters();
+    SocialActionCapability::resetCounters();
     world_ = createBootstrapWorld(route);
     auto preview_population = createConfiguredPreviewPopulation(config_, route);
     std::uint64_t next_agent_id = 1;
@@ -4180,6 +4194,7 @@ int ProtagonistEcologyRuntime::runMemoryAblation() {
                 ProtagonistHuntCapability::resetCounters();
                 ThrowCarriedObjectCapability::resetCounters();
     IgniteFireCapability::resetCounters();
+    SocialActionCapability::resetCounters();
 
                 auto world = createBootstrapWorld(episode_route);
                 std::uint64_t next_agent_id = 1;
@@ -4684,7 +4699,7 @@ int ProtagonistEcologyRuntime::runTraining() {
     }
     behavior_csv << "generation,episodes,total_protagonists,survived_protagonists,births_in_world,deposits_total,deposits_stick,deposits_stone,"
                  << "worksite_material_deposits_total,worksite_material_deposits_stick,worksite_material_deposits_stone,"
-                 << "completed_worksites,worksite_completion_events,active_fires,ignite_attempts,ignite_successes,chop_attempts,chop_successes,"
+                 << "completed_worksites,worksite_completion_events,active_fires,ignite_attempts,ignite_successes,feed_attempts,feed_successes,mark_attempts,mark_successes,evict_attempts,evict_successes,chop_attempts,chop_successes,"
                  << "craft_attempts,craft_successes,throw_attempts,throw_hits,hunt_attempts,hunt_successes,"
                  << "drank_water_events,signal_emits,signal_response_events,signal_co_attendance,cooperative_co_presence_seconds,"
                  << "deaths_starvation,deaths_dehydration,deaths_predation,deaths_combat,deaths_old_age,deaths_disease,deaths_thermal,deaths_unknown,"
@@ -5063,6 +5078,7 @@ int ProtagonistEcologyRuntime::runTraining() {
         ProtagonistHuntCapability::resetCounters();
         ThrowCarriedObjectCapability::resetCounters();
     IgniteFireCapability::resetCounters();
+    SocialActionCapability::resetCounters();
 
         // Per-episode results (each worker writes to its own slot, no contention).
         struct EpisodeResult {
@@ -5987,6 +6003,12 @@ int ProtagonistEcologyRuntime::runTraining() {
                      << behavior.active_fires << ','
                      << behavior.ignite_attempts << ','
                      << behavior.ignite_successes << ','
+                     << behavior.feed_attempts << ','
+                     << behavior.feed_successes << ','
+                     << behavior.mark_attempts << ','
+                     << behavior.mark_successes << ','
+                     << behavior.evict_attempts << ','
+                     << behavior.evict_successes << ','
                      << behavior.chop_attempts << ','
                      << behavior.chop_successes << ','
                      << behavior.craft_attempts << ','
