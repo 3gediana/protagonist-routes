@@ -61,8 +61,13 @@ void SocialActionCapability::apply(IAgent& agent, IWorld& world,
     const float r2 = sense_radius_ * sense_radius_;
     const bool self_in_cave = self->isInCave();
 
+    const auto triggered = [&](std::size_t index) {
+        if (outputs.size() <= index) return false;
+        return previous_outputs_[index] < activation_threshold_ && outputs[index] >= activation_threshold_;
+    };
+
     // ---- [0] feed-kin (D): give surplus energy to the nearest close relative.
-    if (feed_enabled_ && outputs.size() > 0 && outputs[0] >= activation_threshold_) {
+    if (feed_enabled_ && triggered(0)) {
         feed_attempts.fetch_add(1, std::memory_order_relaxed);
         const float self_energy = self->energy();
         if (self_energy >= feed_min_surplus_) {  // only share when I'm well-fed
@@ -109,7 +114,7 @@ void SocialActionCapability::apply(IAgent& agent, IWorld& world,
     // here. Real effect recorded in TerritoryMarkLayer, real energy cost, with
     // causal gates: needs a minimum energy to spend, and re-marking on top of an
     // existing owned mark refreshes it instead of spamming duplicates.
-    if (mark_enabled_ && outputs.size() > 1 && outputs[1] >= activation_threshold_) {
+    if (mark_enabled_ && triggered(1)) {
         mark_attempts.fetch_add(1, std::memory_order_relaxed);
         auto* territory = world.getLayer<TerritoryMarkLayer>();
         const float self_energy = self->energy();
@@ -124,7 +129,7 @@ void SocialActionCapability::apply(IAgent& agent, IWorld& world,
     // ---- [2] evict-intruder (E): shove the nearest non-kin off land I hold.
     // "Land I hold" = my colony base OR territory I've marked as mine. This is
     // the payoff that makes marking matter: mark ground -> you can defend it.
-    if (evict_enabled_ && outputs.size() > 2 && outputs[2] >= activation_threshold_) {
+    if (evict_enabled_ && triggered(2)) {
         evict_attempts.fetch_add(1, std::memory_order_relaxed);
         const auto* base = world.getLayer<BaseLayer>();
         const auto* territory = world.getLayer<TerritoryMarkLayer>();
@@ -186,6 +191,10 @@ void SocialActionCapability::apply(IAgent& agent, IWorld& world,
             }
         }
     }
+    for (std::size_t i = 0; i < previous_outputs_.size() && i < outputs.size(); ++i) {
+        previous_outputs_[i] = outputs[i];
+    }
+
 }
 
 }  // namespace neuro::routes::protagonist

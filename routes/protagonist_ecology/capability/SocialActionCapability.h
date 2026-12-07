@@ -25,6 +25,7 @@
 #include "core/interfaces/IAgentCapability.h"
 
 #include <atomic>
+#include <array>
 #include <cstddef>
 
 namespace neuro::routes::protagonist {
@@ -81,6 +82,7 @@ private:
     bool feed_enabled_;
     bool mark_enabled_;
     bool evict_enabled_;
+    std::array<float, 3> previous_outputs_{{0.0f, 0.0f, 0.0f}};
 };
 
 }  // namespace neuro::routes::protagonist
