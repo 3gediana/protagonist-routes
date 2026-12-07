@@ -623,6 +623,11 @@ ProtagonistEcologyConfig ProtagonistEcologyConfig::fromConfig(const config::Conf
     out.protagonist_cave_perception_enabled = config.getOr<bool>(
         "evolution.protagonist_cave_perception_enabled",
         out.protagonist_cave_perception_enabled);
+    // Peer-aware social perception (2026-12-07 Devin): true -> fresh lineage
+    // with +8 peer-position/encirclement dims.
+    out.protagonist_peer_perception_enabled = config.getOr<bool>(
+        "evolution.protagonist_peer_perception_enabled",
+        out.protagonist_peer_perception_enabled);
     // One-pot unified bloodline (2026-06-01): master switch reserves all A–F
     // dims (+11) so input_dim is locked once; Phase C FOV gating + anneal
     // schedule. current_generation is stamped by the runtime, not parsed.

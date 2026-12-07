@@ -774,6 +774,13 @@ struct ProtagonistEcologyConfig {
     // sheltering is learnable. Changes input_dim -> fresh lineage. Default
     // false keeps existing checkpoints loadable.
     bool protagonist_cave_perception_enabled{false};
+    // Peer-aware social perception (2026-12-07 Devin): adds +8 input dims
+    // encoding WHERE protagonist peers are (nearest/2nd direction+distance)
+    // plus encirclement cosine relative to nearest prey. Research-driven:
+    // assortment and signaling both causally unnecessary, so the bottleneck
+    // is individual perception of joint-action geometry. Changes input_dim
+    // -> fresh lineage. Default false keeps checkpoints loadable.
+    bool protagonist_peer_perception_enabled{false};
     // ── One-pot unified bloodline (2026-06-01) ─────────────────────────────
     // Master switch for the unified A–F bloodline. When true, the protagonist
     // input encoding UNCONDITIONALLY reserves all forward-compatible perception

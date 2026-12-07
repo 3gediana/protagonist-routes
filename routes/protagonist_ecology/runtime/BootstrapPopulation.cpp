@@ -51,6 +51,7 @@
 #include "perception/MemoryCognitionPerception.h"
 #include "perception/MemoryTrialPerception.h"
 #include "perception/ObjectLogisticsPerception.h"
+#include "perception/PeerAwarePerception.h"
 #include "perception/BorderPerception.h"
 #include "perception/ProtagonistRhythmPerception.h"
 #include "perception/ProtagonistWarmthDrivePerception.h"
@@ -244,6 +245,14 @@ std::size_t protagonistSensoryDim(const ProtagonistEcologyConfig& config) {
     // same trailing position.
     if (config.protagonist_cave_perception_enabled) {
         sensory_dim += CavePerception::kDim;
+    }
+
+    // Peer-aware social perception (2026-12-07 Devin): peer positions +
+    // encirclement geometry. Changes input_dim -> fresh lineage. The
+    // addPerception call in createProtagonist must add exactly
+    // PeerAwarePerception::kDim dims in this same position.
+    if (config.protagonist_peer_perception_enabled) {
+        sensory_dim += PeerAwarePerception::kDim;
     }
 
     // Keep memory-trial cue channels trailing. BodyStateMemory only integrates
@@ -561,6 +570,12 @@ std::unique_ptr<Agent> makeProtagonistAgent(AgentId id,
     // trailing CavePerception::kDim term in protagonistSensoryDim.
     if (config.protagonist_cave_perception_enabled) {
         agent->addPerception(std::make_unique<CavePerception>());
+    }
+
+    // Peer-aware social perception (2026-12-07 Devin). Must match the dim
+    // summation in protagonistSensoryDim (same position as the cave term).
+    if (config.protagonist_peer_perception_enabled) {
+        agent->addPerception(std::make_unique<PeerAwarePerception>(kSocialSenseRadius));
     }
 
     // Must remain the final perception and match protagonistSensoryDim().

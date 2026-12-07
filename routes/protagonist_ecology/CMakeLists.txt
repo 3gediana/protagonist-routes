@@ -36,6 +36,7 @@ set(PROTAGONIST_ECOLOGY_ROUTE_SOURCES
     perception/MemoryCognitionPerception.cpp
     perception/MemoryTrialPerception.cpp
     perception/ObjectLogisticsPerception.cpp
+    perception/PeerAwarePerception.cpp
     perception/GoalContextPerception.cpp
     perception/ProtagonistRhythmPerception.cpp
     perception/ProtagonistWarmthDrivePerception.cpp

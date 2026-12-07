@@ -1,0 +1,217 @@
+[runtime]
+random_seed = 1302
+world_role = "train"
+scenario_name = "livingworld_peerctrl_s814"
+
+[evolution]
+generations = 400
+episodes_per_generation = 1
+episode_ticks = 3000
+checkpoint_every = 10
+
+[world]
+size = [240.0, 240.0]
+
+[world.terrain]
+enabled = true
+seed = 95
+height_scale = 14.0
+slope_resistance = 0.12
+cave_density = 0.22
+cave_shelter_factor = 0.65
+min_velocity_factor = 0.35
+grid_resolution = 160
+perlin_frequency = 1.4
+perlin_persistence = 0.52
+perlin_octaves = 5
+
+[world.resources]
+count = 90
+amount = 20.0
+respawn_ticks = 24
+dynamic = true
+regen_rate = 0.16
+terrain_adjustment_enabled = true
+
+[world.signal]
+enabled = true
+channels = 2
+grid_resolution = 64
+decay_rate = 0.05
+diffusion_rate = 0.08
+
+[world.objects]
+enabled = true
+count = 48
+damping = 0.9
+
+[world.base]
+enabled = true
+center_x = 120.0
+center_y = 120.0
+radius = 18.0
+stockpile_radius = 10.0
+nest_radius = 11.0
+stockpile_offset = 14.0
+nest_offset = -8.0
+
+[world.nursery]
+enabled = true
+deposit_energy_bonus = 6.0
+deposit_fitness_bonus = 1.5
+stockpile_snap_radius = 6.0
+
+[world.campfire]
+enabled = true
+count = 2
+spawn_radius = 18.0
+warmth_radius = 11.0
+danger_radius = 3.5
+warmth_energy_bonus = 0.05
+danger_damage = 0.42
+
+[world.water]
+enabled = true
+source_count = 3
+spawn_radius_min = 18.0
+spawn_radius_max = 50.0
+source_radius = 5.5
+drink_radius = 3.5
+drink_rate = 26.0
+
+[world.survival]
+enabled = true
+max_health = 100.0
+max_hydration = 100.0
+initial_health_ratio = 1.0
+initial_hydration_ratio = 0.66
+hydration_decay_per_tick = 0.065
+dehydration_threshold_ratio = 0.32
+dehydration_damage_per_tick = 0.16
+fire_health_damage_per_tick = 0.42
+warmth_recovery_per_tick = 0.05
+nest_recovery_per_tick = 0.08
+injured_threshold_ratio = 0.45
+
+[world.tree]
+enabled = true
+count = 22
+spawn_radius_min = 18.0
+spawn_radius_max = 56.0
+trunk_radius = 2.5
+max_integrity = 18.0
+wood_yield = 3
+regrow_ticks = 320
+
+[world.worksite]
+enabled = true
+count = 3
+spawn_radius = 20.0
+interaction_radius = 8.0
+required_sticks = 6
+required_stones = 2
+assembly_rate = 0.08
+shelter_energy_bonus = 0.03
+
+[world.progression]
+enabled = false
+first_fire_stick_threshold = 999
+worksite_unlock_deposit_threshold = 999
+worksite_unlock_stone_threshold = 999
+stone_unlock_deposit_threshold = 999
+heavy_unlock_deposit_threshold = 999
+second_fire_deposit_threshold = 999
+heavy_unlock_stone_threshold = 999
+second_fire_stone_threshold = 999
+
+[world.edge_exposure]
+enabled = true
+energy_drain_per_second = 0.0
+inward_push_per_second = 6.0
+margin = 8.0
+push_decay_scale = 10.0
+push_predators = false
+
+[world.population]
+enabled = true
+group_defense_radius = 10.0
+group_defense_per_ally = 0.15
+group_defense_max_reduction = 0.6
+protagonist_initial_flee_bias = 0.0
+protagonist_offspring_evolution_enabled = false
+protagonist_reproduction_enabled = true
+species_pool_cap_multiplier = 1.75
+
+[world.prey]
+large_herbivore_damage_threshold = 14
+burst_s = 1.5
+rest_s = 3.0
+two_stage_flee = true
+
+[population.protagonist]
+count = 24
+hidden_dim = 512
+memory_cells = 48
+action_dim = 14
+hunt_enabled = true
+hunt_energy_gain = 15.0
+
+[population.background]
+forager_count = 0
+predator_count = 0
+ambient_count = 0
+hidden_dim = 32
+
+[compute]
+protagonist_recurrent_gru_enabled = true
+protagonist_recurrent_gru_hidden_dim = 192
+
+[reward.goal_completion]
+emit_signal = 0.0
+respond_signal = 0.0
+
+
+
+[reward]
+communication_weight = 0.0
+cooperation_weight = 0.0
+
+[[population.background.species]]
+archetype = "large_herbivore"
+count = 14
+max_living = 24
+[[population.background.species]]
+archetype = "small_forager"
+count = 4
+max_living = 7
+[[population.background.species]]
+archetype = "apex_predator"
+count = 2
+max_living = 4
+[[population.background.species]]
+archetype = "pack_hunter"
+count = 6
+max_living = 12
+[[population.background.species]]
+archetype = "ambush_predator"
+count = 3
+max_living = 5
+[[population.background.species]]
+archetype = "scavenger"
+count = 6
+max_living = 10
+[[population.background.species]]
+archetype = "omnivore"
+count = 12
+max_living = 20
+
+[output]
+runs_dir = "data/runs/livingworld_peerctrl_s814"
+
+[trace]
+enabled = true
+tail_generations = 20
+viewer_frames_enabled = true
+max_generations = 99999
+agents_enabled = false
+events_enabled = false
