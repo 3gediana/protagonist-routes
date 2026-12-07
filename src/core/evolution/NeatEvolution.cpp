@@ -365,6 +365,10 @@ std::vector<NeatEvolution::SpeciesState> NeatEvolution::buildSpeciesStates(
     return states;
 }
 
+void NeatEvolution::setMaxSpeciesSpawnFraction(double fraction) {
+    max_species_spawn_fraction_ = std::clamp(fraction, 0.0, 1.0);
+}
+
 std::vector<std::size_t> NeatEvolution::allocateSpawnCounts(const std::vector<SpeciesState>& species,
                                                             std::size_t population_size) const {
     std::vector<std::size_t> counts(species.size(), 0);
@@ -435,6 +439,60 @@ std::vector<std::size_t> NeatEvolution::allocateSpawnCounts(const std::vector<Sp
         }
         --count;
         --allocated;
+    }
+
+    if (max_species_spawn_fraction_ < 1.0 && species.size() > 1) {
+        const std::size_t cap = std::max<std::size_t>(
+            1, static_cast<std::size_t>(std::floor(population_size * max_species_spawn_fraction_)));
+        for (int pass = 0; pass < 8; ++pass) {
+            std::size_t excess = 0;
+            for (auto& count : counts) {
+                if (count > cap) {
+                    excess += count - cap;
+                    count = cap;
+                }
+            }
+            if (excess == 0) {
+                break;
+            }
+            std::vector<std::size_t> receivers;
+            for (std::size_t i = 0; i < counts.size(); ++i) {
+                if (counts[i] < cap && species[i].adjusted_total_fitness > 0.0) {
+                    receivers.push_back(i);
+                }
+            }
+            if (receivers.empty()) {
+                for (std::size_t i = 0; i < counts.size(); ++i) {
+                    if (counts[i] < cap) {
+                        receivers.push_back(i);
+                    }
+                }
+            }
+            if (receivers.empty()) {
+                break;
+            }
+            double total_receiver_fitness = 0.0;
+            for (const auto i : receivers) {
+                total_receiver_fitness += species[i].adjusted_total_fitness;
+            }
+            std::size_t redistributed = 0;
+            for (std::size_t r = 0; r < receivers.size() && redistributed < excess; ++r) {
+                const auto i = receivers[r];
+                double share = total_receiver_fitness > 0.0
+                    ? species[i].adjusted_total_fitness / total_receiver_fitness
+                    : 1.0 / static_cast<double>(receivers.size());
+                std::size_t grant = static_cast<std::size_t>(std::floor(excess * share));
+                if (r == receivers.size() - 1) {
+                    grant = excess - redistributed;
+                }
+                grant = std::min(grant, cap - counts[i]);
+                counts[i] += grant;
+                redistributed += grant;
+            }
+            if (redistributed == 0) {
+                break;
+            }
+        }
     }
 
     return counts;

@@ -299,6 +299,7 @@ struct TrainingParams {
     // each generation toward this many species (bounded by the min/max below),
     // demoting compatibility_threshold from a hand-tuned knob to a seed value.
     // Default 0 keeps the legacy hardcoded band (3..10, step 0.25, no upper clamp).
+    double max_species_spawn_fraction{1.0};
     std::size_t neat_target_species_count{0};
     double neat_compat_adjustment_rate{0.1};
     double neat_compat_threshold_min{0.5};
@@ -686,6 +687,7 @@ TrainingParams loadTrainingParams(const config::Config& config) {
     params.neat_add_modulatory_rate = config.getOr<double>("evolution.neat.add_modulatory_rate", params.neat_add_modulatory_rate);
     params.neat_compatibility_threshold = config.getOr<double>("evolution.neat.compatibility_threshold", params.neat_compatibility_threshold);
     params.neat_target_species_count = config.getOr<std::size_t>("evolution.neat.target_species_count", params.neat_target_species_count);
+    params.max_species_spawn_fraction = config.getOr<double>("evolution.neat.max_species_spawn_fraction", params.max_species_spawn_fraction);
     params.neat_compat_adjustment_rate = config.getOr<double>("evolution.neat.compatibility_threshold_adjustment_rate", params.neat_compat_adjustment_rate);
     params.neat_compat_threshold_min = config.getOr<double>("evolution.neat.compatibility_threshold_min", params.neat_compat_threshold_min);
     params.neat_compat_threshold_max = config.getOr<double>("evolution.neat.compatibility_threshold_max", params.neat_compat_threshold_max);
@@ -4368,6 +4370,7 @@ int ProtagonistEcologyRuntime::runTraining() {
             route.random_seed + seed_offset);
         // P1: opt the background species into target-species-driven, bounded
         // threshold control. No-op (legacy band) when target_species_count == 0.
+        neat->setMaxSpeciesSpawnFraction(params.max_species_spawn_fraction);
         neat->configureSpeciation(params.neat_target_species_count,
                                   params.neat_compat_adjustment_rate,
                                   params.neat_compat_threshold_min,

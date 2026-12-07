@@ -60,6 +60,9 @@ public:
                              double adjustment_step,
                              double threshold_min,
                              double threshold_max);
+    // Diversity training-strategy knob: cap the fraction of next-generation
+    // spawns any single species may capture. 1.0 disables the cap (default).
+    void setMaxSpeciesSpawnFraction(double fraction);
     const std::vector<SpeciesGroup>& lastSpeciesGroups() const;
     NeatEvolutionState exportState() const;
     void importState(const NeatEvolutionState& state);
@@ -104,6 +107,7 @@ private:
     double weight_perturb_sigma_;
     float tau_min_;
     float tau_max_;
+    double max_species_spawn_fraction_{1.0};
     std::size_t target_species_min_;
     std::size_t target_species_max_;
     double compatibility_adjustment_step_;
