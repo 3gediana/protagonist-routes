@@ -127,7 +127,7 @@ def read_species_pop(path):
         for row in csv.DictReader(f):
             try:
                 g = int(row["generation"]); sp = row["species"]; pop = float(row["population"])
-            except (KeyError, ValueError): continue
+            except (KeyError, TypeError, ValueError): continue
             out.setdefault(g, {})[sp] = pop
     return out
 
@@ -144,7 +144,7 @@ def rhythm_for_gen(ts_dir, gen):
             try:
                 vx = float(row["vx"]); vy = float(row["vy"]); fire = float(row["spatial_fire_cells"])
                 tod = float(row["time_of_day"]); light = float(row["light_level"]); temp = float(row["core_temperature"])
-            except (KeyError, ValueError): continue
+            except (KeyError, TypeError, ValueError): continue
             a = agg.get(s)
             if a is None:
                 agg[s] = [1, tod, light, temp, math.hypot(vx,vy), fire]
