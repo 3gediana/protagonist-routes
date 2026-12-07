@@ -1585,6 +1585,17 @@ std::unique_ptr<Agent> makeChildFromParents(const Agent& parent_a,
             auto* child_recombined = dynamic_cast<ProtagonistGenome*>(child_genome_base.get());
             const auto* proto_b = dynamic_cast<const ProtagonistGenome*>(genome_b);
             if (child_recombined == nullptr || proto_b == nullptr) return nullptr;
+            if (child_recombined->inputDim() != proto_b->inputDim()
+                || child_recombined->hiddenDim() != proto_b->hiddenDim()
+                || child_recombined->memoryCells() != proto_b->memoryCells()
+                || child_recombined->memorySlots() != proto_b->memorySlots()
+                || child_recombined->readHeads() != proto_b->readHeads()
+                || child_recombined->actionDim() != proto_b->actionDim()
+                || child_recombined->architecture() != proto_b->architecture()
+                || child_recombined->cfcBackboneDim() != proto_b->cfcBackboneDim()
+                || child_recombined->neuromodDim() != proto_b->neuromodDim()) {
+                return nullptr;
+            }
             std::bernoulli_distribution pick_b(0.5);
             auto recombine = [&](std::vector<float>& child_values, const std::vector<float>& other_values) {
                 if (child_values.size() != other_values.size()) return;
