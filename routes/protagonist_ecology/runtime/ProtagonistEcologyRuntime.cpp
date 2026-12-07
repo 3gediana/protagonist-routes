@@ -4075,7 +4075,8 @@ void ProtagonistEcologyRuntime::initialize() {
         route.protagonist.action_dim,
         probe_rng,
         configuredBrainArchitecture(route),
-        route.compute.protagonist_recurrent_cfc_backbone_dim);
+        route.compute.protagonist_recurrent_cfc_backbone_dim,
+        route.compute.protagonist_neuromodulated_recurrent_modulator_dim);
     const ProtagonistBrain brain_probe(*probe_genome, route.compute.protagonist_dense_gpu_enabled);
     LOG_INFO("ProtagonistEcologyRuntime: protagonist brain parameters per agent={}", brain_probe.parameterCount());
 
