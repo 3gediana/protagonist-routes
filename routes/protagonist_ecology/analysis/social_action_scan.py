@@ -59,7 +59,7 @@ def scan_ep(ep):
     evicts=[e for e in events if e.get('action')==2]
     out['feed_events']=len(feeds);out['mark_events']=len(marks);out['evict_events']=len(evicts)
     # Feed adaptivity: energy should flow from richer actor to poorer target.
-    diffs=[];rels=[];target_energy=[];actor_energy=[];null_excess=[];null_percentile=[];null_median_excess=[];null_candidate_counts=[]
+    diffs=[];rels=[];target_energy=[];actor_energy=[];target_energy_pct=[];actor_energy_pct=[];null_excess=[];null_percentile=[];null_median_excess=[];null_candidate_counts=[]
     for e in feeds:
         t=float(e['time_seconds']);a=state_before(rows,times,e['actor'],t);b=state_before(rows,times,e['target'],t)
         if not a or not b:continue
@@ -78,6 +78,16 @@ def scan_ep(ep):
                 if c.get('archetype_tag')!=0 or c.get('alive',0)<=0:continue
                 if math.dist((a['x'],a['y']),(c['x'],c['y']))<=24 and cosine(fingerprints[e['actor']],fingerprints[cid])>=0.6:
                     candidates.append(a['energy']-c['energy'])
+        if i>=0:
+            tt=times[i]
+            population=[]
+            for cid,byt in rows.items():
+                if tt not in byt:continue
+                c=byt[tt]
+                if c.get('archetype_tag')==0 and c.get('alive',0)>0:population.append(c['energy'])
+            if population:
+                target_energy_pct.append(sum(x<=b['energy'] for x in population)/len(population))
+                actor_energy_pct.append(sum(x<=a['energy'] for x in population)/len(population))
         if candidates:
             null_candidate_counts.append(len(candidates))
             null_excess.append(chosen-statistics.mean(candidates))
@@ -89,6 +99,8 @@ def scan_ep(ep):
                    feed_downhill_fraction=round(sum(x>0 for x in diffs)/len(diffs),3),
                    feed_actor_energy_mean=round(statistics.mean(actor_energy),2),
                    feed_target_energy_mean=round(statistics.mean(target_energy),2),
+                   feed_actor_energy_percentile_mean=round(statistics.mean(actor_energy_pct),3) if actor_energy_pct else None,
+                   feed_target_energy_percentile_mean=round(statistics.mean(target_energy_pct),3) if target_energy_pct else None,
                    feed_relatedness_mean=round(statistics.mean(rels),3),
                    feed_null_excess_mean=round(statistics.mean(null_excess),2) if null_excess else None,
                    feed_null_median_excess_mean=round(statistics.mean(null_median_excess),2) if null_median_excess else None,
