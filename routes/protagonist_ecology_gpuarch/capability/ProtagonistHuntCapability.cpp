@@ -113,7 +113,7 @@ void ProtagonistHuntCapability::apply(IAgent& agent, IWorld& world, std::span<co
         concrete->setEnergy(concrete->energy() + actual_gain);
         world.eventBus().publish(events::Event{
             events::EventType::AgentAttacked,
-            events::AgentAttacked{agent.id(), target->id(), actual_damage, agent.position(), target->position(), true},
+            events::AgentAttacked{agent.id(), target->id(), actual_damage, agent.position(), target->position(), true, 3},
             world.currentTick(),
             world.currentTimeSeconds()});
         concrete->noteDamageDealt(actual_damage);

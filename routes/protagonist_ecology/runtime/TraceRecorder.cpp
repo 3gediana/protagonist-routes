@@ -348,7 +348,8 @@ void TraceRecorder::writeCombatEvent(const events::Event& event) {
         const auto& payload = event.payloadAs<events::AgentAttacked>();
         combat_trace_ << ",\"attacker\":" << payload.attacker.value
                       << ",\"victim\":" << payload.victim.value
-                      << ",\"damage\":" << payload.damage;
+                      << ",\"damage\":" << payload.damage
+                      << ",\"attack_source\":" << static_cast<unsigned>(payload.source_kind);
         write_agent_fields("attacker", payload.attacker,
                            payload.has_positions ? &payload.attacker_pos : nullptr);
         write_agent_fields("victim", payload.victim,
@@ -506,7 +507,8 @@ void TraceRecorder::writeEvent(const events::Event& event) {
             const auto& payload = event.payloadAs<events::AgentAttacked>();
             event_trace_ << ",\"attacker\":" << payload.attacker.value
                          << ",\"victim\":" << payload.victim.value
-                         << ",\"damage\":" << payload.damage;
+                         << ",\"damage\":" << payload.damage
+                         << ",\"attack_source\":" << static_cast<unsigned>(payload.source_kind);
             break;
         }
         case events::EventType::AgentFled: {

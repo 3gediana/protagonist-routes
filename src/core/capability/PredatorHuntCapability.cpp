@@ -145,7 +145,7 @@ void PredatorHuntCapability::apply(IAgent& agent, IWorld& world, std::span<const
             concrete->setEnergy(concrete->energy() + actual_gain);
             world.eventBus().publish(events::Event{
                 events::EventType::AgentAttacked,
-                events::AgentAttacked{agent.id(), other->id(), actual_damage, agent.position(), other->position(), true},
+                events::AgentAttacked{agent.id(), other->id(), actual_damage, agent.position(), other->position(), true, 2},
                 world.currentTick(),
                 world.currentTimeSeconds()});
             concrete->noteDamageDealt(actual_damage);

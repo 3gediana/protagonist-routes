@@ -19,6 +19,7 @@ def world_size_for(combat_path):
     return 600.0,600.0
 
 def scan_file(path):
+    damage_threshold=float(os.environ.get("PE_LARGE_PREY_DAMAGE_THRESHOLD","20.0"))
     ev=[]
     try:
         for line in open(path):
@@ -37,6 +38,7 @@ def scan_file(path):
         if e.get('type')=='AgentAttacked':
             if e.get('time_seconds',0)==0 and e.get('tick',0)>0:
                 e['time_seconds']=e['tick']*tick_scale
+                e['time_inferred']=1
             attacks[e.get('victim')].append(e)
         elif e.get('type')=='AgentDied' and e.get('agent_archetype')==1:
             deaths.append(e)
@@ -49,15 +51,41 @@ def scan_file(path):
         ats=[e for e in attacks.get(vid,[]) if t-60<=e['time_seconds']<=t]
         prot=[e for e in ats if e.get('attacker_archetype')==0]
         if not prot: continue
-        total_damage=sum(e.get('damage',0) for e in ats)
-        prot_damage=sum(e.get('damage',0) for e in prot)
+        direct=collections.defaultdict(float)
+        threshold_events=[]
+        for e in ats:
+            source=e.get('attack_source')
+            # Legacy logs lack attack_source; the only legacy events with
+            # missing time_seconds were generic direct-melee AttackCapability.
+            legacy_direct=('attack_source' not in e and e.get('time_inferred'))
+            if source in (1,4) or legacy_direct:
+                direct[e['attacker']]+=e.get('damage',0)
+            else:
+                threshold_events.append(e)
+        realized=collections.defaultdict(float)
+        active=[]
+        for e in sorted(threshold_events,key=lambda x:x['time_seconds']):
+            active.append(e)
+            cutoff=e['time_seconds']-1.0
+            active=[x for x in active if x['time_seconds']>=cutoff]
+            if sum(x.get('damage',0) for x in active)>=damage_threshold:
+                for hit in active:
+                    realized[hit['attacker']]+=hit.get('damage',0)
+                active=[]
+        for attacker,value in direct.items():
+            realized[attacker]+=value
+        total_damage=sum(realized.values())
+        prot_damage=sum(value for attacker,value in realized.items()
+                        if any(e['attacker']==attacker and e.get('attacker_archetype')==0 for e in ats))
         prot_share=prot_damage/max(total_damage,1e-9)
         lethal_prot=any(t-8<=e['time_seconds']<=t for e in prot)
-        if prot_share<0.9 or not lethal_prot:
+        if prot_share<0.9 or not lethal_prot or total_damage<=0:
             continue
         by=collections.defaultdict(lambda:[0,0.0])
         for e in prot:
-            by[e['attacker']][0]+=1; by[e['attacker']][1]+=e.get('damage',0)
+            by[e['attacker']][0]+=1
+        for attacker,value in realized.items():
+            if attacker in by:by[attacker][1]+=value
         participants={a:v for a,v in by.items() if v[0]>=3 and v[1]/max(prot_damage,1e-9)>=.05}
         bins=collections.defaultdict(set)
         for e in prot:

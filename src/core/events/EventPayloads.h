@@ -58,7 +58,9 @@ struct TerrainModified    { AgentId id; Vec2 pos; float dig; float build; };
 struct AgentEmittedSignal { AgentId id; Vec2 pos; std::uint8_t channel; float intensity; };
 
 // ---- F-FIGHT ----
-struct AgentAttacked      { AgentId attacker; AgentId victim; float damage; Vec2 attacker_pos; Vec2 victim_pos; bool has_positions{false}; };
+// AgentAttacked source_kind: 0=legacy/unknown, 1=direct melee,
+// 2=predator threshold hunt, 3=protagonist threshold hunt, 4=thrown projectile.
+struct AgentAttacked      { AgentId attacker; AgentId victim; float damage; Vec2 attacker_pos; Vec2 victim_pos; bool has_positions{false}; std::uint8_t source_kind{0}; };
 struct AgentFled          { AgentId id; Vec2 from; Vec2 to; float intensity; };
 
 // ---- F-TOOL ----

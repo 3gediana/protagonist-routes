@@ -129,7 +129,7 @@ void ThrowCarriedObjectCapability::apply(IAgent& agent, IWorld& world, std::span
         best_target->setEnergy(best_target->energy() - actual_damage);
         world.eventBus().publish(events::Event{
             events::EventType::AgentAttacked,
-            events::AgentAttacked{agent.id(), best_target->id(), actual_damage, agent.position(), best_target->position(), true},
+            events::AgentAttacked{agent.id(), best_target->id(), actual_damage, agent.position(), best_target->position(), true, 4},
             world.currentTick(),
             world.currentTimeSeconds()});
         concrete->noteDamageDealt(actual_damage);
