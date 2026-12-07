@@ -98,6 +98,10 @@ struct ObjectWorldConfig {
     // Zero preserves the legacy every-decision behavior; positive values
     // make object manipulation a physical action rather than a 10 Hz toggle.
     float action_cooldown_seconds{0.0f};
+    // Involuntary heavy-carriage commitment window. A positive value is
+    // useful for bootstrap experiments; zero lets helpers self-select out
+    // immediately, turning persistent teams into consent-based groups.
+    float heavy_drop_commitment_seconds{3.0f};
 };
 
 struct BaseZoneConfig {
@@ -216,6 +220,13 @@ struct WorksiteConfig {
     float interaction_radius{6.0f};
     std::size_t required_sticks{4};
     std::size_t required_stones{2};
+    // Number of stone-material units contributed by one heavy stone. 1 keeps
+    // legacy behavior; values above 1 give cooperative transport a real
+    // payload advantage over repeated single-agent light-stone trips.
+    std::size_t heavy_stone_units{1};
+    // Heavy foundation stones that must be delivered as multi-carrier objects
+    // before construction can start. 0 preserves legacy light-material sites.
+    std::size_t required_heavy_stones{0};
     float assembly_rate{0.08f};
     float shelter_energy_bonus{0.03f};
     bool direction_requires_visibility{false};
@@ -267,6 +278,10 @@ struct InterventionConfig {
     float stress_decay_per_second{0.01f};
     float max_stress{0.85f};
     SimTimeSeconds cooldown_seconds{18.0};
+    // Optional probe bias for heavy-stone staging: prefer formable pairs on
+    // the outward side of the target worksite, so inherited homeward carry
+    // tendencies initially pass through the target instead of fighting them.
+    float heavy_outward_bias{0.0f};
 };
 
 struct DayNightConfig {
@@ -738,6 +753,12 @@ struct ProtagonistEcologyConfig {
     // sheltering is learnable. Changes input_dim -> fresh lineage. Default
     // false keeps existing checkpoints loadable.
     bool protagonist_cave_perception_enabled{false};
+    // Explicitly allow a checkpoint with fewer input channels to be resumed
+    // only when the newly added perception channels are known to be appended
+    // after every legacy channel. Default false: narrower checkpoints with a
+    // different perception layout are rejected instead of silently miswired.
+    bool allow_append_only_input_extension{false};
+
     // ── One-pot unified bloodline (2026-06-01) ─────────────────────────────
     // Master switch for the unified A–F bloodline. When true, the protagonist
     // input encoding UNCONDITIONALLY reserves all forward-compatible perception

@@ -45,7 +45,8 @@ public:
                               float stress_decay_per_second,
                               float max_stress,
                               SimTimeSeconds cooldown_seconds,
-                              std::uint32_t seed);
+                              std::uint32_t seed,
+                              float heavy_outward_bias = 0.0f);
 
     const char* layerName() const override { return kName; }
     void onAttach(IWorld& world) override;
@@ -73,6 +74,7 @@ private:
     float stress_decay_per_second_;
     float max_stress_;
     SimTimeSeconds cooldown_seconds_;
+    float heavy_outward_bias_;
     SimTimeSeconds last_execution_time_seconds_ = -1.0;
     std::deque<Request> pending_;
     std::mt19937 rng_;

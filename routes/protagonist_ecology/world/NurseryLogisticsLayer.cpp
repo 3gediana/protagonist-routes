@@ -130,6 +130,27 @@ void NurseryLogisticsLayer::processCarriedDeposits() {
             agent->setCarriedObject(0);
             continue;
         }
+        if (object->heavy || object->carriers_required > 1) {
+            bool all_carriers_inside = base_->inStockpile(object->pos);
+            std::size_t carrier_count = 0;
+            if (all_carriers_inside) {
+                for (const auto* carrier : agents_->agents()) {
+                    if (carrier != nullptr && carrier->alive() && carrier->carriedObject() == object->id) {
+                        ++carrier_count;
+                        if (!base_->inStockpile(carrier->position())) {
+                            all_carriers_inside = false;
+                            break;
+                        }
+                    }
+                }
+            }
+            if (carrier_count < std::max<std::size_t>(1, object->carriers_required)) {
+                all_carriers_inside = false;
+            }
+            if (!all_carriers_inside) {
+                continue;
+            }
+        }
 
         auto it = deposit_eligible_.find(object->id);
         if (it != deposit_eligible_.end() && !it->second) {
@@ -148,7 +169,11 @@ void NurseryLogisticsLayer::depositObject(Agent& agent, MovableObject& object) {
     object.carried = false;
     object.velocity = kZeroVec2;
     object.pos = base_->stockpileCenter() + radialOffset(rng_, stockpile_snap_radius_);
-    agent.setCarriedObject(0);
+    for (auto* carrier : agents_->agents()) {
+        if (carrier != nullptr && carrier->carriedObject() == object.id) {
+            carrier->setCarriedObject(0);
+        }
+    }
     agent.setEnergy(agent.energy() + deposit_energy_bonus_);
     agent.addFitness(deposit_fitness_bonus_);
     ++total_deposits_;

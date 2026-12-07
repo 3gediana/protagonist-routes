@@ -14,6 +14,7 @@
 #include "core/world/layers/WeatherLayer.h"
 #include "world/BaseLayer.h"
 #include "world/CampfireLayer.h"
+#include "world/CollectiveCarriageLayer.h"
 #include "world/TerritoryMarkLayer.h"
 #include "world/InterventionDirectorLayer.h"
 #include "world/BackgroundMemoryLayer.h"
@@ -185,6 +186,7 @@ std::unique_ptr<World2D> createBootstrapWorld(const ProtagonistEcologyConfig& co
             }
         }
         world->addLayer(std::move(objects));
+        world->addLayer(std::make_unique<CollectiveCarriageLayer>());
     }
 
     if (config.base.enabled && config.objects.enabled && config.tree.enabled) {
@@ -279,6 +281,8 @@ std::unique_ptr<World2D> createBootstrapWorld(const ProtagonistEcologyConfig& co
         worksite_layer->setPassiveAbsorptionEnabled(config.worksite.passive_absorption_enabled);
         worksite_layer->setMaxActiveIncompleteSites(config.worksite.max_active_incomplete_sites);
         worksite_layer->setBuildingTypeVotingEnabled(config.protagonist.building_type_choice_enabled);
+        worksite_layer->setHeavyStoneUnits(config.worksite.heavy_stone_units);
+        worksite_layer->setRequiredHeavyStones(config.worksite.required_heavy_stones);
         world->addLayer(std::move(worksite_layer));
     }
 
@@ -290,7 +294,8 @@ std::unique_ptr<World2D> createBootstrapWorld(const ProtagonistEcologyConfig& co
             config.intervention.stress_decay_per_second,
             config.intervention.max_stress,
             config.intervention.cooldown_seconds,
-            config.random_seed + 904));
+            config.random_seed + 904,
+            config.intervention.heavy_outward_bias));
     }
 
     if (enable_curriculum_supply) {

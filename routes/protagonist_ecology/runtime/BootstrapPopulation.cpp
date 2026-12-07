@@ -42,6 +42,7 @@
 #include "perception/BackgroundMemoryReadPerception.h"
 #include "perception/BasePerception.h"
 #include "perception/CarriedObjectPerception.h"
+#include "perception/SharedCarriagePerception.h"
 #include "perception/CavePerception.h"
 #include "perception/DangerPerception.h"
 #include "perception/FovGate.h"
@@ -240,6 +241,9 @@ std::size_t protagonistSensoryDim(const ProtagonistEcologyConfig& config) {
     // that hardcoded leak solve the microtask without recurrent memory.
     if (config.memory_trial.enabled && config.memory_trial.leak_free_cue_channels) {
         sensory_dim += MemoryTrialPerception::kDim;
+    }
+    if (config.objects.enabled) {
+        sensory_dim += SharedCarriagePerception::kDim;
     }
 
     return sensory_dim;
@@ -519,9 +523,15 @@ std::unique_ptr<Agent> makeProtagonistAgent(AgentId id,
         agent->addPerception(std::make_unique<CavePerception>());
     }
 
-    // Must remain the final perception and match protagonistSensoryDim().
     if (config.memory_trial.enabled && config.memory_trial.leak_free_cue_channels) {
         agent->addPerception(std::make_unique<MemoryTrialPerception>());
+    }
+
+    // Append-only cooperative-transport channel. Must remain after every
+    // legacy perception so zero-filled input extension preserves channel
+    // offsets for warm-started checkpoints.
+    if (config.objects.enabled) {
+        agent->addPerception(std::make_unique<SharedCarriagePerception>());
     }
 
     agent->addCapability(std::make_unique<MoveCapability>(2.2f, kMoveCost, kMovementFactor, 20));
@@ -566,14 +576,16 @@ std::unique_ptr<Agent> makeProtagonistAgent(AgentId id,
             config.craft.require_in_base,
             config.craft.require_stone,
             config.craft.respect_worksite_reservation));
-        agent->addCapability(std::make_unique<ThrowCarriedObjectCapability>(kThrowSpeed, kThrowRadius, 10.0f, 18.0f, 0.02f));
+        agent->addCapability(std::make_unique<ThrowCarriedObjectCapability>(kThrowSpeed, kThrowRadius, 10.0f, 18.0f, 0.02f, 4.0f,
+                                                                            config.objects.heavy_drop_commitment_seconds));
     }
     if (config.objects.enabled) {
         agent->addCapability(std::make_unique<NurseryPickUpCapability>(kPickRadius,
                                                                         config.objects.pickup_energy_cost,
                                                                         config.objects.action_cooldown_seconds));
         agent->addCapability(std::make_unique<GoalAwareDropCapability>(config.objects.drop_energy_cost,
-                                                                       config.objects.action_cooldown_seconds));
+                                                                       config.objects.action_cooldown_seconds,
+                                                                       config.objects.heavy_drop_commitment_seconds));
     }
     // L5 #6: protagonist's BuildingType vote (4 outputs). Order matches
     // the required_action_dim summation above (last, after objects).

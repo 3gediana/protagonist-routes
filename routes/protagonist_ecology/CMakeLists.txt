@@ -31,6 +31,7 @@ set(PROTAGONIST_ECOLOGY_ROUTE_SOURCES
     perception/BasePerception.cpp
     perception/BorderPerception.cpp
     perception/CarriedObjectPerception.cpp
+    perception/SharedCarriagePerception.cpp
     perception/CavePerception.cpp
     perception/DangerPerception.cpp
     perception/MemoryCognitionPerception.cpp
@@ -68,6 +69,7 @@ set(PROTAGONIST_ECOLOGY_ROUTE_SOURCES
     runtime/TraceRecorder.cpp
     runtime/TripleWorldRuntime.cpp
     world/BackgroundMemoryLayer.cpp
+    world/CollectiveCarriageLayer.cpp
     world/BaseLayer.cpp
     world/CampfireLayer.cpp
     world/TerritoryMarkLayer.cpp
@@ -111,6 +113,7 @@ set(PROTAGONIST_ECOLOGY_ROUTE_HEADERS
     perception/AgentSocialPerception.h
     perception/BasePerception.h
     perception/CarriedObjectPerception.h
+    perception/SharedCarriagePerception.h
     perception/DangerPerception.h
     perception/MemoryCognitionPerception.h
     perception/MemoryTrialPerception.h

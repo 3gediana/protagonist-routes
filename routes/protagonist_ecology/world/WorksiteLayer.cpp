@@ -79,7 +79,8 @@ void WorksiteLayer::tick(IWorld& world, float dt) {
         for (const auto& site : sites_) {
             if (site.active && !site.completed
                 && (site.stored_sticks < site.required_sticks
-                    || site.stored_stones < site.required_stones)) {
+                    || site.stored_stones < site.required_stones
+                    || site.stored_heavy_stones < site.required_heavy_stones)) {
                 return false;
             }
         }
@@ -437,15 +438,22 @@ void WorksiteLayer::absorbToCompletedStorages(IWorld& world) {
             const float angle = angle_dist(rng_);
             const float radius = site.radius * radius_dist(rng_);
             object->velocity = kZeroVec2;
+            const Vec2 deposit_object_pos = object->pos;
             object->pos = clampToWorld(site.position + Vec2{std::cos(angle) * radius, std::sin(angle) * radius}, world.size());
             object->carried = false;
             const bool net_new_storage_deposit = storage_rewarded_object_ids_.insert(object->id).second;
             const AgentId depositor = agent->id();
-            agent->setCarriedObject(0);
+            std::vector<AgentId> carrier_ids;
+            for (auto* carrier : agents_->agents()) {
+                if (carrier != nullptr && carrier->carriedObject() == object->id) {
+                    carrier_ids.push_back(carrier->id());
+                    carrier->setCarriedObject(0);
+                }
+            }
 
             world.eventBus().publish(events::Event{
                 events::EventType::WorksiteMaterialDeposited,
-                events::WorksiteMaterialDeposited{depositor, site.id, material_type, now, false, net_new_storage_deposit, object->id},
+                events::WorksiteMaterialDeposited{depositor, site.id, material_type, now, false, net_new_storage_deposit, object->id, carrier_ids, deposit_object_pos},
                 now_tick,
                 now});
         }
@@ -559,6 +567,8 @@ void WorksiteLayer::seedSites(Vec2 world_size) {
         ws.stored_stones = 0;
         ws.required_sticks = required_sticks_;
         ws.required_stones = required_stones_;
+        ws.stored_heavy_stones = 0;
+        ws.required_heavy_stones = required_heavy_stones_;
         ws.build_progress = 0.0f;
         sites_.push_back(std::move(ws));
     }
@@ -688,8 +698,14 @@ void WorksiteLayer::absorbCarriedMaterials(IWorld& world) {
                 ++site.stored_sticks;
                 consumed = true;
                 material_type = static_cast<std::uint8_t>(ObjectType::Stick);
+            } else if (object->type == ObjectType::Stone && object->heavy
+                       && site.stored_heavy_stones < site.required_heavy_stones) {
+                ++site.stored_heavy_stones;
+                consumed = true;
+                material_type = static_cast<std::uint8_t>(ObjectType::Stone);
             } else if (object->type == ObjectType::Stone && site.stored_stones < site.required_stones) {
-                ++site.stored_stones;
+                const std::size_t units = object->heavy ? heavy_stone_units_ : 1u;
+                site.stored_stones += std::min(units, site.required_stones - site.stored_stones);
                 consumed = true;
                 material_type = static_cast<std::uint8_t>(ObjectType::Stone);
             }
@@ -698,14 +714,21 @@ void WorksiteLayer::absorbCarriedMaterials(IWorld& world) {
             }
 
             object->velocity = kZeroVec2;
+            const Vec2 deposit_object_pos = object->pos;
             object->pos = site.position;
             object->carried = true;
             const AgentId depositor = agent->id();
-            agent->setCarriedObject(0);
+            std::vector<AgentId> carrier_ids;
+            for (auto* carrier : agents_->agents()) {
+                if (carrier != nullptr && carrier->carriedObject() == object->id) {
+                    carrier_ids.push_back(carrier->id());
+                    carrier->setCarriedObject(0);
+                }
+            }
 
             world.eventBus().publish(events::Event{
                 events::EventType::WorksiteMaterialDeposited,
-                events::WorksiteMaterialDeposited{depositor, site.id, material_type, now, true, true, object->id},
+                events::WorksiteMaterialDeposited{depositor, site.id, material_type, now, true, true, object->id, carrier_ids, deposit_object_pos},
                 now_tick,
                 now});
         }
@@ -732,8 +755,14 @@ void WorksiteLayer::absorbNearbyMaterials() {
 
             if (object.type == ObjectType::Stick && site.stored_sticks < site.required_sticks) {
                 ++site.stored_sticks;
+            } else if (object.type == ObjectType::Stone && object.heavy) {
+                // Heavy foundation stones are valid only through attributed
+                // carried delivery; passive proximity must not bypass the
+                // multi-carrier transport requirement.
+                continue;
             } else if (object.type == ObjectType::Stone && site.stored_stones < site.required_stones) {
-                ++site.stored_stones;
+                const std::size_t units = object.heavy ? heavy_stone_units_ : 1u;
+                site.stored_stones += std::min(units, site.required_stones - site.stored_stones);
             } else {
                 continue;
             }
@@ -758,7 +787,8 @@ void WorksiteLayer::progressConstruction(IWorld& world, float dt) {
         if (!site.active || site.completed) {
             continue;
         }
-        if (site.stored_sticks < site.required_sticks || site.stored_stones < site.required_stones) {
+        if (site.stored_sticks < site.required_sticks || site.stored_stones < site.required_stones
+            || site.stored_heavy_stones < site.required_heavy_stones) {
             continue;
         }
 

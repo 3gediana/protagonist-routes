@@ -26,6 +26,7 @@ struct MovableObject {
     bool carried;       // true if an agent is holding this
     bool heavy;         // true if requires 2+ agents to carry
     std::size_t carriers_required;  // how many agents needed to pick up
+    double carried_since_seconds{-1.0};
 };
 
 class ObjectLayer final : public IWorldLayer {

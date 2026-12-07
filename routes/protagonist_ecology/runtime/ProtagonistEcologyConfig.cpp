@@ -71,6 +71,7 @@ ProtagonistEcologyConfig ProtagonistEcologyConfig::fromConfig(const config::Conf
 
     ProtagonistEcologyConfig out{};
     out.random_seed = static_cast<std::uint32_t>(config.getOr<int>("runtime.random_seed", 42));
+    out.allow_append_only_input_extension = config.getOr<bool>("runtime.allow_append_only_input_extension", out.allow_append_only_input_extension);
     out.world_role = normalizeRole(config.getOr<std::string>("runtime.world_role", out.world_role));
     out.scenario_name = config.getOr<std::string>("runtime.scenario_name", out.scenario_name);
     if (!out.isTrainRole() && !out.isEvalRole() && !out.isLiveRole()
@@ -163,6 +164,7 @@ ProtagonistEcologyConfig ProtagonistEcologyConfig::fromConfig(const config::Conf
     out.objects.pickup_energy_cost = config.getOr<float>("world.objects.pickup_energy_cost", out.objects.pickup_energy_cost);
     out.objects.drop_energy_cost = config.getOr<float>("world.objects.drop_energy_cost", out.objects.drop_energy_cost);
     out.objects.action_cooldown_seconds = config.getOr<float>("world.objects.action_cooldown_seconds", out.objects.action_cooldown_seconds);
+    out.objects.heavy_drop_commitment_seconds = config.getOr<float>("world.objects.heavy_drop_commitment_seconds", out.objects.heavy_drop_commitment_seconds);
 
     out.base.enabled = config.getOr<bool>("world.base.enabled", out.base.enabled);
     out.base.center.x = config.getOr<float>("world.base.center_x", out.base.center.x);
@@ -264,6 +266,8 @@ ProtagonistEcologyConfig ProtagonistEcologyConfig::fromConfig(const config::Conf
     out.worksite.interaction_radius = config.getOr<float>("world.worksite.interaction_radius", out.worksite.interaction_radius);
     out.worksite.required_sticks = config.getOr<std::size_t>("world.worksite.required_sticks", out.worksite.required_sticks);
     out.worksite.required_stones = config.getOr<std::size_t>("world.worksite.required_stones", out.worksite.required_stones);
+    out.worksite.heavy_stone_units = config.getOr<std::size_t>("world.worksite.heavy_stone_units", out.worksite.heavy_stone_units);
+    out.worksite.required_heavy_stones = config.getOr<std::size_t>("world.worksite.required_heavy_stones", out.worksite.required_heavy_stones);
     out.worksite.assembly_rate = config.getOr<float>("world.worksite.assembly_rate", out.worksite.assembly_rate);
     out.worksite.shelter_energy_bonus = config.getOr<float>("world.worksite.shelter_energy_bonus", out.worksite.shelter_energy_bonus);
     out.worksite.direction_requires_visibility = config.getOr<bool>("world.worksite.direction_requires_visibility", out.worksite.direction_requires_visibility);
@@ -299,6 +303,7 @@ ProtagonistEcologyConfig ProtagonistEcologyConfig::fromConfig(const config::Conf
                                                           "world.intervention.cooldown_seconds",
                                                           "world.intervention.cooldown_ticks",
                                                           out.intervention.cooldown_seconds);
+    out.intervention.heavy_outward_bias = config.getOr<float>("world.intervention.heavy_outward_bias", out.intervention.heavy_outward_bias);
 
     out.progression.enabled = config.getOr<bool>("world.progression.enabled", out.progression.enabled);
     out.progression.first_fire_stick_threshold = config.getOr<std::size_t>("world.progression.first_fire_stick_threshold", out.progression.first_fire_stick_threshold);

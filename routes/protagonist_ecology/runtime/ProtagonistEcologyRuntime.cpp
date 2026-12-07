@@ -29,6 +29,7 @@
 #include "core/evolution/NeatEvolution.h"
 #include "core/world/World2D.h"
 #include "core/world/layers/AgentLayer.h"
+#include "core/world/layers/object/ObjectLayer.h"
 #include "core/world/layers/ResourceLayer.h"
 #include "core/world/layers/signal/SignalLayer.h"
 #include "runtime/headless/EvaluationPool.h"
@@ -166,6 +167,15 @@ struct TrainingParams {
     // worksite. WorksiteLayer emits the event only while that material is
     // still needed, so the reward is bounded and cannot be farmed after completion.
     float worksite_material_deposit_reward{0.0f};
+    float cooperative_team_reward{0.0f};
+    float cooperative_transport_progress_reward{0.0f};
+    float cooperative_transport_progress_bin{0.0f};
+    float cooperative_alignment_reward{0.0f};
+    // Signed collective-displacement shaping toward the current heavy-object
+    // target. Unlike carrier-velocity alignment, this rewards the outcome the
+    // team produces together and penalizes anti-target drift symmetrically.
+    float cooperative_motion_reward{0.0f};
+    float cooperative_ready_reward{0.0f};
     // L5 #11: hard "must build to survive" gate. When true, every
     // protagonist that finishes the episode without contributing to at
     // least one completed worksite receives a -must_build_penalty
@@ -366,6 +376,22 @@ struct BehaviorAccumulator {
     std::size_t storage_forwarded_deposits_total{0};
     std::size_t storage_forwarded_deposits_stick{0};
     std::size_t storage_forwarded_deposits_stone{0};
+    std::size_t cooperative_teams_formed_total{0};
+    std::size_t cooperative_worksite_deliveries_total{0};
+    std::size_t cooperative_delivery_participations_total{0};
+    double cooperative_team_seconds{0.0};
+    double cooperative_closest_worksite_distance{std::numeric_limits<double>::infinity()};
+    double cooperative_target_inside_seconds{0.0};
+    double cooperative_blocked_inside_seconds{0.0};
+    double cooperative_no_valid_target_seconds{0.0};
+    double cooperative_transport_progress_distance{0.0};
+    std::size_t cooperative_transport_progress_events{0};
+    double cooperative_initial_worksite_distance_sum{0.0};
+    std::size_t cooperative_initial_worksite_distance_count{0};
+    double cooperative_net_progress_distance{0.0};
+    std::size_t cooperative_net_progress_teams{0};
+    double cooperative_alignment_sum{0.0};
+    std::size_t cooperative_alignment_samples{0};
     std::size_t completed_worksites{0};
     std::size_t active_fires{0};
     std::size_t harvested_trees{0};
@@ -635,6 +661,12 @@ TrainingParams loadTrainingParams(const config::Config& config) {
     params.worksite_proximity_cap_seconds = config.getOr<float>("reward.worksite_proximity_cap_seconds", params.worksite_proximity_cap_seconds);
     params.worksite_completion_reward = config.getOr<float>("reward.worksite_completion_reward", params.worksite_completion_reward);
     params.worksite_material_deposit_reward = config.getOr<float>("reward.worksite_material_deposit_reward", params.worksite_material_deposit_reward);
+    params.cooperative_team_reward = config.getOr<float>("reward.cooperative_team_reward", params.cooperative_team_reward);
+    params.cooperative_transport_progress_reward = config.getOr<float>("reward.cooperative_transport_progress_reward", params.cooperative_transport_progress_reward);
+    params.cooperative_transport_progress_bin = config.getOr<float>("reward.cooperative_transport_progress_bin", params.cooperative_transport_progress_bin);
+    params.cooperative_alignment_reward = config.getOr<float>("reward.cooperative_alignment_reward", params.cooperative_alignment_reward);
+    params.cooperative_motion_reward = config.getOr<float>("reward.cooperative_motion_reward", params.cooperative_motion_reward);
+    params.cooperative_ready_reward = config.getOr<float>("reward.cooperative_ready_reward", params.cooperative_ready_reward);
     params.storage_deposit_reward = config.getOr<float>("reward.storage_deposit_reward", params.storage_deposit_reward);
     params.storage_forward_reward = config.getOr<float>("reward.storage_forward_reward", params.storage_forward_reward);
     params.object_drop_penalty = config.getOr<float>("reward.object_drop_penalty", params.object_drop_penalty);
@@ -1077,6 +1109,22 @@ void mergeBehaviorAccumulator(BehaviorAccumulator& dst, const BehaviorAccumulato
     dst.storage_retrievals_stick += src.storage_retrievals_stick;
     dst.storage_retrievals_stone += src.storage_retrievals_stone;
     dst.storage_forwarded_deposits_total += src.storage_forwarded_deposits_total;
+    dst.cooperative_teams_formed_total += src.cooperative_teams_formed_total;
+    dst.cooperative_worksite_deliveries_total += src.cooperative_worksite_deliveries_total;
+    dst.cooperative_delivery_participations_total += src.cooperative_delivery_participations_total;
+    dst.cooperative_team_seconds += src.cooperative_team_seconds;
+    dst.cooperative_closest_worksite_distance = std::min(dst.cooperative_closest_worksite_distance, src.cooperative_closest_worksite_distance);
+    dst.cooperative_target_inside_seconds += src.cooperative_target_inside_seconds;
+    dst.cooperative_blocked_inside_seconds += src.cooperative_blocked_inside_seconds;
+    dst.cooperative_no_valid_target_seconds += src.cooperative_no_valid_target_seconds;
+    dst.cooperative_transport_progress_distance += src.cooperative_transport_progress_distance;
+    dst.cooperative_transport_progress_events += src.cooperative_transport_progress_events;
+    dst.cooperative_initial_worksite_distance_sum += src.cooperative_initial_worksite_distance_sum;
+    dst.cooperative_initial_worksite_distance_count += src.cooperative_initial_worksite_distance_count;
+    dst.cooperative_net_progress_distance += src.cooperative_net_progress_distance;
+    dst.cooperative_net_progress_teams += src.cooperative_net_progress_teams;
+    dst.cooperative_alignment_sum += src.cooperative_alignment_sum;
+    dst.cooperative_alignment_samples += src.cooperative_alignment_samples;
     dst.storage_forwarded_deposits_stick += src.storage_forwarded_deposits_stick;
     dst.storage_forwarded_deposits_stone += src.storage_forwarded_deposits_stone;
     dst.completed_worksites += src.completed_worksites;
@@ -1549,6 +1597,10 @@ std::vector<std::unique_ptr<IGenome>> loadProtagonistCheckpointPopulation(const 
                 throw std::runtime_error("failed to extend protagonist checkpoint genome action dimension: " + path.string());
             }
         }
+        if (route.allow_append_only_input_extension
+            && genome->inputDim() < protagonistSensoryDim(route)) {
+            genome->extendInputDim(protagonistSensoryDim(route));
+        }
         if (genome->inputDim() != protagonistSensoryDim(route)
             || genome->architecture() != configuredBrainArchitecture(route)
             || (genome->architecture() == ProtagonistBrainArchitecture::BottleneckCfc
@@ -1585,6 +1637,11 @@ std::vector<std::unique_ptr<IGenome>> createPopulationFromGenomeFile(const Prota
         if (!loaded->extendActionDim(route.protagonist.action_dim)) {
             throw std::runtime_error("failed to extend protagonist genome action dimension");
         }
+    }
+
+    if (route.allow_append_only_input_extension
+        && loaded->inputDim() < protagonistSensoryDim(route)) {
+        loaded->extendInputDim(protagonistSensoryDim(route));
     }
 
     if (loaded->inputDim() != protagonistSensoryDim(route)
@@ -1803,6 +1860,7 @@ void evaluatePopulation(World2D& world,
         throw std::runtime_error("AgentLayer missing from protagonist training world");
     }
     auto* worksite_layer = world.getLayer<WorksiteLayer>();
+    auto* object_layer = world.getLayer<ObjectLayer>();
     auto* logistics_layer = world.getLayer<NurseryLogisticsLayer>();
     auto* campfire_layer = world.getLayer<CampfireLayer>();
     auto* signal_layer = world.getLayer<SignalLayer>();
@@ -2113,6 +2171,31 @@ void evaluatePopulation(World2D& world,
         [&](const events::Event& event) {
             tick_object_pickups.push_back(event.payloadAs<events::ObjectPickedUp>());
         });
+
+    std::unordered_map<std::uint64_t, std::vector<AgentId>> collective_carriers_by_object;
+    std::unordered_set<std::uint64_t> active_collective_objects;
+    std::unordered_set<std::uint64_t> cooperative_team_rewarded_objects;
+    std::unordered_set<std::uint64_t> cooperative_ready_rewarded_objects;
+    std::unordered_map<std::uint64_t, std::pair<std::size_t, float>> cooperative_best_worksite_distance;
+    struct CooperativeJourney {
+        std::size_t site_id{0};
+        float initial_distance{0.0f};
+        float last_distance{0.0f};
+    };
+    std::unordered_map<std::uint64_t, CooperativeJourney> cooperative_journeys;
+    struct CooperativeMotionState {
+        std::size_t site_id{0};
+        Vec2 position{};
+    };
+    std::unordered_map<std::uint64_t, CooperativeMotionState> cooperative_motion_states;
+    const auto finish_cooperative_journey = [&](std::uint64_t object_id) {
+        const auto it = cooperative_journeys.find(object_id);
+        if (it == cooperative_journeys.end()) return;
+        behavior.cooperative_net_progress_distance += it->second.initial_distance - it->second.last_distance;
+        ++behavior.cooperative_net_progress_teams;
+        cooperative_journeys.erase(it);
+        cooperative_motion_states.erase(object_id);
+    };
 
     const SimTimeSeconds effective_substep_dt = std::max<SimTimeSeconds>(1.0e-3, params.substep_dt);
     SimTimeSeconds elapsed_seconds = 0.0;
@@ -2496,7 +2579,6 @@ void evaluatePopulation(World2D& world,
                             }
                         }
                     }
-                    auto* object_layer = world.getLayer<ObjectLayer>();
                     if (object_layer != nullptr) {
                         for (const auto& obj : object_layer->objects()) {
                             if (!obj.carried && Vec2::distanceSquared(agent_pos, obj.pos) <= 18.0f * 18.0f) {
@@ -2706,7 +2788,19 @@ void evaluatePopulation(World2D& world,
                         }
                     }
                     for (const auto& deposit : tick_deposits) {
-                        if (deposit.depositor != agent->id()) continue;
+                        const auto team_it = collective_carriers_by_object.find(deposit.object_id);
+                        const std::vector<AgentId>* team_members = &deposit.carrier_ids;
+                        if (team_members->empty() && team_it != collective_carriers_by_object.end()) {
+                            team_members = &team_it->second;
+                        }
+                        const bool team_member = std::find(team_members->begin(), team_members->end(), agent->id()) != team_members->end();
+                        const bool is_depositor = deposit.depositor == agent->id();
+                        if (!is_depositor && !team_member) continue;
+                        const bool cooperative_deposit = team_members->size() > 1;
+                        if (is_depositor && cooperative_deposit && deposit.required_for_active_site) {
+                            ++behavior.cooperative_worksite_deliveries_total;
+                            behavior.cooperative_delivery_participations_total += team_members->size();
+                        }
                         const char* kind = deposit.material_type == static_cast<std::uint8_t>(ObjectType::Stone)
                             ? "deposited_stone"
                             : "deposited_stick";
@@ -2715,13 +2809,16 @@ void evaluatePopulation(World2D& world,
                             if (out_worksite_materials != nullptr) {
                                 ++(*out_worksite_materials)[agent->genomeId()];
                             }
-                            ++behavior.worksite_material_deposits_total;
-                            if (deposit.material_type == static_cast<std::uint8_t>(ObjectType::Stone)) {
-                                ++behavior.worksite_material_deposits_stone;
-                            } else {
-                                ++behavior.worksite_material_deposits_stick;
+                            if (is_depositor) {
+                                ++behavior.worksite_material_deposits_total;
+                                if (deposit.material_type == static_cast<std::uint8_t>(ObjectType::Stone)) {
+                                    ++behavior.worksite_material_deposits_stone;
+                                } else {
+                                    ++behavior.worksite_material_deposits_stick;
+                                }
                             }
-                            if (deposit.object_id != 0
+                            if (is_depositor
+                                && deposit.object_id != 0
                                 && storage_sourced_object_ids.erase(deposit.object_id) > 0) {
                                 ++behavior.storage_forwarded_deposits_total;
                                 if (deposit.material_type == static_cast<std::uint8_t>(ObjectType::Stone)) {
@@ -2752,11 +2849,13 @@ void evaluatePopulation(World2D& world,
                                 if (!deposit.required_for_active_site
                                     && site.completed
                                     && site.building_type == BuildingType::Storage) {
-                                    ++behavior.storage_material_deposits_total;
-                                    if (deposit.material_type == static_cast<std::uint8_t>(ObjectType::Stone)) {
-                                        ++behavior.storage_material_deposits_stone;
-                                    } else {
-                                        ++behavior.storage_material_deposits_stick;
+                                    if (is_depositor) {
+                                        ++behavior.storage_material_deposits_total;
+                                        if (deposit.material_type == static_cast<std::uint8_t>(ObjectType::Stone)) {
+                                            ++behavior.storage_material_deposits_stone;
+                                        } else {
+                                            ++behavior.storage_material_deposits_stick;
+                                        }
                                     }
                                 }
                                 if (params.storage_deposit_reward > 0.0f
@@ -3474,6 +3573,250 @@ void evaluatePopulation(World2D& world,
             }
         }
 
+        if (params.cooperative_ready_reward > 0.0f && object_layer != nullptr && agent_layer != nullptr) {
+            constexpr float kPickupRadius = 5.0f;
+            constexpr float kHelperRadius = 7.5f;
+            constexpr float kMaxPairDistance = 6.0f;
+            for (const auto& object : object_layer->objects()) {
+                if (!object.heavy || object.carried || object.carriers_required != 2
+                    || cooperative_ready_rewarded_objects.contains(object.id)) {
+                    continue;
+                }
+                std::vector<Agent*> nearby;
+                for (auto* candidate : agent_layer->agents()) {
+                    if (candidate == nullptr || !candidate->alive() || candidate->isCarrying()
+                        || candidate->archetypeTag() != 0 || !protagonist_ids.contains(candidate->genomeId())) {
+                        continue;
+                    }
+                    if (Vec2::distanceSquared(candidate->position(), object.pos) <= kHelperRadius * kHelperRadius) {
+                        nearby.push_back(candidate);
+                    }
+                }
+                bool formed_opportunity = false;
+                for (auto* lifter : nearby) {
+                    if (Vec2::distanceSquared(lifter->position(), object.pos) > kPickupRadius * kPickupRadius) {
+                        continue;
+                    }
+                    for (auto* helper : nearby) {
+                        if (helper == lifter) continue;
+                        if (Vec2::distanceSquared(helper->position(), lifter->position()) <= kMaxPairDistance * kMaxPairDistance) {
+                            const double amount = params.cooperation_weight * static_cast<double>(params.cooperative_ready_reward);
+                            lifter->addFitness(amount);
+                            helper->addFitness(amount);
+                            behavior.reward_construction_sum += amount * 2.0;
+                            cooperative_ready_rewarded_objects.insert(object.id);
+                            formed_opportunity = true;
+                            break;
+                        }
+                    }
+                    if (formed_opportunity) break;
+                }
+            }
+        }
+
+        {
+            std::unordered_map<std::uint64_t, std::vector<AgentId>> next_carriers;
+            std::unordered_map<std::uint64_t, std::vector<AgentId>> candidates;
+            for (auto* carrier : agent_layer->agents()) {
+                if (carrier != nullptr && carrier->alive() && carrier->isCarrying()) {
+                    candidates[carrier->carriedObject()].push_back(carrier->id());
+                }
+            }
+            for (auto& [object_id, carriers] : candidates) {
+                const auto* object = object_layer != nullptr ? object_layer->findById(object_id) : nullptr;
+                if (object == nullptr) continue;
+                const std::size_t required = object->carriers_required == 0 ? 1 : object->carriers_required;
+                if ((!object->heavy && required <= 1) || carriers.size() < required) continue;
+                next_carriers[object_id] = carriers;
+                behavior.cooperative_team_seconds += dt_seconds;
+                const bool newly_active = active_collective_objects.insert(object_id).second;
+                if (newly_active) {
+                    ++behavior.cooperative_teams_formed_total;
+                }
+
+                const auto award_team = [&](double amount) {
+                    if (amount == 0.0) return;
+                    for (const AgentId carrier_id : carriers) {
+                        for (auto* carrier : agent_layer->agents()) {
+                            if (carrier == nullptr || carrier->id() != carrier_id || !carrier->alive()
+                                || !protagonist_ids.contains(carrier->genomeId())) {
+                                continue;
+                            }
+                            carrier->addFitness(amount);
+                            behavior.reward_construction_sum += amount;
+                            break;
+                        }
+                    }
+                };
+                if (newly_active
+                    && params.cooperative_team_reward > 0.0f
+                    && cooperative_team_rewarded_objects.insert(object_id).second) {
+                    award_team(params.cooperation_weight * static_cast<double>(params.cooperative_team_reward));
+                }
+
+                if (worksite_layer != nullptr) {
+                    float best_site_distance = std::numeric_limits<float>::infinity();
+                    float best_site_radius = 0.0f;
+                    std::size_t best_site_id = 0;
+                    Vec2 best_site_position{};
+                    float nearest_incomplete_distance = std::numeric_limits<float>::infinity();
+                    float nearest_incomplete_radius = 0.0f;
+                    for (const auto& site : worksite_layer->sites()) {
+                        if (!site.active || site.completed) {
+                            continue;
+                        }
+                        const float distance = std::sqrt(Vec2::distanceSquared(object->pos, site.position));
+                        if (distance < nearest_incomplete_distance) {
+                            nearest_incomplete_distance = distance;
+                            nearest_incomplete_radius = site.radius;
+                        }
+                        if (site.stored_stones >= site.required_stones
+                            && site.stored_heavy_stones >= site.required_heavy_stones) {
+                            continue;
+                        }
+                        if (distance < best_site_distance) {
+                            best_site_distance = distance;
+                            best_site_radius = site.radius;
+                            best_site_id = site.id;
+                            best_site_position = site.position;
+                        }
+                    }
+                    if (std::isfinite(best_site_distance)) {
+                        auto [journey_it, journey_inserted] = cooperative_journeys.emplace(
+                            object_id, CooperativeJourney{best_site_id, best_site_distance, best_site_distance});
+                        if (!journey_inserted && journey_it->second.site_id != best_site_id) {
+                            journey_it->second = CooperativeJourney{best_site_id, best_site_distance, best_site_distance};
+                        } else {
+                            journey_it->second.last_distance = best_site_distance;
+                        }
+                        if (journey_inserted) {
+                            behavior.cooperative_initial_worksite_distance_sum += best_site_distance;
+                            ++behavior.cooperative_initial_worksite_distance_count;
+                        }
+                        behavior.cooperative_closest_worksite_distance = std::min(
+                            behavior.cooperative_closest_worksite_distance,
+                            static_cast<double>(best_site_distance));
+                        if (best_site_distance <= best_site_radius) {
+                            behavior.cooperative_target_inside_seconds += dt_seconds;
+                        }
+                        if (params.cooperative_motion_reward != 0.0f) {
+                            auto [motion_it, motion_inserted] = cooperative_motion_states.emplace(
+                                object_id, CooperativeMotionState{best_site_id, object->pos});
+                            if (!motion_inserted && motion_it->second.site_id == best_site_id) {
+                                const float previous_distance = std::sqrt(Vec2::distanceSquared(
+                                    motion_it->second.position, best_site_position));
+                                const float signed_progress = previous_distance - best_site_distance;
+                                award_team(params.cooperation_weight
+                                    * static_cast<double>(params.cooperative_motion_reward)
+                                    * static_cast<double>(signed_progress));
+                            }
+                            motion_it->second = CooperativeMotionState{best_site_id, object->pos};
+                        }
+                    } else {
+                        cooperative_motion_states.erase(object_id);
+                        behavior.cooperative_no_valid_target_seconds += dt_seconds;
+                        if (nearest_incomplete_distance <= nearest_incomplete_radius) {
+                            behavior.cooperative_blocked_inside_seconds += dt_seconds;
+                        }
+                    }
+                    if (params.cooperative_alignment_reward != 0.0f && std::isfinite(best_site_distance) && best_site_distance > 0.001f) {
+                        const Vec2 to_site = (best_site_position - object->pos) / best_site_distance;
+                        for (const AgentId carrier_id : carriers) {
+                            for (auto* carrier : agent_layer->agents()) {
+                                if (carrier == nullptr || carrier->id() != carrier_id || !carrier->alive()
+                                    || !protagonist_ids.contains(carrier->genomeId())) {
+                                    continue;
+                                }
+                                const float speed = carrier->velocity().length();
+                                if (speed > 0.001f) {
+                                    const float alignment = (carrier->velocity().x * to_site.x + carrier->velocity().y * to_site.y) / speed;
+                                    behavior.cooperative_alignment_sum += alignment;
+                                    ++behavior.cooperative_alignment_samples;
+                                    const double amount = params.cooperation_weight
+                                        * static_cast<double>(params.cooperative_alignment_reward)
+                                        * static_cast<double>(alignment)
+                                        * dt_seconds;
+                                    carrier->addFitness(amount);
+                                    behavior.reward_construction_sum += amount;
+                                }
+                                break;
+                            }
+                        }
+                    }
+                    if (params.cooperative_transport_progress_reward > 0.0f && std::isfinite(best_site_distance)) {
+                        auto [best_it, inserted] = cooperative_best_worksite_distance.emplace(
+                            object_id, std::pair{best_site_id, best_site_distance});
+                        if (inserted || best_it->second.first != best_site_id) {
+                            best_it->second = {best_site_id, best_site_distance};
+                        } else if (best_site_distance < best_it->second.second) {
+                            const float previous_best_distance = best_it->second.second;
+                            const float improvement = previous_best_distance - best_site_distance;
+                            best_it->second.second = best_site_distance;
+                            behavior.cooperative_transport_progress_distance += improvement;
+                            ++behavior.cooperative_transport_progress_events;
+                            double rewarded_distance = improvement;
+                            if (params.cooperative_transport_progress_bin > 0.0f) {
+                                const float bin = params.cooperative_transport_progress_bin;
+                                const auto bucket = [&](float distance) {
+                                    return static_cast<long long>(std::floor(distance / bin));
+                                };
+                                const long long crossed = bucket(previous_best_distance) - bucket(best_it->second.second);
+                                rewarded_distance = crossed > 0 ? static_cast<double>(crossed) * bin : 0.0;
+                            }
+                            award_team(params.cooperation_weight
+                                * static_cast<double>(params.cooperative_transport_progress_reward)
+                                * rewarded_distance);
+                        }
+                    }
+                }
+            }
+            if (params.cooperative_motion_reward != 0.0f && worksite_layer != nullptr) {
+                for (const auto& deposit : tick_deposits) {
+                    if (!deposit.required_for_active_site) continue;
+                    auto motion_it = cooperative_motion_states.find(deposit.object_id);
+                    if (motion_it == cooperative_motion_states.end()) continue;
+                    const auto site_it = std::find_if(worksite_layer->sites().begin(), worksite_layer->sites().end(),
+                        [&](const auto& site) { return site.id == deposit.worksite_id; });
+                    if (site_it == worksite_layer->sites().end()) continue;
+                    const float previous_distance = std::sqrt(Vec2::distanceSquared(
+                        motion_it->second.position, site_it->position));
+                    const float final_distance = std::sqrt(Vec2::distanceSquared(
+                        deposit.object_pos, site_it->position));
+                    const float remaining_progress = previous_distance - final_distance;
+                    const double amount = params.cooperation_weight
+                        * static_cast<double>(params.cooperative_motion_reward)
+                        * static_cast<double>(remaining_progress);
+                    if (amount != 0.0) {
+                        for (const AgentId carrier_id : deposit.carrier_ids) {
+                            for (auto* carrier : agent_layer->agents()) {
+                                if (carrier == nullptr || carrier->id() != carrier_id || !carrier->alive()
+                                    || !protagonist_ids.contains(carrier->genomeId())) {
+                                    continue;
+                                }
+                                carrier->addFitness(amount);
+                                behavior.reward_construction_sum += amount;
+                                break;
+                            }
+                        }
+                    }
+                    if (auto journey_it = cooperative_journeys.find(deposit.object_id);
+                        journey_it != cooperative_journeys.end() && journey_it->second.site_id == deposit.worksite_id) {
+                        journey_it->second.last_distance = 0.0f;
+                    }
+                    cooperative_motion_states.erase(motion_it);
+                }
+            }
+            for (auto it = active_collective_objects.begin(); it != active_collective_objects.end(); ) {
+                if (!next_carriers.contains(*it)) {
+                    finish_cooperative_journey(*it);
+                    it = active_collective_objects.erase(it);
+                } else {
+                    ++it;
+                }
+            }
+            collective_carriers_by_object = std::move(next_carriers);
+        }
+
         if (trace_recorder != nullptr) {
             trace_recorder->recordTick(world);
         }
@@ -3482,6 +3825,11 @@ void evaluatePopulation(World2D& world,
             break;
         }
     }
+
+    for (const auto object_id : active_collective_objects) {
+        finish_cooperative_journey(object_id);
+    }
+    active_collective_objects.clear();
 
     // A2.signal credit ledger: episode-end settle for any entries whose
     // window hadn't closed by the time the main loop exited (e.g. agents
@@ -4505,6 +4853,10 @@ int ProtagonistEcologyRuntime::runTraining() {
                  << "storage_material_deposits_total,storage_material_deposits_stick,storage_material_deposits_stone,"
                  << "storage_retrievals_total,storage_retrievals_stick,storage_retrievals_stone,"
                  << "storage_forwarded_deposits_total,storage_forwarded_deposits_stick,storage_forwarded_deposits_stone,"
+                 << "cooperative_teams_formed_total,cooperative_worksite_deliveries_total,cooperative_delivery_participations_total,cooperative_team_seconds,"
+                 << "cooperative_closest_worksite_distance,cooperative_target_inside_seconds,cooperative_blocked_inside_seconds,cooperative_no_valid_target_seconds,"
+                 << "cooperative_transport_progress_distance,cooperative_transport_progress_events,"
+                 << "cooperative_initial_worksite_distance_mean,cooperative_net_progress_distance,cooperative_net_progress_teams,cooperative_alignment_mean,"
                  << "completed_worksites,worksite_completion_events,active_fires,chop_attempts,chop_successes,"
                  << "craft_attempts,craft_successes,throw_attempts,throw_hits,hunt_attempts,hunt_successes,"
                  << "drank_water_events,signal_emits,signal_response_events,signal_co_attendance,cooperative_co_presence_seconds,"
@@ -4721,6 +5073,30 @@ int ProtagonistEcologyRuntime::runTraining() {
         }
     }
 
+    if (route.allow_append_only_input_extension) {
+        const std::size_t locked_input_dim = protagonistSensoryDim(route);
+        auto grow_input_pool = [locked_input_dim](WorldSlot& slot) {
+            std::size_t grown = 0;
+            for (auto& pool : slot.pools_by_archetype) {
+                for (auto& genome : pool.genomes) {
+                    auto* pg = dynamic_cast<ProtagonistGenome*>(genome.get());
+                    if (pg != nullptr && pg->inputDim() < locked_input_dim
+                        && pg->extendInputDim(locked_input_dim)) {
+                        ++grown;
+                    }
+                }
+            }
+            return grown;
+        };
+        const std::size_t grown_border = grow_input_pool(triple_world.borderland());
+        const std::size_t grown_main = grow_input_pool(triple_world.mainWorld());
+        if (grown_border + grown_main > 0) {
+            spdlog::info("Append-only warmstart: extended {} borderland + {} main_world "
+                         "protagonist pool genomes to input_dim={}",
+                         grown_border, grown_main, locked_input_dim);
+        }
+    }
+
     // One-pot warmstart: grow resumed triple_world protagonist pool genomes to
     // the locked action_dim. Archetype 0 holds ProtagonistGenome (background
     // archetypes are NeatGenome and fail the dynamic_cast), so only protagonist
@@ -4810,8 +5186,17 @@ int ProtagonistEcologyRuntime::runTraining() {
                             const int cell_key = std::stoi(key_str);
                             auto genome = ProtagonistGenome::loadFromFile(entry.path());
                             if (genome) {
-                                me_archive_genomes[cell_key] = std::make_unique<ProtagonistGenome>(*genome);
-                                ++loaded_me_genomes;
+                                const std::size_t target_input_dim = protagonistSensoryDim(route);
+                                if (route.allow_append_only_input_extension && genome->inputDim() < target_input_dim) {
+                                    genome->extendInputDim(target_input_dim);
+                                }
+                                if (genome->inputDim() == target_input_dim) {
+                                    me_archive_genomes[cell_key] = std::make_unique<ProtagonistGenome>(*genome);
+                                    ++loaded_me_genomes;
+                                } else {
+                                    spdlog::warn("Skipping ME archive genome {} with incompatible input_dim {} != {}",
+                                                 entry.path().string(), genome->inputDim(), target_input_dim);
+                                }
                             }
                         } catch (...) {}
                     }
@@ -5189,6 +5574,24 @@ int ProtagonistEcologyRuntime::runTraining() {
             behavior.storage_retrievals_stick += r.behavior.storage_retrievals_stick;
             behavior.storage_retrievals_stone += r.behavior.storage_retrievals_stone;
             behavior.storage_forwarded_deposits_total += r.behavior.storage_forwarded_deposits_total;
+            behavior.cooperative_teams_formed_total += r.behavior.cooperative_teams_formed_total;
+            behavior.cooperative_worksite_deliveries_total += r.behavior.cooperative_worksite_deliveries_total;
+            behavior.cooperative_delivery_participations_total += r.behavior.cooperative_delivery_participations_total;
+            behavior.cooperative_team_seconds += r.behavior.cooperative_team_seconds;
+            behavior.cooperative_closest_worksite_distance = std::min(
+                behavior.cooperative_closest_worksite_distance,
+                r.behavior.cooperative_closest_worksite_distance);
+            behavior.cooperative_target_inside_seconds += r.behavior.cooperative_target_inside_seconds;
+            behavior.cooperative_blocked_inside_seconds += r.behavior.cooperative_blocked_inside_seconds;
+            behavior.cooperative_no_valid_target_seconds += r.behavior.cooperative_no_valid_target_seconds;
+            behavior.cooperative_transport_progress_distance += r.behavior.cooperative_transport_progress_distance;
+            behavior.cooperative_transport_progress_events += r.behavior.cooperative_transport_progress_events;
+            behavior.cooperative_initial_worksite_distance_sum += r.behavior.cooperative_initial_worksite_distance_sum;
+            behavior.cooperative_initial_worksite_distance_count += r.behavior.cooperative_initial_worksite_distance_count;
+            behavior.cooperative_net_progress_distance += r.behavior.cooperative_net_progress_distance;
+            behavior.cooperative_net_progress_teams += r.behavior.cooperative_net_progress_teams;
+            behavior.cooperative_alignment_sum += r.behavior.cooperative_alignment_sum;
+            behavior.cooperative_alignment_samples += r.behavior.cooperative_alignment_samples;
             behavior.storage_forwarded_deposits_stick += r.behavior.storage_forwarded_deposits_stick;
             behavior.storage_forwarded_deposits_stone += r.behavior.storage_forwarded_deposits_stone;
             behavior.completed_worksites += r.behavior.completed_worksites;
@@ -5744,6 +6147,24 @@ int ProtagonistEcologyRuntime::runTraining() {
                      << behavior.storage_forwarded_deposits_total << ','
                      << behavior.storage_forwarded_deposits_stick << ','
                      << behavior.storage_forwarded_deposits_stone << ','
+                     << behavior.cooperative_teams_formed_total << ','
+                     << behavior.cooperative_worksite_deliveries_total << ','
+                     << behavior.cooperative_delivery_participations_total << ','
+                     << behavior.cooperative_team_seconds << ','
+                     << (std::isfinite(behavior.cooperative_closest_worksite_distance) ? behavior.cooperative_closest_worksite_distance : -1.0) << ','
+                     << behavior.cooperative_target_inside_seconds << ','
+                     << behavior.cooperative_blocked_inside_seconds << ','
+                     << behavior.cooperative_no_valid_target_seconds << ','
+                     << behavior.cooperative_transport_progress_distance << ','
+                     << behavior.cooperative_transport_progress_events << ','
+                     << (behavior.cooperative_initial_worksite_distance_count > 0
+                         ? behavior.cooperative_initial_worksite_distance_sum / behavior.cooperative_initial_worksite_distance_count
+                         : -1.0) << ','
+                     << behavior.cooperative_net_progress_distance << ','
+                     << behavior.cooperative_net_progress_teams << ','
+                     << (behavior.cooperative_alignment_samples > 0
+                         ? behavior.cooperative_alignment_sum / behavior.cooperative_alignment_samples
+                         : 0.0) << ','
                      << behavior.completed_worksites << ','
                      << behavior.worksite_completion_events << ','
                      << behavior.active_fires << ','
