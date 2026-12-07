@@ -382,6 +382,29 @@ bool InterventionDirectorLayer::execute(const Request& request, IWorld& world) {
                          }
                      }
                      const auto stage_near_formable_pair = [&](const std::vector<Agent*>& pool) {
+                         const auto find_valid_anchor = [&](Vec2 midpoint, Vec2& resolved) {
+                             const Vec2 projected = push_outside_active_worksites(midpoint);
+                             if (valid_transport_position(projected)) {
+                                 resolved = projected;
+                                 return true;
+                             }
+                             // Pairs near the edge of the stockpile buffer often
+                             // have a perfectly liftable position a meter or two
+                             // away. Search a small local ring instead of
+                             // discarding the whole synchronized opportunity.
+                             for (float radius : {1.0f, 2.0f, 3.0f}) {
+                                 for (int step = 0; step < 8; ++step) {
+                                     const float angle = static_cast<float>(step) * 0.7853981634f;
+                                     const Vec2 candidate = push_outside_active_worksites(
+                                         projected + Vec2{std::cos(angle) * radius, std::sin(angle) * radius});
+                                     if (valid_transport_position(candidate)) {
+                                         resolved = candidate;
+                                         return true;
+                                     }
+                                 }
+                             }
+                             return false;
+                         };
                          Vec2 best_anchor{};
                          float best_score = std::numeric_limits<float>::infinity();
                          bool found_pair = false;
@@ -391,8 +414,8 @@ bool InterventionDirectorLayer::execute(const Request& request, IWorld& world) {
                                  const float pair_dist_sq = Vec2::distanceSquared(first->position(), second->position());
                                  if (pair_dist_sq > 6.0f * 6.0f) continue;
                                  const Vec2 midpoint = (first->position() + second->position()) * 0.5f;
-                                 const Vec2 anchor = push_outside_active_worksites(midpoint);
-                                 if (!valid_transport_position(anchor)) {
+                                 Vec2 anchor{};
+                                 if (!find_valid_anchor(midpoint, anchor)) {
                                      continue;
                                  }
                                  const float first_dist = std::sqrt(Vec2::distanceSquared(first->position(), anchor));
