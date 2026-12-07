@@ -293,7 +293,8 @@ std::unique_ptr<IBrain> makeProtagonistBrain(const IGenome& genome,
     if (const auto* protagonist_genome = dynamic_cast<const ProtagonistGenome*>(&genome); protagonist_genome != nullptr) {
         auto brain = std::make_unique<ProtagonistBrain>(*protagonist_genome,
                                                          config.compute.protagonist_dense_gpu_enabled,
-                                                         config.compute.protagonist_recurrent_cfc_action_feedback_enabled);
+                                                         config.compute.protagonist_recurrent_cfc_action_feedback_enabled,
+                                                         config.compute.protagonist_recurrent_cfc_action_feedback_ablate_inputs);
         brain->setCfcResetEachTick(config.compute.protagonist_recurrent_cfc_reset_each_tick);
         return brain;
     }

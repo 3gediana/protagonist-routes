@@ -256,7 +256,8 @@ ProtagonistBrain::ProtagonistBrain(std::size_t input_dim,
 
 ProtagonistBrain::ProtagonistBrain(const ProtagonistGenome& genome,
                                    bool enable_gpu_dense,
-                                   bool cfc_action_feedback_enabled)
+                                   bool cfc_action_feedback_enabled,
+                                   bool cfc_action_feedback_ablate_inputs)
     : external_input_dim_(genome.inputDim()),
       total_input_dim_(genome.inputDim()
           + (genome.architecture() == ProtagonistBrainArchitecture::BottleneckCfc ? 0 : genome.memoryCells() * genome.readHeads())),
@@ -273,6 +274,7 @@ ProtagonistBrain::ProtagonistBrain(const ProtagonistGenome& genome,
       interface_bias_(genome.interfaceBias()),
       recurrent_cfc_enabled_(genome.architecture() == ProtagonistBrainArchitecture::BottleneckCfc),
       cfc_action_feedback_enabled_(cfc_action_feedback_enabled),
+      cfc_action_feedback_ablate_inputs_(cfc_action_feedback_ablate_inputs),
       cfc_backbone_dim_(genome.cfcBackboneDim()),
       cfc_backbone_weights_(genome.cfcBackboneWeights()),
       cfc_backbone_bias_(genome.cfcBackboneBias()),
@@ -357,7 +359,7 @@ void ProtagonistBrain::computeGeneticFingerprint() {
 }
 
 void ProtagonistBrain::injectCfcActionFeedback(std::vector<float>& input) const {
-    if (!recurrent_cfc_enabled_ || !cfc_action_feedback_enabled_ || input.size() != external_input_dim_) {
+    if (!recurrent_cfc_enabled_ || !cfc_action_feedback_enabled_ || cfc_action_feedback_ablate_inputs_ || input.size() != external_input_dim_) {
         return;
     }
     if (external_input_dim_ < action_dim_) {

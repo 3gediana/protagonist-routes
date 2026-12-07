@@ -41,7 +41,8 @@ public:
                      bool enable_gpu_dense = false);
     explicit ProtagonistBrain(const ProtagonistGenome& genome,
                               bool enable_gpu_dense = false,
-                              bool cfc_action_feedback_enabled = false);
+                              bool cfc_action_feedback_enabled = false,
+                              bool cfc_action_feedback_ablate_inputs = false);
     ~ProtagonistBrain() override;
 
     std::size_t inputDim() const override;
@@ -119,6 +120,7 @@ private:
     bool recurrent_cfc_enabled_{false};
     bool cfc_reset_each_tick_{false};
     bool cfc_action_feedback_enabled_{false};
+    bool cfc_action_feedback_ablate_inputs_{false};
     std::size_t cfc_backbone_dim_{0};
     std::vector<float> cfc_backbone_weights_;
     std::vector<float> cfc_backbone_bias_;

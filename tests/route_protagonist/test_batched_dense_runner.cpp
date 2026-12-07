@@ -435,21 +435,28 @@ TEST(ProtagonistBatchedDenseRunnerTest, CfcActionFeedbackInjectsPreviousActionIn
     genome->cfcActionBias()[0] = 1.0f;
 
     ProtagonistBrain feedback_brain(*genome, false, true);
+    ProtagonistBrain ablated_brain(*genome, false, true, true);
     ProtagonistBrain plain_brain(*genome, false, false);
     const std::vector<float> inputs(input_dim, 0.0f);
 
     const auto first_output = feedback_brain.forward(inputs, kDt);
     (void)plain_brain.forward(inputs, kDt);
+    (void)ablated_brain.forward(inputs, kDt);
 
     feedback_brain.prepareInputs(inputs, kDt);
+    ablated_brain.prepareInputs(inputs, kDt);
     plain_brain.prepareInputs(inputs, kDt);
     const auto feedback_slot = feedback_brain.cfcSlot();
+    const auto ablated_slot = ablated_brain.cfcSlot();
     const auto plain_slot = plain_brain.cfcSlot();
     const std::size_t offset = input_dim - action_dim;
 
     EXPECT_NEAR(feedback_slot.input[offset], first_output[0], 1.0e-6f);
     EXPECT_NEAR(feedback_slot.input[offset + 1], first_output[1], 1.0e-6f);
     EXPECT_NEAR(feedback_slot.input[offset + 2], first_output[2], 1.0e-6f);
+    EXPECT_NEAR(ablated_slot.input[offset], 0.0f, 1.0e-6f);
+    EXPECT_NEAR(ablated_slot.input[offset + 1], 0.0f, 1.0e-6f);
+    EXPECT_NEAR(ablated_slot.input[offset + 2], 0.0f, 1.0e-6f);
     EXPECT_NEAR(plain_slot.input[offset], 0.0f, 1.0e-6f);
     EXPECT_NEAR(plain_slot.input[offset + 1], 0.0f, 1.0e-6f);
     EXPECT_NEAR(plain_slot.input[offset + 2], 0.0f, 1.0e-6f);

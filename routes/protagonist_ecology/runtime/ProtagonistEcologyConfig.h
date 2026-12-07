@@ -419,6 +419,10 @@ struct ComputeConfig {
     // checkpoint migration. Zero preserves behavior exactly; positive values
     // test whether weak module seeding helps architectural integration.
     float protagonist_recurrent_cfc_action_feedback_init_scale{0.0f};
+  // Diagnostic ablation: keep the feedback input channels in the genome but
+  // clamp them to zero at inference. Used to test causal reliance after
+  // training without changing checkpoint shape.
+  bool protagonist_recurrent_cfc_action_feedback_ablate_inputs{false};
     std::size_t protagonist_recurrent_cfc_hidden_dim{128};
     std::size_t protagonist_recurrent_cfc_backbone_dim{64};
     std::size_t agent_decision_threads{0};
