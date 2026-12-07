@@ -254,7 +254,9 @@ ProtagonistBrain::ProtagonistBrain(std::size_t input_dim,
     computeGeneticFingerprint();
 }
 
-ProtagonistBrain::ProtagonistBrain(const ProtagonistGenome& genome, bool enable_gpu_dense)
+ProtagonistBrain::ProtagonistBrain(const ProtagonistGenome& genome,
+                                   bool enable_gpu_dense,
+                                   bool cfc_action_feedback_enabled)
     : external_input_dim_(genome.inputDim()),
       total_input_dim_(genome.inputDim()
           + (genome.architecture() == ProtagonistBrainArchitecture::BottleneckCfc ? 0 : genome.memoryCells() * genome.readHeads())),
@@ -270,6 +272,7 @@ ProtagonistBrain::ProtagonistBrain(const ProtagonistGenome& genome, bool enable_
       hidden_interface_weights_(genome.hiddenInterfaceWeights()),
       interface_bias_(genome.interfaceBias()),
       recurrent_cfc_enabled_(genome.architecture() == ProtagonistBrainArchitecture::BottleneckCfc),
+      cfc_action_feedback_enabled_(cfc_action_feedback_enabled),
       cfc_backbone_dim_(genome.cfcBackboneDim()),
       cfc_backbone_weights_(genome.cfcBackboneWeights()),
       cfc_backbone_bias_(genome.cfcBackboneBias()),
@@ -293,6 +296,10 @@ ProtagonistBrain::ProtagonistBrain(const ProtagonistGenome& genome, bool enable_
       episodic_memory_(32),
       social_memory_(32),
       goal_memory_() {
+    if (cfc_action_feedback_enabled_ && recurrent_cfc_enabled_ && external_input_dim_ < action_dim_) {
+        throw std::invalid_argument("CfC action feedback requires input_dim >= action_dim");
+    }
+
     if (enable_gpu_dense && !recurrent_cfc_enabled_) {
         dense_gpu_ = std::make_unique<ProtagonistDenseGpu>(total_input_dim_,
                                                            hidden_dim_,
@@ -349,6 +356,20 @@ void ProtagonistBrain::computeGeneticFingerprint() {
     }
 }
 
+void ProtagonistBrain::injectCfcActionFeedback(std::vector<float>& input) const {
+    if (!recurrent_cfc_enabled_ || !cfc_action_feedback_enabled_ || input.size() != external_input_dim_) {
+        return;
+    }
+    if (external_input_dim_ < action_dim_) {
+        return;
+    }
+    const auto previous_actions = action_heads_.outputs();
+    const std::size_t offset = external_input_dim_ - action_dim_;
+    for (std::size_t a = 0; a < action_dim_; ++a) {
+        input[offset + a] = a < previous_actions.size() ? previous_actions[a] : 0.0f;
+    }
+}
+
 ProtagonistBrain::~ProtagonistBrain() = default;
 
 std::size_t ProtagonistBrain::inputDim() const {
@@ -397,6 +418,7 @@ std::span<const float> ProtagonistBrain::forward(std::span<const float> inputs, 
         }
         std::vector<float> full_input(external_input_dim_, 0.0f);
         std::copy(encoded_observation.begin(), encoded_observation.end(), full_input.begin());
+        injectCfcActionFeedback(full_input);
 
         for (std::size_t b = 0; b < cfc_backbone_dim_; ++b) {
             float sum = cfc_backbone_bias_[b];
@@ -504,6 +526,7 @@ void ProtagonistBrain::prepareInputs(std::span<const float> external_inputs, flo
         }
         pending_full_input_.assign(external_input_dim_, 0.0f);
         std::copy(encoded_observation.begin(), encoded_observation.end(), pending_full_input_.begin());
+        injectCfcActionFeedback(pending_full_input_);
         return;
     }
 

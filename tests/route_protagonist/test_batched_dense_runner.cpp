@@ -418,6 +418,43 @@ TEST(ProtagonistBatchedDenseRunnerTest, CfcCpuBatchedMatchesPerAgentForward) {
     }
 }
 
+TEST(ProtagonistBatchedDenseRunnerTest, CfcActionFeedbackInjectsPreviousActionIntoTrailingInputs) {
+    using neuro::routes::protagonist::ProtagonistBrainArchitecture;
+    constexpr std::size_t input_dim = 6;
+    constexpr std::size_t hidden_dim = 4;
+    constexpr std::size_t backbone_dim = 2;
+    constexpr std::size_t action_dim = 3;
+
+    std::mt19937 rng(913);
+    auto genome = ProtagonistGenome::random(neuro::GenomeId{1200}, input_dim, hidden_dim,
+                                            1, 2, 1, action_dim,
+                                            rng, ProtagonistBrainArchitecture::BottleneckCfc,
+                                            backbone_dim);
+    std::fill(genome->cfcActionWeights().begin(), genome->cfcActionWeights().end(), 0.0f);
+    std::fill(genome->cfcActionBias().begin(), genome->cfcActionBias().end(), 0.0f);
+    genome->cfcActionBias()[0] = 1.0f;
+
+    ProtagonistBrain feedback_brain(*genome, false, true);
+    ProtagonistBrain plain_brain(*genome, false, false);
+    const std::vector<float> inputs(input_dim, 0.0f);
+
+    const auto first_output = feedback_brain.forward(inputs, kDt);
+    (void)plain_brain.forward(inputs, kDt);
+
+    feedback_brain.prepareInputs(inputs, kDt);
+    plain_brain.prepareInputs(inputs, kDt);
+    const auto feedback_slot = feedback_brain.cfcSlot();
+    const auto plain_slot = plain_brain.cfcSlot();
+    const std::size_t offset = input_dim - action_dim;
+
+    EXPECT_NEAR(feedback_slot.input[offset], first_output[0], 1.0e-6f);
+    EXPECT_NEAR(feedback_slot.input[offset + 1], first_output[1], 1.0e-6f);
+    EXPECT_NEAR(feedback_slot.input[offset + 2], first_output[2], 1.0e-6f);
+    EXPECT_NEAR(plain_slot.input[offset], 0.0f, 1.0e-6f);
+    EXPECT_NEAR(plain_slot.input[offset + 1], 0.0f, 1.0e-6f);
+    EXPECT_NEAR(plain_slot.input[offset + 2], 0.0f, 1.0e-6f);
+}
+
 TEST(ProtagonistBatchedDenseRunnerTest, CfcGpuMatchesCpuReferenceWhenAvailable) {
     neuro::routes::protagonist::BatchedCfcGpu gpu;
     if (!gpu.ready()) {

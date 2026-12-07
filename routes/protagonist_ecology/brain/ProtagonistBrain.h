@@ -39,7 +39,9 @@ public:
                      std::size_t action_dim,
                      std::uint32_t seed,
                      bool enable_gpu_dense = false);
-    explicit ProtagonistBrain(const ProtagonistGenome& genome, bool enable_gpu_dense = false);
+    explicit ProtagonistBrain(const ProtagonistGenome& genome,
+                              bool enable_gpu_dense = false,
+                              bool cfc_action_feedback_enabled = false);
     ~ProtagonistBrain() override;
 
     std::size_t inputDim() const override;
@@ -98,6 +100,7 @@ public:
 
 private:
     void computeGeneticFingerprint();
+    void injectCfcActionFeedback(std::vector<float>& input) const;
 
     std::size_t external_input_dim_;
     std::size_t total_input_dim_;
@@ -115,6 +118,7 @@ private:
 
     bool recurrent_cfc_enabled_{false};
     bool cfc_reset_each_tick_{false};
+    bool cfc_action_feedback_enabled_{false};
     std::size_t cfc_backbone_dim_{0};
     std::vector<float> cfc_backbone_weights_;
     std::vector<float> cfc_backbone_bias_;

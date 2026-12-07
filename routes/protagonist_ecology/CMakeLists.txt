@@ -26,6 +26,7 @@ set(PROTAGONIST_ECOLOGY_ROUTE_SOURCES
     brain/GoalMemory.cpp
     brain/ProtagonistBrain.cpp
     brain/ProtagonistGenome.cpp
+    perception/ActionFeedbackPerception.cpp
     perception/AgentSocialPerception.cpp
     perception/BackgroundMemoryReadPerception.cpp
     perception/BasePerception.cpp

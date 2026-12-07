@@ -90,6 +90,7 @@ ProtagonistEcologyConfig ProtagonistEcologyConfig::fromConfig(const config::Conf
     out.compute.protagonist_batched_dense_force_cpu = config.getOr<bool>("compute.protagonist_batched_dense_force_cpu", out.compute.protagonist_batched_dense_force_cpu);
     out.compute.protagonist_recurrent_cfc_enabled = config.getOr<bool>("compute.protagonist_recurrent_cfc_enabled", out.compute.protagonist_recurrent_cfc_enabled);
     out.compute.protagonist_recurrent_cfc_reset_each_tick = config.getOr<bool>("compute.protagonist_recurrent_cfc_reset_each_tick", out.compute.protagonist_recurrent_cfc_reset_each_tick);
+    out.compute.protagonist_recurrent_cfc_action_feedback_enabled = config.getOr<bool>("compute.protagonist_recurrent_cfc_action_feedback_enabled", out.compute.protagonist_recurrent_cfc_action_feedback_enabled);
     out.compute.protagonist_recurrent_cfc_hidden_dim = config.getOr<std::size_t>("compute.protagonist_recurrent_cfc_hidden_dim", out.compute.protagonist_recurrent_cfc_hidden_dim);
     out.compute.protagonist_recurrent_cfc_backbone_dim = config.getOr<std::size_t>("compute.protagonist_recurrent_cfc_backbone_dim", out.compute.protagonist_recurrent_cfc_backbone_dim);
     out.compute.agent_decision_threads = config.getOr<std::size_t>("compute.agent_decision_threads", out.compute.agent_decision_threads);

@@ -411,6 +411,10 @@ struct ComputeConfig {
     // Ablation: zero the recurrent CfC hidden state before every decision tick.
     // This preserves the same genome/input layout while removing recurrence.
     bool protagonist_recurrent_cfc_reset_each_tick{false};
+    // Architecture ablation: append the previous continuous action vector as
+    // trailing CfC input channels. This gives the recurrent core an efference
+    // copy for action commitment without changing world physics or rewards.
+    bool protagonist_recurrent_cfc_action_feedback_enabled{false};
     std::size_t protagonist_recurrent_cfc_hidden_dim{128};
     std::size_t protagonist_recurrent_cfc_backbone_dim{64};
     std::size_t agent_decision_threads{0};

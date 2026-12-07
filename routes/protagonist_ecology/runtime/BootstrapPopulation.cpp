@@ -38,6 +38,7 @@
 #include "core/perception/TerrainPerception.h"
 #include "core/perception/TimeOfDayPerception.h"
 #include "core/perception/WeatherPerception.h"
+#include "perception/ActionFeedbackPerception.h"
 #include "perception/AgentSocialPerception.h"
 #include "perception/BackgroundMemoryReadPerception.h"
 #include "perception/BasePerception.h"
@@ -245,6 +246,13 @@ std::size_t protagonistSensoryDim(const ProtagonistEcologyConfig& config) {
     if (config.objects.enabled) {
         sensory_dim += SharedCarriagePerception::kDim;
     }
+    // CfC action-feedback is not environmental perception: reserve trailing
+    // input channels here, leave them zero in the agent sensory vector, and
+    // let ProtagonistBrain overwrite them with the previous action vector.
+    if (config.compute.protagonist_recurrent_cfc_enabled
+        && config.compute.protagonist_recurrent_cfc_action_feedback_enabled) {
+        sensory_dim += config.protagonist.action_dim;
+    }
 
     return sensory_dim;
 }
@@ -283,7 +291,9 @@ std::unique_ptr<IBrain> makeProtagonistBrain(const IGenome& genome,
                                              const ProtagonistEcologyConfig& config,
                                              AgentId id) {
     if (const auto* protagonist_genome = dynamic_cast<const ProtagonistGenome*>(&genome); protagonist_genome != nullptr) {
-        auto brain = std::make_unique<ProtagonistBrain>(*protagonist_genome, config.compute.protagonist_dense_gpu_enabled);
+        auto brain = std::make_unique<ProtagonistBrain>(*protagonist_genome,
+                                                         config.compute.protagonist_dense_gpu_enabled,
+                                                         config.compute.protagonist_recurrent_cfc_action_feedback_enabled);
         brain->setCfcResetEachTick(config.compute.protagonist_recurrent_cfc_reset_each_tick);
         return brain;
     }
@@ -301,7 +311,9 @@ std::unique_ptr<IBrain> makeProtagonistBrain(const IGenome& genome,
             rng,
             ProtagonistBrainArchitecture::BottleneckCfc,
             config.compute.protagonist_recurrent_cfc_backbone_dim);
-        auto brain = std::make_unique<ProtagonistBrain>(*generated, false);
+        auto brain = std::make_unique<ProtagonistBrain>(*generated,
+                                                         false,
+                                                         config.compute.protagonist_recurrent_cfc_action_feedback_enabled);
         brain->setCfcResetEachTick(config.compute.protagonist_recurrent_cfc_reset_each_tick);
         return brain;
     }
@@ -532,6 +544,12 @@ std::unique_ptr<Agent> makeProtagonistAgent(AgentId id,
     // offsets for warm-started checkpoints.
     if (config.objects.enabled) {
         agent->addPerception(std::make_unique<SharedCarriagePerception>());
+    }
+    // Reserved efference-copy slots. The perception itself stays zero; the
+    // brain injects its previous continuous action vector at this tail.
+    if (config.compute.protagonist_recurrent_cfc_enabled
+        && config.compute.protagonist_recurrent_cfc_action_feedback_enabled) {
+        agent->addPerception(std::make_unique<ActionFeedbackPerception>(config.protagonist.action_dim));
     }
 
     agent->addCapability(std::make_unique<MoveCapability>(2.2f, kMoveCost, kMovementFactor, 20));
