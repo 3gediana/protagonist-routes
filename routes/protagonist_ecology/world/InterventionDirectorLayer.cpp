@@ -492,9 +492,6 @@ bool InterventionDirectorLayer::execute(const Request& request, IWorld& world) {
                          found_transport_position = stage_near_formable_pair(directional_protagonists);
                      }
                      if (!found_transport_position) {
-                         found_transport_position = stage_near_formable_pair(empty_protagonists);
-                     }
-                     if (!found_transport_position) {
                          // A heavy opportunity that cannot be lifted by the
                          // synchronized pair is not a transport curriculum
                          // opportunity at all. Leave the request pending for
