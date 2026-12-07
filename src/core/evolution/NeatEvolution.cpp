@@ -176,7 +176,9 @@ std::vector<std::unique_ptr<IGenome>> NeatEvolution::reproduce(
         return *best;
     };
 
-    for (auto& species_state : species_states) {
+    std::vector<std::size_t> species_produced(species_states.size(), 0);
+    for (std::size_t species_index = 0; species_index < species_states.size(); ++species_index) {
+        auto& species_state = species_states[species_index];
         if (species_state.spawn_count == 0 || species_state.members.empty()) {
             continue;
         }
@@ -216,6 +218,7 @@ std::vector<std::unique_ptr<IGenome>> NeatEvolution::reproduce(
             validateGenomeStructure(child, "post_mutation");
             next_generation.push_back(std::make_unique<NeatGenome>(std::move(child)));
         }
+        species_produced[species_index] = species_state.spawn_count;
     }
 
     if (next_generation.size() > evaluated.size()) {
@@ -223,10 +226,38 @@ std::vector<std::unique_ptr<IGenome>> NeatEvolution::reproduce(
     }
 
     while (next_generation.size() < evaluated.size()) {
-        const auto best_it = std::max_element(evaluated.begin(), evaluated.end(), [](const auto& lhs, const auto& rhs) {
-            return betterIndividual(rhs, lhs);
-        });
-        const auto* genome = findGenome(current_genomes, best_it->genome_id);
+        // Cap-aware backfill: cloning the global best would bypass the spawn
+        // quota, so prefer the best species still below its cap.
+        const IGenome* genome = nullptr;
+        if (max_species_spawn_fraction_ < 1.0 && species_states.size() > 1) {
+            const std::size_t min_feasible_cap =
+                (evaluated.size() + species_states.size() - 1) / species_states.size();
+            const std::size_t cap = std::max<std::size_t>(
+                min_feasible_cap,
+                static_cast<std::size_t>(std::floor(evaluated.size() * max_species_spawn_fraction_)));
+            std::vector<std::size_t> order(species_states.size());
+            std::iota(order.begin(), order.end(), 0);
+            std::sort(order.begin(), order.end(), [&](std::size_t lhs, std::size_t rhs) {
+                return species_states[lhs].adjusted_total_fitness > species_states[rhs].adjusted_total_fitness;
+            });
+            for (const auto index : order) {
+                const auto& state = species_states[index];
+                if (state.members.empty() || species_produced[index] >= cap) {
+                    continue;
+                }
+                genome = findGenome(current_genomes, state.members.front().genome_id);
+                if (genome != nullptr) {
+                    species_produced[index] += 1;
+                    break;
+                }
+            }
+        }
+        if (genome == nullptr) {
+            const auto best_it = std::max_element(evaluated.begin(), evaluated.end(), [](const auto& lhs, const auto& rhs) {
+                return betterIndividual(rhs, lhs);
+            });
+            genome = findGenome(current_genomes, best_it->genome_id);
+        }
         if (genome == nullptr) {
             throw std::runtime_error("Best genome not found while backfilling population");
         }
