@@ -388,10 +388,10 @@ agents_enabled = true
 world_enabled = true
 agent_interval = 20
 world_interval = 20
-max_generations = 30
-tail_generations = 20
+max_generations = 40
+tail_generations = 4
 max_episodes_per_generation = 2
-max_bytes_per_file = 209715200
+max_bytes_per_file = 104857600
 viewer_frames_enabled = false
 
 [compute]
