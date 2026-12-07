@@ -422,7 +422,12 @@ std::vector<std::unique_ptr<IGenome>> ProtagonistEvolution::reproduceFromArchive
     if (!in_init_phase && genetic_novelty_quota_ > 0.0) {
         std::vector<const ProtagonistGenome*> current;
         for (IGenome* genome : current_genomes) {
-            if (const auto* protagonist = dynamic_cast<const ProtagonistGenome*>(genome)) {
+            const auto* protagonist = dynamic_cast<const ProtagonistGenome*>(genome);
+            if (protagonist == nullptr) continue;
+            const bool already_archive_elite = std::any_of(
+                valid_archive_elites.begin(), valid_archive_elites.end(),
+                [&](const ProtagonistGenome* elite) { return elite->id() == protagonist->id(); });
+            if (!already_archive_elite) {
                 current.push_back(protagonist);
             }
         }
