@@ -467,6 +467,9 @@ ProtagonistEcologyConfig ProtagonistEcologyConfig::fromConfig(const config::Conf
     out.protagonist.hunger_forage_energy_threshold = config.getOr<float>("population.protagonist.hunger_forage_energy_threshold", out.protagonist.hunger_forage_energy_threshold);
     out.protagonist.mate_seek_enabled = config.getOr<bool>("population.protagonist.mate_seek_enabled", out.protagonist.mate_seek_enabled);
     out.protagonist.social_action_enabled = config.getOr<bool>("population.protagonist.social_action_enabled", out.protagonist.social_action_enabled);
+    out.protagonist.social_feed_enabled = config.getOr<bool>("population.protagonist.social_feed_enabled", out.protagonist.social_feed_enabled);
+    out.protagonist.social_mark_enabled = config.getOr<bool>("population.protagonist.social_mark_enabled", out.protagonist.social_mark_enabled);
+    out.protagonist.social_evict_enabled = config.getOr<bool>("population.protagonist.social_evict_enabled", out.protagonist.social_evict_enabled);
     out.protagonist.mate_seek_sense_radius = config.getOr<float>("population.protagonist.mate_seek_sense_radius", out.protagonist.mate_seek_sense_radius);
     out.protagonist.mate_seek_local_radius = config.getOr<float>("population.protagonist.mate_seek_local_radius", out.protagonist.mate_seek_local_radius);
     out.protagonist.mate_seek_speed = config.getOr<float>("population.protagonist.mate_seek_speed", out.protagonist.mate_seek_speed);

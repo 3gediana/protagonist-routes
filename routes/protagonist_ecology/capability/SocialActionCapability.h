@@ -38,7 +38,7 @@ public:
                                     float feed_min_surplus = 40.0f,
                                     float evict_push = 4.0f,
                                     float mark_min_energy = 5.0f,
-                                    float mark_energy_cost = 2.0f, bool enabled = true)
+                                    float mark_energy_cost = 2.0f, bool enabled = true, bool feed_enabled = true, bool mark_enabled = true, bool evict_enabled = true)
         : reserved_outputs_(reserved_outputs),
           sense_radius_(sense_radius),
           activation_threshold_(activation_threshold),
@@ -46,7 +46,7 @@ public:
           feed_min_surplus_(feed_min_surplus),
           evict_push_(evict_push),
           mark_min_energy_(mark_min_energy),
-          mark_energy_cost_(mark_energy_cost), enabled_(enabled) {}
+          mark_energy_cost_(mark_energy_cost), enabled_(enabled), feed_enabled_(feed_enabled), mark_enabled_(mark_enabled), evict_enabled_(evict_enabled) {}
 
     std::size_t consumedOutputs() const override { return reserved_outputs_; }
     void apply(IAgent& agent, IWorld& world, std::span<const float> outputs, float dt) override;
@@ -78,6 +78,9 @@ private:
     float mark_min_energy_;
     float mark_energy_cost_;
     bool enabled_;
+    bool feed_enabled_;
+    bool mark_enabled_;
+    bool evict_enabled_;
 };
 
 }  // namespace neuro::routes::protagonist

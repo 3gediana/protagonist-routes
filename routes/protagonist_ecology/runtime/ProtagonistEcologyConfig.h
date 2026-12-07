@@ -430,6 +430,9 @@ struct ProtagonistBrainConfig {
     float hunger_forage_energy_threshold{60.0f};
     bool mate_seek_enabled{false};
     bool social_action_enabled{true};
+    bool social_feed_enabled{true};
+    bool social_mark_enabled{true};
+    bool social_evict_enabled{true};
     float mate_seek_sense_radius{120.0f};
     float mate_seek_local_radius{8.0f};
     float mate_seek_speed{0.9f};
