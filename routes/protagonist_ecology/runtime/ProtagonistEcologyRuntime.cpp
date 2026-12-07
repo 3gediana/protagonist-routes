@@ -3770,6 +3770,39 @@ void evaluatePopulation(World2D& world,
                     }
                 }
             }
+            if (params.cooperative_motion_reward != 0.0f && worksite_layer != nullptr) {
+                for (const auto& deposit : tick_deposits) {
+                    if (!deposit.required_for_active_site) continue;
+                    auto motion_it = cooperative_motion_states.find(deposit.object_id);
+                    if (motion_it == cooperative_motion_states.end()) continue;
+                    const auto site_it = std::find_if(worksite_layer->sites().begin(), worksite_layer->sites().end(),
+                        [&](const auto& site) { return site.id == deposit.worksite_id; });
+                    if (site_it == worksite_layer->sites().end()) continue;
+                    const float remaining_progress = std::sqrt(Vec2::distanceSquared(
+                        motion_it->second.position, site_it->position));
+                    const double amount = params.cooperation_weight
+                        * static_cast<double>(params.cooperative_motion_reward)
+                        * static_cast<double>(remaining_progress);
+                    if (amount != 0.0) {
+                        for (const AgentId carrier_id : deposit.carrier_ids) {
+                            for (auto* carrier : agent_layer->agents()) {
+                                if (carrier == nullptr || carrier->id() != carrier_id || !carrier->alive()
+                                    || !protagonist_ids.contains(carrier->genomeId())) {
+                                    continue;
+                                }
+                                carrier->addFitness(amount);
+                                behavior.reward_construction_sum += amount;
+                                break;
+                            }
+                        }
+                    }
+                    if (auto journey_it = cooperative_journeys.find(deposit.object_id);
+                        journey_it != cooperative_journeys.end() && journey_it->second.site_id == deposit.worksite_id) {
+                        journey_it->second.last_distance = 0.0f;
+                    }
+                    cooperative_motion_states.erase(motion_it);
+                }
+            }
             for (auto it = active_collective_objects.begin(); it != active_collective_objects.end(); ) {
                 if (!next_carriers.contains(*it)) {
                     finish_cooperative_journey(*it);
