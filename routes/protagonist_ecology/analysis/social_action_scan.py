@@ -12,6 +12,7 @@ def load_trace(path):
         a=int(r['agent_id']);t=float(r['time_seconds'])
         rows[a][t]={k:(float(r[k]) if k in ('x','y','energy','fitness','vx','vy','alive') else r[k]) for k in ('x','y','energy','fitness','vx','vy','alive')}
         rows[a][t]['archetype_tag']=int(r.get('archetype_tag') or -1)
+        rows[a][t]['in_cave']=float(r['in_cave']) if r.get('in_cave') not in (None,'') else -1.0
         times.append(t)
     return rows,sorted(set(times))
 
@@ -27,6 +28,13 @@ def state_at(rows,times,a,t):
 def state_before(rows,times,a,t):
     i=bisect.bisect_right(times,t)-1
     if i<0:return None
+    return rows.get(a,{}).get(times[i])
+
+def state_after(rows,times,a,t,tolerance=1.1):
+    # Post-event metrics are only meaningful when the trace actually extends
+    # beyond the requested horizon. Reject end-of-episode nearest samples.
+    i=bisect.bisect_left(times,t)
+    if i>=len(times) or abs(times[i]-t)>tolerance:return None
     return rows.get(a,{}).get(times[i])
 
 def load_fingerprints(ep):
@@ -63,9 +71,13 @@ def scan_ep(ep):
     for e in feeds:
         t=float(e['time_seconds']);a=state_before(rows,times,e['actor'],t);b=state_before(rows,times,e['target'],t)
         if not a or not b:continue
-        chosen=a['energy']-b['energy']
+        if 'actor_energy_before' in e and 'target_energy_before' in e:
+            exact_actor_energy=float(e['actor_energy_before']);exact_target_energy=float(e['target_energy_before'])
+        else:
+            exact_actor_energy=a['energy'];exact_target_energy=b['energy']
+        chosen=exact_actor_energy-exact_target_energy
         diffs.append(chosen);rels.append(float(e.get('relatedness',0)))
-        actor_energy.append(a['energy']);target_energy.append(b['energy'])
+        actor_energy.append(exact_actor_energy);target_energy.append(exact_target_energy)
         # Null over simultaneously eligible kin: same actor, same timestamp, within
         # the same 24m feed radius, fingerprint relatedness >=0.6.
         i=bisect.bisect_right(times,t)-1
@@ -76,8 +88,12 @@ def scan_ep(ep):
                 if cid==e['actor'] or tt not in byt or cid not in fingerprints:continue
                 c=byt[tt]
                 if c.get('archetype_tag')!=0 or c.get('alive',0)<=0:continue
+                # Outside actors cannot feed companions inside caves. In newer
+                # traces in_cave is explicit; legacy traces leave it as -1 and
+                # retain the approximate all-position null.
+                if a.get('in_cave',-1)==0 and c.get('in_cave',-1)==1:continue
                 if math.dist((a['x'],a['y']),(c['x'],c['y']))<=24 and cosine(fingerprints[e['actor']],fingerprints[cid])>=0.6:
-                    candidates.append(a['energy']-c['energy'])
+                    candidates.append(exact_actor_energy-c['energy'])
         if i>=0:
             tt=times[i]
             population=[]
@@ -111,8 +127,8 @@ def scan_ep(ep):
     for e in evicts:
         t=float(e['time_seconds']);aid=e['actor'];bid=e['target']
         pre_a=state_at(rows,times,aid,max(0,t-2));pre_b=state_at(rows,times,bid,max(0,t-2))
-        p10a=state_at(rows,times,aid,t+10);p10b=state_at(rows,times,bid,t+10)
-        p30a=state_at(rows,times,aid,t+30);p30b=state_at(rows,times,bid,t+30)
+        p10a=state_after(rows,times,aid,t+10);p10b=state_after(rows,times,bid,t+10)
+        p30a=state_after(rows,times,aid,t+30);p30b=state_after(rows,times,bid,t+30)
         if pre_a and pre_b:
             dpre.append(math.dist((pre_a['x'],pre_a['y']),(pre_b['x'],pre_b['y'])))
             edge=min(pre_a['x'],600-pre_a['x'],pre_a['y'],600-pre_a['y']);open_frac.append(edge>=30)
@@ -134,8 +150,13 @@ def scan_ep(ep):
         if len(ms)<3:continue
         xs=[m[0] for m in ms];ys=[m[1] for m in ms]
         spread=(max(xs)-min(xs)+max(ys)-min(ys))/2
-        traj=[state_at(rows,times,a,t) for _,_,t in ms]
-        traj=[p for p in traj if p]
+        # Use the actor's whole trajectory between first and last mark, not only
+        # positions sampled at marking instants; otherwise repeated return-to-
+        # site marking is indistinguishable from never leaving the site.
+        t0=min(m[2] for m in ms);t1=max(m[2] for m in ms)
+        traj=[]
+        for tt,p in sorted(rows.get(a,{}).items()):
+            if t0-1.1<=tt<=t1+1.1:traj.append(p)
         if len(traj)>=3:
             pathspread=(max(p['x'] for p in traj)-min(p['x'] for p in traj)+max(p['y'] for p in traj)-min(p['y'] for p in traj))/2
             if pathspread>1:ratios.append(spread/pathspread)

@@ -105,6 +105,6 @@ struct WorksiteMaterialDeposited { AgentId depositor; std::size_t worksite_id; s
 struct CreditAssigned     { AgentId recipient; std::uint8_t source_kind; std::uint64_t source_id; float share; float reward; };
 // AgentSocialAction: action 0=feed-kin, 1=mark-territory, 2=evict-intruder.
 // target is zero for mark-territory or failed attempts with no valid target.
-struct AgentSocialAction { AgentId actor; AgentId target; std::uint8_t action; bool success; float amount; float relatedness; Vec2 actor_pos; Vec2 target_pos; };
+struct AgentSocialAction { AgentId actor; AgentId target; std::uint8_t action; bool success; float amount; float relatedness; Vec2 actor_pos; Vec2 target_pos; float actor_energy_before; float target_energy_before; };
 
 }  // namespace neuro::events

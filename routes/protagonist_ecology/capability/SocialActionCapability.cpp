@@ -68,7 +68,8 @@ void SocialActionCapability::apply(IAgent& agent, IWorld& world,
         if (outputs.size() <= index) return false;
         return previous_outputs_[index] < activation_threshold_ && outputs[index] >= activation_threshold_;
     };
-    const auto publish_action = [&](std::uint8_t action, const Agent* target, float amount, float relatedness) {
+    const auto publish_action = [&](std::uint8_t action, const Agent* target, float amount, float relatedness,
+                                      float actor_energy_before, float target_energy_before) {
         const events::AgentSocialAction payload{
             self->id(),
             target != nullptr ? target->id() : kInvalidAgentId,
@@ -77,7 +78,9 @@ void SocialActionCapability::apply(IAgent& agent, IWorld& world,
             amount,
             relatedness,
             pos,
-            target != nullptr ? target->position() : pos};
+            target != nullptr ? target->position() : pos,
+            actor_energy_before,
+            target_energy_before};
         world.eventBus().publish(events::Event{events::EventType::AgentSocialAction,
                                                payload,
                                                world.currentTick(),
@@ -120,13 +123,14 @@ void SocialActionCapability::apply(IAgent& agent, IWorld& world,
             if (nearest_kin != nullptr) {
                 const float give = std::min(feed_amount_, self_energy - 1.0f);
                 if (give > 0.0f) {
+                    const float target_energy_before = nearest_kin->energy();
                     self->setEnergy(self_energy - give);
-                    nearest_kin->setEnergy(nearest_kin->energy() + give);
+                    nearest_kin->setEnergy(target_energy_before + give);
                     feed_successes.fetch_add(1, std::memory_order_relaxed);
                     const float relatedness = relatednessFromFingerprints(
                         self_fp,
                         asProtagonistBrain(nearest_kin->brain())->geneticFingerprint());
-                    publish_action(0, nearest_kin, give, relatedness);
+                    publish_action(0, nearest_kin, give, relatedness, self_energy, target_energy_before);
                 }
             }
         }
@@ -144,7 +148,7 @@ void SocialActionCapability::apply(IAgent& agent, IWorld& world,
             if (territory->placeOrRefresh(pos, self_fp)) {
                 self->setEnergy(self_energy - mark_energy_cost_);
                 mark_successes.fetch_add(1, std::memory_order_relaxed);
-                publish_action(1, nullptr, mark_energy_cost_, 0.0f);
+                publish_action(1, nullptr, mark_energy_cost_, 0.0f, self_energy, 0.0f);
             }
         }
     }
@@ -200,6 +204,8 @@ void SocialActionCapability::apply(IAgent& agent, IWorld& world,
                 // Push outward: away from the base center when the intruder is in
                 // my base, otherwise directly away from me (the defender) on the
                 // marked ground.
+                const float actor_energy_before = self->energy();
+                const float target_energy_before = nearest_intruder->energy();
                 Vec2 repel_center = pos;
                 if (base != nullptr && base->inBase(nearest_intruder->position())) {
                     repel_center = base->baseCenter();
@@ -216,7 +222,7 @@ void SocialActionCapability::apply(IAgent& agent, IWorld& world,
                 if (const ProtagonistBrain* ob = asProtagonistBrain(nearest_intruder->brain()); ob != nullptr) {
                     relatedness = relatednessFromFingerprints(self_fp, ob->geneticFingerprint());
                 }
-                publish_action(2, nearest_intruder, evict_push_, relatedness);
+                publish_action(2, nearest_intruder, evict_push_, relatedness, actor_energy_before, target_energy_before);
             }
         }
     }
