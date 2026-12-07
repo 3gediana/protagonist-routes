@@ -377,6 +377,25 @@ std::size_t ProtagonistBrain::outputDim() const {
     return action_dim_;
 }
 
+NRMStateSummary ProtagonistBrain::nrmSummary() const {
+    NRMStateSummary summary;
+    if (!nrm_modulator_state_.empty()) {
+        float sum = 0.0f;
+        for (const float v : nrm_modulator_state_) sum += v;
+        summary.modulator_mean = sum / static_cast<float>(nrm_modulator_state_.size());
+        float var = 0.0f;
+        for (const float v : nrm_modulator_state_) {
+            const float d = v - summary.modulator_mean;
+            var += d * d;
+        }
+        summary.modulator_std = std::sqrt(var / static_cast<float>(nrm_modulator_state_.size()));
+    }
+    summary.modulator_delta_mean = nrm_modulator_delta_mean_;
+    summary.modulator_fast_delta_mean = nrm_modulator_fast_delta_mean_;
+    summary.modulator_slow_delta_mean = nrm_modulator_slow_delta_mean_;
+    return summary;
+}
+
 DNCStateSummary ProtagonistBrain::dncSummary() const {
     DNCStateSummary summary;
     summary.usage_mean = averageOf(dnc_memory_.usage());
@@ -469,6 +488,11 @@ std::span<const float> ProtagonistBrain::forward(std::span<const float> inputs, 
             nrm_preactivation_state_[h] = sum;
         }
 
+        float modulator_delta_sum = 0.0f;
+        float modulator_fast_delta_sum = 0.0f;
+        float modulator_slow_delta_sum = 0.0f;
+        std::size_t modulator_fast_count = 0;
+        std::size_t modulator_slow_count = 0;
         for (std::size_t m = 0; m < neuromod_dim_; ++m) {
             float sum = nrm_modulator_bias_[m];
             for (std::size_t i = 0; i < external_input_dim_; ++i) {
@@ -479,6 +503,7 @@ std::span<const float> ProtagonistBrain::forward(std::span<const float> inputs, 
                 sum += nrm_hidden_state_[j] * nrm_modulator_weights_[recurrent_offset + j * neuromod_dim_ + m];
             }
             const float target = sigmoid(sum);
+            const float previous = nrm_modulator_state_[m];
             if (nrm_multiscale_modulator_enabled_) {
                 const float fraction = neuromod_dim_ <= 1
                     ? 0.0f
@@ -490,6 +515,22 @@ std::span<const float> ProtagonistBrain::forward(std::span<const float> inputs, 
             } else {
                 nrm_modulator_state_[m] = target;
             }
+            const float delta = std::abs(nrm_modulator_state_[m] - previous);
+            modulator_delta_sum += delta;
+            if (m * 2 < neuromod_dim_) {
+                modulator_fast_delta_sum += delta;
+                ++modulator_fast_count;
+            } else {
+                modulator_slow_delta_sum += delta;
+                ++modulator_slow_count;
+            }
+        }
+        if (neuromod_dim_ > 0) {
+            nrm_modulator_delta_mean_ = modulator_delta_sum / static_cast<float>(neuromod_dim_);
+            nrm_modulator_fast_delta_mean_ = modulator_fast_count > 0
+                ? modulator_fast_delta_sum / static_cast<float>(modulator_fast_count) : 0.0f;
+            nrm_modulator_slow_delta_mean_ = modulator_slow_count > 0
+                ? modulator_slow_delta_sum / static_cast<float>(modulator_slow_count) : 0.0f;
         }
 
         const float safe_dt = std::max(dt, 1.0e-4f);

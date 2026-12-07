@@ -26,6 +26,14 @@ struct DNCStateSummary {
     float read_focus_slot{0.0f};
 };
 
+struct NRMStateSummary {
+    float modulator_mean{0.0f};
+    float modulator_std{0.0f};
+    float modulator_delta_mean{0.0f};
+    float modulator_fast_delta_mean{0.0f};
+    float modulator_slow_delta_mean{0.0f};
+};
+
 class ProtagonistGenome;
 class ProtagonistDenseGpu;
 
@@ -75,6 +83,7 @@ public:
     std::span<const float> geneticFingerprint() const { return genetic_fingerprint_; }
 
     DNCStateSummary dncSummary() const;
+    NRMStateSummary nrmSummary() const;
 
     DNCMemory& dncMemory() { return dnc_memory_; }
     const DNCMemory& dncMemory() const { return dnc_memory_; }
@@ -142,6 +151,9 @@ private:
     std::vector<float> nrm_hidden_state_;
     std::vector<float> nrm_preactivation_state_;
     std::vector<float> nrm_modulator_state_;
+    float nrm_modulator_delta_mean_{0.0f};
+    float nrm_modulator_fast_delta_mean_{0.0f};
+    float nrm_modulator_slow_delta_mean_{0.0f};
 
     std::vector<float> genetic_fingerprint_;
     ObservationEncoder observation_encoder_;
