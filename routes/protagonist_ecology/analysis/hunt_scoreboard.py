@@ -3,7 +3,20 @@
 Usage: python3 hunt_scoreboard.py TRACE_ROOT [TRACE_ROOT...]
 A trace root may be either a generation_* directory or the parent trace directory.
 """
-import json,glob,sys,collections,os,math,csv,statistics
+import json,glob,sys,collections,os,math,csv,statistics,bisect
+
+def world_size_for(combat_path):
+    epd=os.path.dirname(combat_path)
+    for name in ('viewer_world.json','replay_manifest.json'):
+        path=os.path.join(epd,name)
+        try:
+            data=json.load(open(path))
+            size=data.get('world_size')
+            if isinstance(size,list) and len(size)==2:
+                return float(size[0]),float(size[1])
+        except Exception:
+            pass
+    return 600.0,600.0
 
 def scan_file(path):
     ev=[]
@@ -15,29 +28,41 @@ def scan_file(path):
         return []
     attacks=collections.defaultdict(list); deaths=[]
     for e in ev:
-        if e.get('type')=='AgentAttacked' and e.get('attacker_archetype')==0:
+        if e.get('type')=='AgentAttacked':
             attacks[e.get('victim')].append(e)
         elif e.get('type')=='AgentDied' and e.get('agent_archetype')==1:
             deaths.append(e)
+    width,height=world_size_for(path)
     out=[]
     for d in deaths:
+        if d.get('cause') not in ('predation','combat'):
+            continue
         vid=d['agent_id']; t=d['time_seconds']
         ats=[e for e in attacks.get(vid,[]) if t-60<=e['time_seconds']<=t]
-        if not ats: continue
+        prot=[e for e in ats if e.get('attacker_archetype')==0]
+        if not prot: continue
+        total_damage=sum(e.get('damage',0) for e in ats)
+        prot_damage=sum(e.get('damage',0) for e in prot)
+        prot_share=prot_damage/max(total_damage,1e-9)
+        lethal_prot=any(t-8<=e['time_seconds']<=t for e in prot)
+        if prot_share<0.9 or not lethal_prot:
+            continue
         by=collections.defaultdict(lambda:[0,0.0])
-        for e in ats:
+        for e in prot:
             by[e['attacker']][0]+=1; by[e['attacker']][1]+=e.get('damage',0)
-        total=sum(v[1] for v in by.values())
-        participants={a:v for a,v in by.items() if v[0]>=3 and (total<=0 or v[1]/total>=.05)}
+        participants={a:v for a,v in by.items() if v[0]>=3 and v[1]/max(prot_damage,1e-9)>=.05}
         bins=collections.defaultdict(set)
-        for e in ats:
-            if e['attacker'] in participants: bins[int(e['time_seconds']//4)].add(e['attacker'])
+        for e in prot:
+            if e['attacker'] in participants:bins[int(e['time_seconds']//4)].add(e['attacker'])
         overlap=sum(1 for s in bins.values() if len(s)>=2)
-        edge=min(d.get('agent_x',0),600-d.get('agent_x',0),d.get('agent_y',0),600-d.get('agent_y',0))
+        edge=min(d.get('agent_x',0),width-d.get('agent_x',0),d.get('agent_y',0),height-d.get('agent_y',0))
         coop=len(participants)>=2 and overlap>=2
-        out.append(dict(victim=vid,t=round(t,1),cause=d.get('cause'),edge=round(edge,1),open=edge>=30,
+        participant_times=[e['time_seconds'] for e in prot if e['attacker'] in participants]
+        out.append(dict(victim=vid,t=round(t,1),first_attack_t=round(min(participant_times),1) if participant_times else None,
+                        cause=d.get('cause'),edge=round(edge,1),open=edge>=30,
                         attackers=dict(sorted((a,[v[0],round(v[1],1)]) for a,v in participants.items())),
-                        raw_attackers=len(by),overlap_bins=overlap,coop=coop))
+                        raw_attackers=len({e['attacker'] for e in ats}),overlap_bins=overlap,coop=coop,
+                        protagonist_damage_share=round(prot_share,3)))
     return out
 
 def circmean(ds):
@@ -54,19 +79,35 @@ def score_ep(epd):
   a=int(r['agent_id']);t=float(r['time_seconds'])
   pos[a][t]=(float(r['x']),float(r['y']))
   if r.get('archetype_tag')=='1':vel[a][t]=(float(r['vx']),float(r['vy']))
+ ptimes={a:sorted(series) for a,series in pos.items()}
+ def nearest_pos(a,t,tol=2.1):
+  ts=ptimes.get(a,[])
+  if not ts:return None
+  i=bisect.bisect_left(ts,t)
+  choices=[]
+  if i<len(ts):choices.append(ts[i])
+  if i>0:choices.append(ts[i-1])
+  if not choices:return None
+  tt=min(choices,key=lambda x:abs(x-t))
+  return pos[a][tt] if abs(tt-t)<=tol else None
  out=[]
  for ev in rows:
   if not ev['coop'] or not ev['open']:continue
-  attackers=list(ev['attackers']);t0=ev['t'];victim=ev['victim']
-  # pre-hunt cohesion: synchronous attacker-attacker distance vs 100s shift of second attacker
+  attackers=list(ev['attackers']);death_t=ev['t'];engage_t=ev.get('first_attack_t') or ev['t'];victim=ev['victim']
+  # pre-hunt cohesion: synchronous attacker-attacker distance vs 100s shift of second attacker.
+  # The window ends before the first recorded attack, not before death, so pursuit contact
+  # during a long fight is not mislabeled as pre-hunt cohesion.
   ratios=[];syncmeds=[]
   for i,a in enumerate(attackers):
    for b in attackers[i+1:]:
     if a not in pos or b not in pos:continue
-    ts=[t for t in pos[a] if t0-60<=t<=t0-10 and t in pos[b]]
+    ts=[t for t in pos[a] if engage_t-60<=t<=engage_t-10 and t in pos[b]]
     if len(ts)<8:continue
     ds=[math.dist(pos[a][t],pos[b][t]) for t in ts]
-    sh=[math.dist(pos[a][t],pos[b][t+100]) for t in ts if t+100 in pos[b]]
+    sh=[]
+    for t in ts:
+     shifted=nearest_pos(b,t+100)
+     if shifted is not None:sh.append(math.dist(pos[a][t],shifted))
     if len(sh)<8:continue
     sm=statistics.median(ds);hm=statistics.median(sh)
     syncmeds.append(sm);ratios.append(hm/max(sm,.1))
@@ -78,7 +119,7 @@ def score_ep(epd):
    for line in open(epd+'/combat_events.jsonl'):
     try:x=json.loads(line)
     except:continue
-    if x.get('type')=='AgentAttacked' and x.get('victim')==victim and x.get('attacker') in attackers and t0-60<=x.get('time_seconds',0)<=t0:
+    if x.get('type')=='AgentAttacked' and x.get('victim')==victim and x.get('attacker') in attackers and death_t-60<=x.get('time_seconds',0)<=death_t:
      tt=min(vts,key=lambda z:abs(z-x['time_seconds']));vx,vy=vel[victim][tt]
      if math.hypot(vx,vy)<.2:continue
      bearing=math.atan2(x['attacker_y']-x['victim_y'],x['attacker_x']-x['victim_x']);head=math.atan2(vy,vx)
@@ -94,9 +135,10 @@ def score_ep(epd):
   for i in range(len(aa)):
    for j in range(i+1,len(aa)):seps.append(anglediff(means[aa[i]],means[aa[j]]))
   front=sum(1 for x in means.values() if abs(x)<90);back=sum(1 for x in means.values() if abs(x)>120)
-  out.append({'where':epd,'victim':victim,'t':t0,'natt':len(attackers),'pre_shift_ratio':round(statistics.median(ratios),2) if ratios else None,'pre_median_dist':round(statistics.median(syncmeds),1) if syncmeds else None,'sep90_frac':round(sum(x>90 for x in seps)/len(seps),2) if seps else None,'frontback':front>0 and back>0,'attackers':attackers})
+  out.append({'where':epd,'victim':victim,'t':death_t,'first_attack_t':engage_t,'natt':len(attackers),'pre_shift_ratio':round(statistics.median(ratios),2) if ratios else None,'pre_median_dist':round(statistics.median(syncmeds),1) if syncmeds else None,'sep90_frac':round(sum(x>90 for x in seps)/len(seps),2) if seps else None,'frontback':front>0 and back>0,'attackers':attackers})
  return out
 for root in sys.argv[1:]:
+ root=root.rstrip("/")
  all=[]
  eps=sorted(glob.glob(root+'/episode_*')) if os.path.basename(root).startswith('generation_') else sorted(glob.glob(root+'/generation_*/episode_*'))
  for epd in eps:
